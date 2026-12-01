@@ -11,7 +11,7 @@ async function start(txs = [], { db: dada, ...opc } = {}) {
   const db = dada ?? (await newDb()).db;
   let n = 0;
   const pey = { createQr: async () => ({ id: `QR${++n}`, qrString: 'cadena', qrImage: 'AAAA' }), listQrTransactions: async (qrId) => (typeof txs === 'function' ? txs(qrId) : txs) };
-  const srv = createAppServer({ db, pey, secret: 'x', pin: PIN, holder: 'Titular de prueba', ...opc });
+  const srv = createAppServer({ db, pey, secret: 'x', pin: PIN, holder: 'Titular de prueba', chargeMode: 'live', ...opc });
   await new Promise((r) => srv.listen(0, r));
   const base = `http://127.0.0.1:${srv.address().port}`;
   const f = async (route, { pin = PIN, headers = {}, ...init } = {}) => {
@@ -304,4 +304,84 @@ test('cashier.html issues /pay/ links (not the old /pagar/ ones)', () => {
   assert.match(html, /\.href = '\/pay\/' \+ o\.token/);
   assert.match(html, /location\.origin \+ '\/pay\/' \+ o\.token/);
   assert.doesNotMatch(html, /\/pagar\//);
+});
+
+// H1 (agente v2): catalog tickets by lines; the amount never comes from the client.
+const lines = (l, extra = {}) => ({ method: 'POST', body: JSON.stringify({ lines: l, ...extra }) });
+
+test('GET /api/catalog: requires the PIN and reports items, mode and cap', async () => {
+  const s = await start();
+  assert.equal((await s.f('/api/catalog', { pin: '' })).status, 401);
+  const { status, body } = await s.f('/api/catalog');
+  assert.equal(status, 200);
+  assert.equal(body.chargeMode, 'live');
+  assert.equal(body.capCents, 5000);
+  assert.ok(body.items.some((i) => i.id === 'cafe' && i.priceCents === 3000));
+  s.close();
+});
+
+test('lines: tampered amount, concept or price do not change the QR; it charges the catalog amount', async () => {
+  let sent;
+  const pey = { createQr: async (q) => { sent = q; return { id: 'QRL', qrString: 's', qrImage: 'A' }; }, listQrTransactions: async () => [] };
+  const s = await start([], { pey });
+  const r = await s.f('/api/orders', lines([{ id: 'cafe', qty: 1, priceCents: 1 }], { amount: 999, concept: 'regalo' }));
+  assert.equal(r.status, 201);
+  assert.equal(r.body.amount_cents, 3000);
+  assert.equal(r.body.concept, '1 café');
+  assert.deepEqual([sent.amountCents, sent.concept], [3000, '1 café']); // what pey receives
+  s.close();
+});
+
+test('lines over the cap in «live»: 400 without creating anything (never truncated)', async () => {
+  const s = await start();
+  const r = await s.f('/api/orders', lines([{ id: 'cafe', qty: 2 }, { id: 'pan', qty: 1 }]));
+  assert.equal(r.status, 400);
+  assert.equal((await s.db`SELECT count(*) n FROM orders`)[0].n, 0);
+  s.close();
+});
+
+test('«test» mode (and no mode at all): the demo phrase charges $0.01 with the catalog concept; manual too', async () => {
+  for (const chargeMode of ['test', undefined]) {
+    const s = await start([], { chargeMode });
+    const r = await s.f('/api/orders', lines([{ id: 'cafe', qty: 2 }, { id: 'pan', qty: 1 }]));
+    assert.equal(r.status, 201);
+    assert.equal(r.body.amount_cents, 1);
+    assert.equal(r.body.concept, '2 cafés, 1 pan dulce');
+    assert.equal((await s.f('/api/catalog')).body.chargeMode, 'test');
+    const m = await s.create(40);
+    assert.equal(m.body.amount_cents, 1);
+    assert.equal((await s.create(50.01)).status, 400); // the manual cap still applies to what is typed
+    s.close();
+  }
+});
+
+test('invalid lines: 400 and never downgraded to a manual charge, even with concept and amount present', async () => {
+  const s = await start();
+  for (const l of [[], [{ id: 'pizza', qty: 1 }], [{ id: 'cafe', qty: 1 }, { id: 'cafe', qty: 1 }], [{ id: 'cafe', qty: 0 }], [{ id: 'cafe', qty: 21 }], 'cafe', null]) {
+    const r = await s.f('/api/orders', lines(l, { concept: 'manual', amount: 1 }));
+    assert.equal(r.status, 400, JSON.stringify(l));
+  }
+  assert.equal((await s.db`SELECT count(*) n FROM orders`)[0].n, 0);
+  assert.equal((await s.db`SELECT count(*) n FROM records`)[0].n, 0);
+  s.close();
+});
+
+test('lines with method «other»: records the list total without creating a charge', async () => {
+  const s = await start();
+  const r = await s.f('/api/orders', lines([{ id: 'cafe', qty: 1 }], { method: 'other', amount: 999 }));
+  assert.equal(r.status, 201);
+  assert.equal(r.body.recorded, true);
+  assert.equal((await s.db`SELECT count(*) n FROM orders`)[0].n, 0);
+  const [rec] = await s.db`SELECT concept, amount_cents FROM records`;
+  assert.deepEqual({ ...rec }, { concept: '1 café', amount_cents: 3000 });
+  s.close();
+});
+
+test('cashier.html: no menu, prices or amount math in the browser; it sends lines', () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  assert.doesNotMatch(html, /const MENU/);
+  assert.doesNotMatch(html, /Math\.min\(total/);
+  assert.doesNotMatch(html, /id="demo"/);
+  assert.match(html, /api\('\/catalog'\)/);
+  assert.match(html, /lines: ticketLines\(\)/);
 });

@@ -114,10 +114,8 @@
       <button type="button" id="agbtn" class="p">Proponer cobro</button>
       <div class="menu" id="menu" aria-label="Menú"></div>
       <div id="agres" class="mut" role="status" aria-live="polite"></div>
-      <label class="demo"><input type="checkbox" id="demo" checked><span><b>Cobro de prueba:</b> el total de lista es ilustrativo y se cobra <b>$0.01</b>. Desmárcalo para cobrar el total (máx. $50).</span></label>
+      <p class="demo" id="modo"></p>
     </details>
-    <label class="campo"><span>Concepto del ticket</span><input id="concepto" autocomplete="off" value="Ticket 1 · 2 cafés"></label>
-    <label class="campo"><span>Precio de lista (MXN, máx. $50)</span><input id="monto" inputmode="decimal" autocomplete="off" value="0.01"></label>
     <details class="reco">
       <summary><b>Recomendación al vendedor</b> <span class="rotulo">supuesto, no verificado</span> <b id="evitada">—</b></summary>
       <div><span>Comisión de tarjeta evitada <small id="supuesto"></small></span></div>
@@ -125,8 +123,14 @@
     </details>
     <button class="p" id="cobrar" type="button">Cobrar con CoDi</button>
     <button id="otro" type="button" style="width:100%;margin-top:8px">Paga con tarjeta o efectivo</button>
-    <p class="mut">«Tarjeta o efectivo» solo registra (no cobra): mide cuántos aceptan CoDi. Máx. 3 cobros vivos. Devolución = registro manual: pey no ofrece reembolso por API.</p>
+    <p class="mut">Los precios salen del catálogo del servidor. «Tarjeta o efectivo» solo registra (no cobra): mide cuántos aceptan CoDi. Máx. 3 cobros vivos. Devolución = registro manual: pey no ofrece reembolso por API.</p>
     <div id="err" class="err" role="alert"></div>
+    <details class="ag" id="manual">
+      <summary>Cobro manual <span class="rotulo">concepto y monto a mano, fuera del catálogo</span></summary>
+      <label class="campo"><span>Concepto</span><input id="concepto" autocomplete="off"></label>
+      <label class="campo"><span>Monto (MXN, máx. $50)</span><input id="monto" inputmode="decimal" autocomplete="off"></label>
+      <button id="cobrarManual" type="button" style="width:100%">Cobrar monto manual con CoDi</button>
+    </details>
   </section>
 
   <section id="lista" class="card ancho" hidden>
@@ -222,6 +226,7 @@ async function refresh() {
   if (!pin || busy) return;
   busy = true;
   try {
+    if (!catalog.length) await loadCatalog();
     orders = await api('/orders'); failed = false;
     for (const o of orders) { if (previous[o.id] === 'pending' && o.status === 'paid') speak('Ya cayó el pago de ' + pesos(o.amount_cents).replace('$', '') + ' pesos'); previous[o.id] = o.status; }
     if (selId == null && orders[0]) selId = orders[0].id;
@@ -235,24 +240,30 @@ function paintMetrics(m) {
   $('cards').innerHTML = '';
   for (const [t, v, d] of items) { const c = document.createElement('div'); c.className = 'm'; const s = document.createElement('span'); s.className = 'mut'; s.textContent = t; const b = document.createElement('b'); b.textContent = v; const e = document.createElement('span'); e.className = 'mut'; e.textContent = d; c.append(s, b, e); $('cards').append(c); }
 }
-function paintReco() { const c = Math.round(Number($('monto').value) * 100 * fee); $('evitada').textContent = Number.isFinite(c) ? '≈ ' + pesos(c) : '—'; $('supuesto').textContent = `(supuesto ${(fee * 100).toFixed(1)}%, configurable)`; }
-$('monto').oninput = paintReco;
+function paintReco() { const c = Math.round(listCents() * fee); $('evitada').textContent = c > 0 ? '≈ ' + pesos(c) : '—'; $('supuesto').textContent = `(supuesto ${(fee * 100).toFixed(1)}%, configurable)`; }
 
 let attempt = null, attemptOf = ''; // one charge = one attempt: if it fails or is cut, the retry reuses the same key and does not duplicate the QR
-async function create(method) {
-  $('err').textContent = ''; $('cobrar').disabled = $('otro').disabled = true;
-  const key = [$('concepto').value, $('monto').value, method].join('|');
+const BOTONES = ['cobrar', 'otro', 'cobrarManual'];
+// Catalog ticket: only {id, qty} travel; the server sets concept and amount. Manual charge: separate, labeled block.
+async function create(method, manual = false) {
+  $('err').textContent = '';
+  const body = manual ? { concept: $('concepto').value, amount: $('monto').value, method } : { lines: ticketLines(), method };
+  if (!manual && !body.lines.length) { $('err').textContent = 'Agrega productos al ticket o usa el cobro manual.'; return; }
+  const key = JSON.stringify(body);
   if (!attempt || attemptOf !== key) { attempt = crypto.randomUUID(); attemptOf = key; }
+  for (const b of BOTONES) $(b).disabled = true;
   try {
-    const o = await api('/orders', { method: 'POST', body: JSON.stringify({ concept: $('concepto').value, amount: $('monto').value, method, attempt }) });
+    const o = await api('/orders', { method: 'POST', body: JSON.stringify({ ...body, attempt }) });
     attempt = null;
+    if (!manual) { qty = {}; paintAgent(); }
     if (!o.recorded) selId = o.id;
     await refresh();
     if (!o.recorded) $('detalle').scrollIntoView({ block: 'start' }); // el QR es lo siguiente que el cajero necesita
-  } catch (e) { $('err').textContent = e.message; } finally { $('cobrar').disabled = $('otro').disabled = false; }
+  } catch (e) { $('err').textContent = e.message; } finally { for (const b of BOTONES) $(b).disabled = false; }
 }
 $('cobrar').onclick = () => create('codi');
 $('otro').onclick = () => create('other');
+$('cobrarManual').onclick = () => create('codi', true);
 const act = (route) => async () => { const b = $(route === 'deliver' ? 'entregar' : 'conciliar'); $('errd').textContent = ''; b.disabled = true; try { await api(`/orders/${selId}/${route}`, { method: 'POST' }); } catch (e) { $('errd').textContent = e.message; } await refresh(); if (route !== 'deliver') b.disabled = false; };
 $('entregar').onclick = act('deliver');
 $('conciliar').onclick = act('reconcile');
@@ -261,31 +272,42 @@ $('voz').onclick = () => { voiceOn = !voiceOn; $('voz').setAttribute('aria-press
 let wl; async function keepAwake() { try { wl = await navigator.wakeLock?.request('screen'); } catch {} }
 document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && pin && keepAwake());
 
-// Agente simulado: reglas, sin IA. Solo PROPONE concepto y monto; el cajero sigue pulsando «Cobrar». El servidor fija el monto del QR.
-const MENU = [{ id: 'cafe', n: 'Café', pl: 'Cafés', p: 30, re: /\bcafes?\b|americanos?/ }, { id: 'capu', n: 'Capuchino', pl: 'Capuchinos', p: 40, re: /capuchinos?/ }, { id: 'pan', n: 'Pan dulce', pl: 'Panes dulces', p: 15, re: /\bpan(es)?\b|conchas?/ }, { id: 'jugo', n: 'Jugo', pl: 'Jugos', p: 25, re: /jugos?/ }];
+// Agente simulado: reglas, sin IA. Solo PROPONE líneas del catálogo; el cajero sigue pulsando «Cobrar». El servidor fija concepto y monto.
+let catalog = [], chargeMode = 'test'; // vienen de GET /api/catalog
+async function loadCatalog() {
+  const c = await api('/catalog');
+  catalog = c.items.map((i) => ({ ...i, re: new RegExp(i.pattern) })); chargeMode = c.chargeMode;
+  paintAgent();
+}
+const ticketLines = () => catalog.filter((i) => qty[i.id] > 0).map((i) => ({ id: i.id, qty: qty[i.id] }));
+const listCents = () => catalog.reduce((a, i) => a + (qty[i.id] || 0) * i.priceCents, 0); // solo para mostrar; el servidor recalcula
 const NUM = { un: 1, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10 };
 let qty = {};
 function propose(texto) { // → { qty: {id: n}, notUnderstood: bool }
   const t = texto.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''), out = {};
-  for (const it of MENU) { const m = it.re.exec(t); if (!m) continue; const before = t.slice(0, m.index).trim().split(/\s+/).slice(-2); let q = 1; for (const w of before.reverse()) { if (/^\d+$/.test(w)) { q = +w; break; } if (NUM[w]) { q = NUM[w]; break; } } out[it.id] = Math.min(q, 20); }
+  for (const it of catalog) { const m = it.re.exec(t); if (!m) continue; const before = t.slice(0, m.index).trim().split(/\s+/).slice(-2); let q = 1; for (const w of before.reverse()) { if (/^\d+$/.test(w)) { q = +w; break; } if (NUM[w]) { q = NUM[w]; break; } } out[it.id] = Math.min(q, 20); }
   return { qty: out, notUnderstood: Object.keys(out).length === 0 };
 }
 function paintAgent() {
-  const sel = MENU.filter((i) => qty[i.id] > 0), total = sel.reduce((a, i) => a + qty[i.id] * i.p, 0);
+  const sel = catalog.filter((i) => qty[i.id] > 0), total = listCents();
   $('menu').innerHTML = '';
-  for (const i of MENU) { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', 'Agregar ' + i.n); const a = document.createElement('span'); a.textContent = (qty[i.id] ? qty[i.id] + '× ' : '') + i.n; const c = document.createElement('b'); c.textContent = '$' + i.p; b.append(a, c); b.onclick = () => { qty[i.id] = (qty[i.id] || 0) + 1; paintAgent(); }; $('menu').append(b); }
-  const r = $('agres'); r.innerHTML = '';
+  for (const i of catalog) { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', 'Agregar ' + i.name); const a = document.createElement('span'); a.textContent = (qty[i.id] ? qty[i.id] + '× ' : '') + i.name; const c = document.createElement('b'); c.textContent = pesos(i.priceCents); b.append(a, c); b.onclick = () => { qty[i.id] = Math.min((qty[i.id] || 0) + 1, 20); paintAgent(); }; $('menu').append(b); }
+  $('modo').textContent = chargeMode === 'live' ? 'Se cobra el total de lista (máx. $50; si pasa, el servidor lo rechaza).' : 'Cobro de prueba: se cobra $0.01 y el total de lista es ilustrativo (lo fija el servidor).';
+  const r = $('agres'); r.innerHTML = ''; paintReco();
   if (!sel.length) return;
-  const ul = document.createElement('ul'); for (const i of sel) { const li = document.createElement('li'); li.textContent = `${qty[i.id]} ${qty[i.id] > 1 ? i.pl : i.n} · $${qty[i.id] * i.p}`; ul.append(li); }
-  const d = document.createElement('div'); d.textContent = `Total de lista: $${total}` + ($('demo').checked ? ' (ilustrativo) · se cobra $0.01' : '');
+  const ul = document.createElement('ul');
+  for (const i of sel) {
+    const li = document.createElement('li'); const t = document.createElement('span'); t.textContent = `${qty[i.id]} ${qty[i.id] > 1 ? i.plural : i.name} · ${pesos(qty[i.id] * i.priceCents)} `;
+    const menos = document.createElement('button'); menos.type = 'button'; menos.textContent = '−'; menos.setAttribute('aria-label', 'Quitar un ' + i.name);
+    menos.onclick = () => { qty[i.id] -= 1; paintAgent(); };
+    li.append(t, menos); ul.append(li);
+  }
+  const d = document.createElement('div'); d.textContent = `Total de lista: ${pesos(total)}` + (chargeMode === 'live' ? '' : ' (ilustrativo) · se cobra $0.01');
   const lim = document.createElement('button'); lim.type = 'button'; lim.textContent = 'Vaciar'; lim.onclick = () => { qty = {}; paintAgent(); };
   r.append(ul, d, lim);
-  $('concepto').value = (sel.map((i) => `${qty[i.id]} ${qty[i.id] > 1 ? i.pl : i.n}`).join(', ')).slice(0, 100).toLowerCase().replace(/^./, (x) => x.toUpperCase());
-  $('monto').value = $('demo').checked ? '0.01' : String(Math.min(total, 50)); paintReco();
 }
 $('agbtn').onclick = () => { const p = propose($('agtxt').value); if (p.notUnderstood) { $('agres').textContent = 'No entendí qué cobrar. Prueba con «dos cafés y un pan» o usa el menú.'; return; } qty = p.qty; paintAgent(); };
 $('agtxt').onkeydown = (e) => { if (e.key === 'Enter') $('agbtn').click(); };
-$('demo').onchange = paintAgent; paintAgent();
 show(); keepAwake(); paintReco(); refresh(); setInterval(refresh, 2000); setInterval(paintDetail, 1000);
 </script>
 </body>

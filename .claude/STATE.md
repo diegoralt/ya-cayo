@@ -3,14 +3,14 @@
 > Punto de retomada corto; se sobrescribe, no se acumula. El historial de decisiones vive en `docs/changes/` y en git.
 
 ## Siguiente acción
-1. Agente v2 (`docs/changes/2026-11-15-agente-v2/`): Diego eligió la opción A el 2026-12-01 (sin complemento; push, link de tarjeta e indicador por ticket quedan fuera del 2.º corte). Plan sobre Postgres aprobado en `plan.md`: empezar por la primera casilla vacía (H1, meta jue 3-dic). Línea de corte: si H3 no está en verde el lun 7-dic, se entrega H1+H2 «por reglas, sin IA».
+1. Agente v2 (`docs/changes/2026-11-15-agente-v2/`): Diego eligió la opción A el 2026-12-01 (sin complemento; push, link de tarjeta e indicador por ticket quedan fuera del 2.º corte). Plan sobre Postgres aprobado en `plan.md`. H1 hecho (comprobación manual registrada en `plan.md`). **Siguiente: H2** (`proposeByRules` y `POST /api/agent` por reglas, meta vie 4-dic), en la misma rama. Línea de corte: si H3 no está en verde el lun 7-dic, se entrega H1+H2 «por reglas, sin IA».
    - Pide a Diego: key de OpenRouter con límite de gasto, modelo, presupuesto de H5 y arrancar Docker (`node --test` falla sin él).
 2. Flujo de despliegue en dos pasos: `DATABASE_URL` de Preview apuntando a una base distinta de la de Producción (H4); ajustar la skill `release-version` a `vercel promote`.
 3. Rutina de mantenimiento de solo lectura (B.5): no adoptada; decidir con Diego si hace falta.
 
 ## Pendientes del 2.º corte (sáb 12-dic, 23:59 CDMX)
 - Probar con pago real los casos tardío, duplicado y consulta fallida (hoy solo con pey simulado), con la CLABE de prueba.
-- UI pendiente de la revisión de Codex (6/6/5): reordenar la caja (recientes antes del formulario), originalidad, foco del teclado al reconstruir la lista.
+- UI pendiente de la revisión de Codex (6/6/5) y botones del catálogo que se salen de la tarjeta: reordenar la caja (recientes antes del formulario), originalidad, foco del teclado al reconstruir la lista.
 - Titular real a declarar; qué análisis de `docs/` se publica. Leer el Documento de Premios (bounties a más tardar el 30-nov; puede cambiar prioridades).
 
 ## Decisiones abiertas
