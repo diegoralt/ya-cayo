@@ -11,3 +11,4 @@ docs/entrega/*.local.md
 .env.local
 supabase/.temp
 .claude/reviews/
+.supabase-account
