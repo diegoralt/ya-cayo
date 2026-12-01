@@ -105,6 +105,8 @@ test('cashier and payer pages are served; files outside the two routes are not',
   const b = `http://127.0.0.1:${s.srv.address().port}`;
   assert.equal((await fetch(b + '/')).status, 200);
   assert.equal((await fetch(b + '/pay/abc')).status, 200);
+  const vj = await fetch(b + '/voice.js');
+  assert.equal(vj.status, 200); assert.match(vj.headers.get('content-type'), /javascript/); // the voice logic is a static module
   assert.equal((await fetch(b + '/pagar/abc')).status, 404); // the Spanish route is gone
   for (const r of ['/mockup.html', '/public/mockup.html', '/maqueta.html', '/cashier.html', '/pay.html']) assert.equal((await fetch(b + r)).status, 404, r);
   for (const r of ['/.env', '/package.json', '/ya-cayo.sqlite', '/../.env']) assert.equal((await fetch(b + r)).status, 404);

@@ -114,6 +114,9 @@
       <input id="agtxt" autocomplete="off" placeholder="Ej.: dos cafés y un pan" aria-label="Qué hay que cobrar">
       <p class="demo" id="agaviso" hidden>OpenRouter recibe el texto que escribes aquí. No pongas datos personales.</p>
       <button type="button" id="agbtn" class="p">Proponer cobro</button>
+      <button type="button" id="mic" hidden aria-pressed="false">🎙 Hablar</button>
+      <p class="demo" id="micaviso" hidden>El reconocimiento de voz lo procesa tu navegador (Chrome usa un servicio de Google). Solo escucha mientras ves «Escuchando».</p>
+      <img id="simulado" alt="Pago simulado: no se cobró nada" hidden style="width:100%;max-width:360px;margin:8px auto;display:block">
       <div id="agnota" class="mut" role="status" aria-live="polite"></div>
       <div class="menu" id="menu" aria-label="Menú"></div>
       <div id="agres" class="mut" role="status" aria-live="polite"></div>
@@ -148,7 +151,8 @@
     <p class="mut">«Antes» (captura + revisar app del banco): 3 cronometrajes manuales, se rotulan como medición manual. Clics y cambios de app: conteo manual en la demo. La comisión evitada es una estimación con supuesto configurable, no una medición.</p>
   </section>
 </main>
-<script>
+<script type="module">
+import { parseIntent, spokenTotal } from '/voice.js';
 const $ = (id) => document.getElementById(id);
 const pesos = (c) => '$' + (c / 100).toFixed(2);
 let pin = ''; try { pin = sessionStorage.getItem('pin') ?? ''; } catch {}
@@ -322,17 +326,83 @@ function paintAgent() {
   const lim = document.createElement('button'); lim.type = 'button'; lim.textContent = 'Vaciar'; lim.onclick = () => { touch(); qty = {}; blocked = false; doubts = []; notice = ''; edited = false; $('agnota').textContent = ''; paintAgent(); };
   r.append(ul, d, lim);
 }
-$('agbtn').onclick = async () => {
+// Asks the server to propose lines for `text`. Returns the proposal, or null if it failed or the ticket changed meanwhile.
+async function proposeText(text) {
   const b = $('agbtn'), mine = ++ver; // any later edit bumps ver: this response then no longer applies
   b.disabled = true; $('err').textContent = ''; $('agnota').textContent = 'Pensando…';
   try {
-    const p = await api('/agent', { method: 'POST', body: JSON.stringify({ text: $('agtxt').value }) });
-    if (mine !== ver) { $('agnota').textContent = 'Se descartó la propuesta: el ticket cambió mientras se pensaba. Vuelve a proponer si la quieres.'; return; }
+    const p = await api('/agent', { method: 'POST', body: JSON.stringify({ text }) });
+    if (mine !== ver) { $('agnota').textContent = 'Se descartó la propuesta: el ticket cambió mientras se pensaba. Vuelve a proponer si la quieres.'; return null; }
     qty = Object.fromEntries(p.lines.map((l) => [l.id, l.qty])); doubts = p.doubts; blocked = p.incomplete; notice = p.notice; edited = false;
-    $('agnota').textContent = ''; paintAgent();
-  } catch (e) { $('agnota').textContent = ''; $('err').textContent = e.message; } finally { b.disabled = false; }
-};
+    $('agnota').textContent = ''; paintAgent(); return p;
+  } catch (e) { $('agnota').textContent = ''; $('err').textContent = e.message; return null; } finally { b.disabled = false; }
+}
+$('agbtn').onclick = () => proposeText($('agtxt').value);
 $('agtxt').onkeydown = (e) => { if (e.key === 'Enter') $('agbtn').click(); };
+// Voice capture and charge (H7). Text only reaches the server; audio never does. The cashier confirms the charge by speaking, only right
+// after the voice read the list total, within 15 s, with an explicit phrase; editing the ticket (ver) or any other phrase cancels.
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let recog = null, cancelled = false, flowOn = false;
+const say = (txt) => new Promise((res) => { // speaks even if the 🔊 toggle is off: the total must be heard before a voice confirmation
+  try { const u = Object.assign(new SpeechSynthesisUtterance(txt), { lang: 'es-MX' }); u.onend = u.onerror = () => res(); speechSynthesis.cancel(); speechSynthesis.speak(u); setTimeout(res, 15000); } catch { res(); }
+});
+const listen = (ms) => new Promise((res) => {
+  const r = recog = new SR(); r.lang = 'es-MX'; r.interimResults = false; r.maxAlternatives = 1;
+  let out = '', t = setTimeout(() => r.abort(), ms); r.onresult = (e) => { out = e.results[0][0].transcript; }; r.onerror = () => {};
+  r.onend = () => { clearTimeout(t); recog = null; res(out); };
+  $('agnota').textContent = '🎙 Escuchando'; try { r.start(); } catch { res(''); }
+});
+// Asks, listens and parses until `want` matches; up to `tries` times. Returns the intent or null (cancelled / gave up).
+async function ask(prompt, step, ms, tries, retryPrompt) {
+  for (let n = 0; n < tries && !cancelled; n++) {
+    await say(n ? retryPrompt : prompt); if (cancelled) return null;
+    const it = parseIntent(await listen(ms), step); if (cancelled) return null;
+    if (it.kind === 'cancel') return it;
+    if (it.kind !== 'noise' && it.kind !== 'unknown') return it;
+  }
+  return null;
+}
+async function voiceFlow() {
+  const end = async (msg) => { $('agnota').textContent = msg; if (!cancelled) await say(msg); };
+  const o = await ask('¿Qué hay que cobrar?', 'order', 10000, 2, 'No te escuché. ¿Qué hay que cobrar?');
+  if (!o || o.kind !== 'text') return end(o ? 'Cancelado.' : 'No te escuché. Usa el teclado o los botones.');
+  let p, text = o.text;
+  for (let n = 0; ; n++) {
+    $('agtxt').value = text; p = await proposeText(text);
+    if (cancelled) return;
+    if (!p) return end('No pude armar el ticket. Corrígelo con los botones.');
+    if (p.lines.length && !p.incomplete) break;
+    if (n >= 1) return end('Sigo con dudas. Corrige el ticket con los botones.');
+    const r = await ask((p.doubts[0] ?? 'No entendí qué pedir') + '. Repite el pedido.', 'order', 10000, 1);
+    if (!r || r.kind !== 'text') return end('Cancelado.');
+    text = r.text;
+  }
+  const v0 = ver; // the ticket this total refers to
+  const m = await ask(spokenTotal(listCents()) + '. ¿Cómo paga?', 'method', 10000, 2, 'Dime: CoDi, QR, efectivo o tarjeta.');
+  if (!m || m.kind !== 'method') return end('Cancelado.');
+  const cm = m.method;
+  await say(cm === 'codi' ? '¿Confirmo el cobro con CoDi?' + (chargeMode === 'live' ? '' : ' En modo de prueba se cobra un centavo.') : '¿Confirmo el pago simulado?');
+  if (cancelled) return;
+  const asked = Date.now(), c = parseIntent(await listen(15000), 'confirm');
+  if (cancelled) return;
+  if (c.kind !== 'confirm' || Date.now() - asked > 15000 || ver !== v0 || blocked) return end('Cobro cancelado. No se cobró nada.');
+  await create(cm);
+  if ($('err').textContent) return end('No se pudo crear el cobro.');
+  if (cm === 'codi') return end('Listo. El QR está en pantalla.');
+  $('simulado').src = SIMULADO; $('simulado').hidden = false; setTimeout(() => { $('simulado').hidden = true; }, 10000);
+  return end('Registrado como pago simulado. No se cobró nada.');
+}
+const SIMULADO = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 140"><rect width="360" height="140" rx="12" fill="#fff7e0" stroke="#b7791f" stroke-width="3" stroke-dasharray="8 6"/><text x="180" y="62" text-anchor="middle" font-family="sans-serif" font-size="26" font-weight="700" fill="#7b4a00">Pago simulado</text><text x="180" y="98" text-anchor="middle" font-family="sans-serif" font-size="18" fill="#7b4a00">no se cobró nada</text></svg>');
+if (SR && 'speechSynthesis' in window) {
+  $('mic').hidden = false; $('micaviso').hidden = false;
+  $('mic').onclick = async () => {
+    if (flowOn) { cancelled = true; try { recog?.abort(); speechSynthesis.cancel(); } catch {} return; }
+    flowOn = true; cancelled = false; $('simulado').hidden = true; $('mic').setAttribute('aria-pressed', 'true'); $('mic').textContent = '⏹ Detener';
+    try { await voiceFlow(); } catch (e) { $('err').textContent = 'La voz falló: ' + e.message; } finally {
+      flowOn = false; try { recog?.abort(); } catch {} $('mic').setAttribute('aria-pressed', 'false'); $('mic').textContent = '🎙 Hablar'; if (cancelled) $('agnota').textContent = 'Voz detenida.';
+    }
+  };
+} else { $('micaviso').hidden = false; $('micaviso').textContent = 'Este navegador no soporta captura por voz: usa Chrome de escritorio. El ticket se arma con texto y botones.'; }
 show(); keepAwake(); paintReco(); refresh(); setInterval(refresh, 2000); setInterval(paintDetail, 1000);
 </script>
 </body>

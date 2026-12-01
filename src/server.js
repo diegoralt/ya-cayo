@@ -151,6 +151,7 @@ export function createAppServer(opts) {
     const path = req.url.split('?')[0];
     if (req.method === 'GET' && path === '/') return html(res, 'cashier.html');
     if (req.method === 'GET' && /^\/pay\/[\w-]+$/.test(path)) return html(res, 'pay.html');
+    if (req.method === 'GET' && path === '/voice.js') { applyHeaders(res); return res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8' }).end(page('voice.js')); }
     return handler(req, res);
   });
   srv.headersTimeout = 10_000; srv.requestTimeout = 15_000; // ponytail: cuts slow connections (slowloris) if something arrives without a proxy

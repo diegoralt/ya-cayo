@@ -1,0 +1,33 @@
+// Pure voice logic (no DOM, no network): what the cashier said -> an intent, and the sentence that reads the total.
+// Loaded by the cashier page as a static module and by `node --test`. The server never sees audio, only the text.
+const fold = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9ñ\s]/g, ' ').replace(/\s+/g, ' ').trim();
+const NO = /\b(no|nel|cancela\w*|cancelar|espera|detente|alto|para|olvidalo)\b/;
+const MAX_TEXT = 300; // same cap as the server's capture text
+
+// step: 'order' | 'method' | 'confirm'. Returns { kind, ... }; kinds: text | method | confirm | cancel | noise | unknown.
+export function parseIntent(raw, step) {
+  const t = fold(raw);
+  if (t.length < 2) return { kind: 'noise' };
+  if (NO.test(t) && step !== 'order') return { kind: 'cancel' }; // any «no» ends it: a doubtful phrase never confirms
+  if (step === 'order') {
+    if (/^(cancela\w*|olvidalo|nada|no)$/.test(t)) return { kind: 'cancel' };
+    return t.length < 3 ? { kind: 'noise' } : { kind: 'text', text: String(raw).trim().slice(0, MAX_TEXT) };
+  }
+  if (step === 'method') {
+    const codi = /\b(codi|cody|kodi|cobi|qr)\b/.test(t), other = /\b(efectivo|tarjeta|debito|credito|otro|otra|transferencia)\b/.test(t);
+    if (codi === other) return { kind: 'unknown' }; // neither or both: ask again
+    return { kind: 'method', method: codi ? 'codi' : 'other' };
+  }
+  if (step === 'confirm') {
+    // «sí» alone is not enough: it needs an explicit phrase («sí, cobra» / «confirmo»).
+    return /\bconfirm(o|ado|a)\b/.test(t) || /\bsi\b.*\bcobra(lo)?\b/.test(t) ? { kind: 'confirm' } : { kind: 'unknown' };
+  }
+  return { kind: 'unknown' };
+}
+
+// «Son 75 pesos» / «Son 75 pesos con 50 centavos» / «Es 1 peso». The list total of the catalog, never the charged amount.
+export function spokenTotal(cents) {
+  const pesos = Math.floor(cents / 100), c = cents % 100;
+  const p = pesos === 1 ? 'Es 1 peso' : `Son ${pesos} pesos`;
+  return c ? (pesos === 0 ? `Son ${c} centavos` : `${p} con ${c} centavos`) : p;
+}
