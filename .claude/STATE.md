@@ -14,6 +14,7 @@
 - Titular real a declarar; qué análisis de `docs/` se publica. Leer el Documento de Premios (bounties a más tardar el 30-nov; puede cambiar prioridades).
 
 ## Decisiones abiertas
+- Captura por voz (propuesta de Diego, 2026-12-01; posible H7, solo navegador): botón de micrófono → texto al mismo `POST /api/agent` → la caja lee el total y espera la forma de pago (CoDi/QR → QR en pantalla; otro método → flujo demo rotulado). Por definir con Diego: confirmar el cobro por voz o por toque (el plan pide que «Cobrar» sea un clic del cajero), qué se dice del total en modo `test` ($0.01 real vs lista ilustrativa), qué hace «otro método» en la demo, y si entra antes de H5/H6.
 - CLABE: la propia está verificada, pero producción sigue con la CLABE de prueba (Diego no tiene otra cuenta CoDi para probar).
 - `statement_timeout` por rol en Supabase: no incluido, a decidir. Alternativa a re-evaluar: 6543 + `max_pipeline: 1` (producción usa el pooler de sesión 5432).
 - Ping diario contra la pausa de Supabase gratuito: cron de Vercel vs GitHub Actions; verificar antes el criterio real de pausa.
