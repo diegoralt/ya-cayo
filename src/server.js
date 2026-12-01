@@ -83,7 +83,7 @@ export function createHandler({ db, pey, secret, pin, holder = '[titular por dec
       if (!equal(req.headers['x-pin'], pin)) return json(res, 401, { error: 'PIN incorrecto' });
       await refundAttempt(db, ip, f.until); // good PIN: it does not count as a failure
       if (req.method === 'GET' && path === '/api/metrics') return json(res, 200, { ...(await metrics(db, fee)), fee });
-      if (req.method === 'GET' && path === '/api/catalog') return json(res, 200, { items: CATALOG, chargeMode, capCents: CAP_CENTS });
+      if (req.method === 'GET' && path === '/api/catalog') return json(res, 200, { items: CATALOG, chargeMode, capCents: CAP_CENTS, agent: propose.info });
       if (req.method === 'POST' && path === '/api/agent') {
         // Proposes ticket lines only (AI if configured, else rules); the cashier confirms and /api/orders prices them again.
         const text = JSON.parse((await readBody(req)) || '{}')?.text;

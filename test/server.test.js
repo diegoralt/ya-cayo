@@ -385,3 +385,24 @@ test('cashier.html: no menu, prices or amount math in the browser; it sends line
   assert.match(html, /api\('\/catalog'\)/);
   assert.match(html, /lines: ticketLines\(\)/);
 });
+
+// H4: the cashier says honestly where the ticket came from; a late response never overwrites an edited ticket.
+test('GET /api/catalog tells the UI whether the agent has AI (and which model), never the key or the budget', async () => {
+  const s = await start([], { agentOpts: { config: { apiKey: 'k-for-test-only', model: 'm/x', dailyBudget: 5, maxCall: 1 } } });
+  const { body } = await s.f('/api/catalog');
+  assert.deepEqual(body.agent, { ai: true, model: 'm/x' });
+  assert.doesNotMatch(JSON.stringify(body), /k-for-test-only|dailyBudget|maxCall/);
+  s.close();
+  const s2 = await start([], { agentOpts: { config: {} } });
+  assert.deepEqual((await s2.f('/api/catalog')).body.agent, { ai: false, model: null });
+  s2.close();
+});
+
+test('cashier.html: label from the server notice, OpenRouter warning, version token, text-only rendering', () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  assert.match(html, /notice = p\.notice/);
+  assert.match(html, /OpenRouter recibe el texto/);
+  assert.match(html, /mine !== ver/);
+  assert.match(html, /edit\(\); qty\[i\.id\]/); // editing a line invalidates the pending proposal
+  assert.doesNotMatch(html, /innerHTML\s*=\s*[^'\s]|insertAdjacentHTML|outerHTML/); // only `innerHTML = ''` (clearing) is allowed
+});

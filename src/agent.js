@@ -42,7 +42,7 @@ export function createAgent({ db, config = agentConfigFromEnv(), fetchFn = fetch
   const { apiKey, model, dailyBudget, maxCall } = config;
   const enabled = !!(apiKey && model && Number.isInteger(dailyBudget) && Number.isInteger(maxCall) && maxCall > 0);
   // -> the single response shape; `chargeMode` only affects the charged amount.
-  return async function propose(text, { chargeMode } = {}) {
+  const propose = async function (text, { chargeMode } = {}) {
     const rules = (why) => shapeProposal(proposeByRules(text), { chargeMode, source: 'rules', notice: why ? `por reglas, sin IA: ${why}` : 'por reglas, sin IA' });
     if (!enabled) return rules();
     const now = Math.floor(nowMs() / 1000), until = now + LOCK_TTL;
@@ -72,4 +72,6 @@ export function createAgent({ db, config = agentConfigFromEnv(), fetchFn = fetch
       return shapeProposal(v, { chargeMode, source: 'ai', notice: `IA: OpenRouter · ${model}` });
     } finally { await release(db, LOCK_KEY, until); }
   };
+  propose.info = { ai: enabled, model: enabled ? model : null }; // what the cashier UI may say about the agent
+  return propose;
 }

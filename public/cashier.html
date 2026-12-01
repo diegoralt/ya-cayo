@@ -110,9 +110,11 @@
   <section id="app" class="card" hidden>
     <h2>Nuevo cobro</h2>
         <details class="ag" id="agente" open>
-      <summary>Agente de captura <span class="rotulo">por reglas, sin IA</span></summary>
+      <summary>Agente de captura <span class="rotulo" id="agrot">por reglas, sin IA</span></summary>
       <input id="agtxt" autocomplete="off" placeholder="Ej.: dos cafés y un pan" aria-label="Qué hay que cobrar">
+      <p class="demo" id="agaviso" hidden>OpenRouter recibe el texto que escribes aquí. No pongas datos personales.</p>
       <button type="button" id="agbtn" class="p">Proponer cobro</button>
+      <div id="agnota" class="mut" role="status" aria-live="polite"></div>
       <div class="menu" id="menu" aria-label="Menú"></div>
       <div id="agres" class="mut" role="status" aria-live="polite"></div>
       <p class="demo" id="modo"></p>
@@ -256,7 +258,7 @@ async function create(method, manual = false) {
   try {
     const o = await api('/orders', { method: 'POST', body: JSON.stringify({ ...body, attempt }) });
     attempt = null;
-    if (!manual) { qty = {}; paintAgent(); }
+    if (!manual) { touch(); qty = {}; notice = ''; edited = false; paintAgent(); }
     if (!o.recorded) selId = o.id;
     await refresh();
     if (!o.recorded) $('detalle').scrollIntoView({ block: 'start' }); // el QR es lo siguiente que el cajero necesita
@@ -277,26 +279,35 @@ document.addEventListener('visibilitychange', () => document.visibilityState ===
 let catalog = [], chargeMode = 'test'; // vienen de GET /api/catalog
 async function loadCatalog() {
   const c = await api('/catalog');
-  catalog = c.items; chargeMode = c.chargeMode;
+  catalog = c.items; chargeMode = c.chargeMode; agentInfo = c.agent ?? { ai: false };
+  $('agaviso').hidden = !agentInfo.ai;
   paintAgent();
 }
 const ticketLines = () => catalog.filter((i) => qty[i.id] > 0).map((i) => ({ id: i.id, qty: qty[i.id] }));
 const listCents = () => catalog.reduce((a, i) => a + (qty[i.id] || 0) * i.priceCents, 0); // solo para mostrar; el servidor recalcula
 let qty = {};
+// Where the ticket came from, said honestly: the label follows what the server reported (`notice`), not what the page assumes.
+let agentInfo = { ai: false }, notice = '', edited = false, ver = 0; // ver: a response for an older ticket is discarded
+const touch = () => { ver++; };
+const edit = () => { ver++; edited = true; };
+function paintRotulo() {
+  const base = notice || (agentInfo.ai ? `IA: OpenRouter · ${agentInfo.model} (con respaldo por reglas)` : 'por reglas, sin IA');
+  $('agrot').textContent = base + (edited ? ' · editado por el cajero' : '');
+}
 // A proposal with doubts blocks «Cobrar» and «Tarjeta o efectivo» until the cashier reviews it and presses «Confirmar ticket».
 let doubts = [], blocked = false;
 const gate = () => { for (const b of ['cobrar', 'otro']) $(b).disabled = blocked; };
 function paintAgent() {
   const sel = catalog.filter((i) => qty[i.id] > 0), total = listCents();
   $('menu').innerHTML = '';
-  for (const i of catalog) { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', 'Agregar ' + i.name); const a = document.createElement('span'); a.textContent = (qty[i.id] ? qty[i.id] + '× ' : '') + i.name; const c = document.createElement('b'); c.textContent = pesos(i.priceCents); b.append(a, c); b.onclick = () => { qty[i.id] = Math.min((qty[i.id] || 0) + 1, 20); paintAgent(); }; $('menu').append(b); }
+  for (const i of catalog) { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', 'Agregar ' + i.name); const a = document.createElement('span'); a.textContent = (qty[i.id] ? qty[i.id] + '× ' : '') + i.name; const c = document.createElement('b'); c.textContent = pesos(i.priceCents); b.append(a, c); b.onclick = () => { edit(); qty[i.id] = Math.min((qty[i.id] || 0) + 1, 20); paintAgent(); }; $('menu').append(b); }
   $('modo').textContent = chargeMode === 'live' ? 'Se cobra el total de lista (máx. $50; si pasa, el servidor lo rechaza).' : 'Cobro de prueba: se cobra $0.01 y el total de lista es ilustrativo (lo fija el servidor).';
-  const r = $('agres'); r.innerHTML = ''; paintReco(); gate();
+  const r = $('agres'); r.innerHTML = ''; paintReco(); paintRotulo(); gate();
   if (blocked) {
     const box = document.createElement('div'); box.className = 'dudas';
     const h = document.createElement('b'); h.textContent = 'Revisa antes de cobrar:'; box.append(h);
     const ud = document.createElement('ul'); for (const d of doubts) { const li = document.createElement('li'); li.textContent = d; ud.append(li); } box.append(ud);
-    const ok = document.createElement('button'); ok.type = 'button'; ok.textContent = 'Confirmar ticket'; ok.onclick = () => { blocked = false; doubts = []; paintAgent(); };
+    const ok = document.createElement('button'); ok.type = 'button'; ok.textContent = 'Confirmar ticket'; ok.onclick = () => { touch(); blocked = false; doubts = []; paintAgent(); };
     box.append(ok); r.append(box);
   }
   if (!sel.length) return;
@@ -304,19 +315,22 @@ function paintAgent() {
   for (const i of sel) {
     const li = document.createElement('li'); const t = document.createElement('span'); t.textContent = `${qty[i.id]} ${qty[i.id] > 1 ? i.plural : i.name} · ${pesos(qty[i.id] * i.priceCents)} `;
     const menos = document.createElement('button'); menos.type = 'button'; menos.textContent = '−'; menos.setAttribute('aria-label', 'Quitar un ' + i.name);
-    menos.onclick = () => { qty[i.id] -= 1; paintAgent(); };
+    menos.onclick = () => { edit(); qty[i.id] -= 1; paintAgent(); };
     li.append(t, menos); ul.append(li);
   }
   const d = document.createElement('div'); d.textContent = `Total de lista: ${pesos(total)}` + (chargeMode === 'live' ? '' : ' (ilustrativo) · se cobra $0.01');
-  const lim = document.createElement('button'); lim.type = 'button'; lim.textContent = 'Vaciar'; lim.onclick = () => { qty = {}; blocked = false; doubts = []; paintAgent(); };
+  const lim = document.createElement('button'); lim.type = 'button'; lim.textContent = 'Vaciar'; lim.onclick = () => { touch(); qty = {}; blocked = false; doubts = []; notice = ''; edited = false; $('agnota').textContent = ''; paintAgent(); };
   r.append(ul, d, lim);
 }
 $('agbtn').onclick = async () => {
-  const b = $('agbtn'); b.disabled = true; $('err').textContent = '';
+  const b = $('agbtn'), mine = ++ver; // any later edit bumps ver: this response then no longer applies
+  b.disabled = true; $('err').textContent = ''; $('agnota').textContent = 'Pensando…';
   try {
     const p = await api('/agent', { method: 'POST', body: JSON.stringify({ text: $('agtxt').value }) });
-    qty = Object.fromEntries(p.lines.map((l) => [l.id, l.qty])); doubts = p.doubts; blocked = p.incomplete; paintAgent();
-  } catch (e) { $('err').textContent = e.message; } finally { b.disabled = false; }
+    if (mine !== ver) { $('agnota').textContent = 'Se descartó la propuesta: el ticket cambió mientras se pensaba. Vuelve a proponer si la quieres.'; return; }
+    qty = Object.fromEntries(p.lines.map((l) => [l.id, l.qty])); doubts = p.doubts; blocked = p.incomplete; notice = p.notice; edited = false;
+    $('agnota').textContent = ''; paintAgent();
+  } catch (e) { $('agnota').textContent = ''; $('err').textContent = e.message; } finally { b.disabled = false; }
 };
 $('agtxt').onkeydown = (e) => { if (e.key === 'Enter') $('agbtn').click(); };
 show(); keepAwake(); paintReco(); refresh(); setInterval(refresh, 2000); setInterval(paintDetail, 1000);
