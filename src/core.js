@@ -170,6 +170,23 @@ export async function reserve(db, key, ttl, now = nowSec()) {
     ON CONFLICT (key) DO UPDATE SET value=1, expires_at=${now + ttl} WHERE limits.expires_at <= ${now} RETURNING 1`).length === 1;
 }
 
+// Frees a reservation early, only if it is still the one this call took (same `until`): never another's.
+export async function release(db, key, until) {
+  await db`UPDATE limits SET expires_at = 0 WHERE key=${key} AND expires_at=${until}`;
+}
+
+// Spend budget: a fixed window from the first reservation, one atomic upsert (reset + cap check in the same
+// statement). Returns true if `amount` fit under `cap`; a rejected one adds nothing. Never given back.
+export async function reserveSpend(db, key, amount, cap, windowSec, now = nowSec()) {
+  if (!Number.isInteger(amount) || amount < 1 || amount > cap) return false; // also covers the first INSERT, which has no WHERE
+  return (await db`INSERT INTO limits(key, value, expires_at) VALUES (${key}, ${amount}, ${now + windowSec})
+    ON CONFLICT (key) DO UPDATE SET
+      value = CASE WHEN limits.expires_at <= ${now} THEN ${amount} ELSE limits.value + ${amount} END,
+      expires_at = CASE WHEN limits.expires_at <= ${now} THEN ${now + windowSec} ELSE limits.expires_at END
+    WHERE (CASE WHEN limits.expires_at <= ${now} THEN 0 ELSE limits.value END) + ${amount} <= ${cap}
+    RETURNING 1`).length === 1;
+}
+
 // «Card or cash» record: it does not charge, it only measures how many accept CoDi.
 export async function recordOtherMethod(db, concept, amountCents, now = nowSec()) {
   await db`INSERT INTO records(concept, amount_cents, method, created_at) VALUES (${concept}, ${amountCents}, 'other', ${now})`;

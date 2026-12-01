@@ -3,7 +3,7 @@
 > Punto de retomada corto; se sobrescribe, no se acumula. El historial de decisiones vive en `docs/changes/` y en git.
 
 ## Siguiente acción
-1. Agente v2 (`docs/changes/2026-11-15-agente-v2/`): Diego eligió la opción A el 2026-12-01 (sin complemento; push, link de tarjeta e indicador por ticket quedan fuera del 2.º corte). Plan sobre Postgres aprobado en `plan.md`. H1 y H2 hechos (comprobación manual registrada en `plan.md`). **Siguiente: H3** (`src/agent.js` con `fetch` simulado, candado y presupuesto en `limits`, meta lun 7-dic), en la misma rama; requiere modelo y topes de Diego para fijar valores, no para empezar las pruebas. Línea de corte: si H3 no está en verde el lun 7-dic, se entrega H1+H2 «por reglas, sin IA».
+1. Agente v2 (`docs/changes/2026-11-15-agente-v2/`): Diego eligió la opción A el 2026-12-01 (sin complemento; push, link de tarjeta e indicador por ticket quedan fuera del 2.º corte). Plan sobre Postgres aprobado en `plan.md`. H1, H2 y H3 hechos (código con `fetch` simulado; la IA real no se ha probado). **Siguiente: H4** (UI de la IA: rótulo según `source`, aviso de OpenRouter, token de versión; meta mar 8-dic), en la misma rama. H5 necesita la key, el modelo y el presupuesto de Diego. Línea de corte: si H3 no está en verde el lun 7-dic, se entrega H1+H2 «por reglas, sin IA».
    - Pide a Diego: key de OpenRouter con límite de gasto, modelo, presupuesto de H5 y arrancar Docker (`node --test` falla sin él).
 2. Flujo de despliegue en dos pasos: `DATABASE_URL` de Preview apuntando a una base distinta de la de Producción (H4); ajustar la skill `release-version` a `vercel promote`.
 3. Rutina de mantenimiento de solo lectura (B.5): no adoptada; decidir con Diego si hace falta.
