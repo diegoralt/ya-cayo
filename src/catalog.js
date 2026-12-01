@@ -33,7 +33,8 @@ export function buildTicket(lines, { chargeMode = 'test' } = {}) {
   return { concept, listCents, chargeCents };
 }
 
-const NUM = { un: 1, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10 };
+const NUM = Object.fromEntries(['un uno una', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez', 'once', 'doce', 'trece', 'catorce', 'quince', 'dieciseis', 'diecisiete', 'dieciocho', 'diecinueve', 'veinte']
+  .flatMap((ws, i) => ws.split(' ').map((w) => [w, i + 1])));
 const MAX_TEXT = 300;
 export const MAX_DOUBTS = 3, MAX_DOUBT_LEN = 120;
 const fold = (s) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -45,14 +46,15 @@ export function proposeByRules(text) {
   const doubt = (d) => doubts.push(d.slice(0, MAX_DOUBT_LEN));
   const frags = fold(String(text ?? '')).split(/\s*(?:,|\+|\by\b|\be\b)\s*/).map((f) => f.trim()).filter(Boolean);
   for (const f of frags) {
-    let hit = false;
-    for (const it of CATALOG) {
-      const m = new RegExp(it.pattern).exec(f);
-      if (!m) continue;
-      hit = true;
-      // Quantity: the first number inside the fragment before the product ("tres piezas de pan" -> 3); none = 1.
-      const n = f.slice(0, m.index).split(/\s+/).map((w) => (/^\d+$/.test(w) ? +w : NUM[w])).find((x) => x !== undefined) ?? 1;
+    // Every product match in the fragment, in text order; each one takes the first number between the previous
+    // match and itself ("tres piezas de pan" -> 3, "dos cafés un pan" -> 2 + 1); none = 1.
+    const hits = CATALOG.flatMap((it) => [...f.matchAll(new RegExp(it.pattern, 'g'))].map((m) => ({ it, start: m.index, end: m.index + m[0].length }))).sort((x, y) => x.start - y.start);
+    const hit = hits.length > 0;
+    let from = 0;
+    for (const { it, start, end } of hits) {
+      const n = f.slice(from, start).split(/\s+/).map((w) => (/^\d+$/.test(w) ? +w : NUM[w])).find((x) => x !== undefined) ?? 1;
       qty[it.id] = (qty[it.id] ?? 0) + n; // "un café y otro café" adds up instead of repeating the id
+      from = end;
     }
     if (!hit) doubt(`no reconocí: «${f.slice(0, 60)}»`);
   }
@@ -73,7 +75,7 @@ export function shapeProposal({ lines, incomplete, doubts }, { chargeMode = 'tes
   const listCents = priced.reduce((a, l) => a + l.qty * l.unitCents, 0);
   const chargeCents = !priced.length ? 0 : chargeMode === 'live' ? listCents : 1;
   doubts = [...doubts];
-  if (chargeCents > CAP_CENTS) { incomplete = true; doubts.push('pasa del tope de la demo ($50): quita productos'); }
+  if (chargeCents > CAP_CENTS) { incomplete = true; doubts.unshift('pasa del tope de la demo ($50): quita productos'); }
   return { lines: priced, listCents, chargeCents, incomplete, doubts: doubts.slice(0, MAX_DOUBTS), source, notice };
 }
 

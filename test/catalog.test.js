@@ -46,6 +46,10 @@ test('proposeByRules: quantity skips unit words; fragments split on commas and �
   assert.deepEqual(proposeByRules('Dos cafés y un pan dulce'), { lines: [{ id: 'cafe', qty: 2 }, { id: 'pan', qty: 1 }], incomplete: false, doubts: [] });
   assert.deepEqual(proposeByRules('un café, 2 jugos + capuchino').lines, [{ id: 'cafe', qty: 1 }, { id: 'capu', qty: 1 }, { id: 'jugo', qty: 2 }]);
   assert.deepEqual(proposeByRules('un café y otro café').lines, [{ id: 'cafe', qty: 2 }]); // summed, never a repeated id
+  // Several products in one fragment (dictation drops the «y»): each takes its own number.
+  for (const t of ['dos cafés un pan', 'dos cafés con un pan']) assert.deepEqual(proposeByRules(t).lines, [{ id: 'cafe', qty: 2 }, { id: 'pan', qty: 1 }], t);
+  assert.deepEqual(proposeByRules('2 jugos 1 café').lines, [{ id: 'cafe', qty: 1 }, { id: 'jugo', qty: 2 }]);
+  assert.deepEqual(proposeByRules('doce cafés').lines, [{ id: 'cafe', qty: 12 }]);
 });
 
 test('proposeByRules: an unknown fragment marks incomplete with a doubt; never silently dropped', () => {
