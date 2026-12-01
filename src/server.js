@@ -4,7 +4,7 @@ import { timingSafeEqual, randomUUID } from 'node:crypto';
 import { openDb, createOrder, deliver, orderView, countFailure, refundAttempt, nowSec, recordOtherMethod, metrics } from './core.js';
 import { handleWebhook, reconcileOnRead, reconcileMarking, POST_WINDOW } from './reconciliation.js';
 import { createPeyClient } from './pey.js';
-import { CATALOG, CAP_CENTS, buildTicket, chargeModeOf } from './catalog.js';
+import { CATALOG, CAP_CENTS, buildTicket, chargeModeOf, proposeByRules, shapeProposal, textTooLong } from './catalog.js';
 
 const MAX_BODY = 64 * 1024;
 export { CAP_CENTS };
@@ -82,6 +82,12 @@ export function createHandler({ db, pey, secret, pin, holder = '[titular por dec
       await refundAttempt(db, ip, f.until); // good PIN: it does not count as a failure
       if (req.method === 'GET' && path === '/api/metrics') return json(res, 200, { ...(await metrics(db, fee)), fee });
       if (req.method === 'GET' && path === '/api/catalog') return json(res, 200, { items: CATALOG, chargeMode, capCents: CAP_CENTS });
+      if (req.method === 'POST' && path === '/api/agent') {
+        // Proposes ticket lines only; the cashier confirms and /api/orders prices them again. Rules for now (H3 adds AI).
+        const text = JSON.parse((await readBody(req)) || '{}')?.text;
+        if (textTooLong(text)) return json(res, 400, { error: 'texto de hasta 300 caracteres' }); // never truncated: it could drop products
+        return json(res, 200, shapeProposal(proposeByRules(text), { chargeMode }));
+      }
       if (req.method === 'GET' && path === '/api/orders') {
         // Candidates to reconcile: every order inside the window, not only the 20 shown.
         const candidates = await db`SELECT id, qr_id, status, expires_at FROM orders WHERE qr_id IS NOT NULL AND expires_at + ${POST_WINDOW} >= ${nowSec()} ORDER BY id DESC`;

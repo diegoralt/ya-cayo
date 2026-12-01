@@ -32,3 +32,49 @@ export function buildTicket(lines, { chargeMode = 'test' } = {}) {
   if (chargeCents > CAP_CENTS) return { error: 'tope de la demo: $50' };
   return { concept, listCents, chargeCents };
 }
+
+const NUM = { un: 1, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10 };
+const MAX_TEXT = 300;
+export const MAX_DOUBTS = 3, MAX_DOUBT_LEN = 120;
+const fold = (s) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+
+// Rules-based capture: free text -> { lines:[{id, qty}], incomplete, doubts }. Conservative: a fragment without a
+// catalog product, an out-of-range quantity or an empty text marks `incomplete` with a doubt; it never drops silently.
+export function proposeByRules(text) {
+  const qty = {}, doubts = [];
+  const doubt = (d) => doubts.push(d.slice(0, MAX_DOUBT_LEN));
+  const frags = fold(String(text ?? '')).split(/\s*(?:,|\+|\by\b|\be\b)\s*/).map((f) => f.trim()).filter(Boolean);
+  for (const f of frags) {
+    let hit = false;
+    for (const it of CATALOG) {
+      const m = new RegExp(it.pattern).exec(f);
+      if (!m) continue;
+      hit = true;
+      // Quantity: the first number inside the fragment before the product ("tres piezas de pan" -> 3); none = 1.
+      const n = f.slice(0, m.index).split(/\s+/).map((w) => (/^\d+$/.test(w) ? +w : NUM[w])).find((x) => x !== undefined) ?? 1;
+      qty[it.id] = (qty[it.id] ?? 0) + n; // "un café y otro café" adds up instead of repeating the id
+    }
+    if (!hit) doubt(`no reconocí: «${f.slice(0, 60)}»`);
+  }
+  const lines = [];
+  for (const it of CATALOG) {
+    const q = qty[it.id];
+    if (q === undefined) continue;
+    if (q < 1 || q > MAX_QTY) { doubt(`cantidad de ${it.name} fuera de 1 a ${MAX_QTY}: revísala`); continue; }
+    lines.push({ id: it.id, qty: q });
+  }
+  if (!frags.length) doubt('no escribiste qué cobrar');
+  return { lines, incomplete: doubts.length > 0 || !lines.length, doubts: doubts.slice(0, MAX_DOUBTS) };
+}
+
+// The single response shape of POST /api/agent (rules now, AI in H3). Over the cap in 'live' is a doubt, not an error.
+export function shapeProposal({ lines, incomplete, doubts }, { chargeMode = 'test', source = 'rules', notice = 'por reglas, sin IA' } = {}) {
+  const priced = lines.map(({ id, qty }) => { const it = CATALOG.find((c) => c.id === id); return { id, qty, name: it.name, unitCents: it.priceCents }; });
+  const listCents = priced.reduce((a, l) => a + l.qty * l.unitCents, 0);
+  const chargeCents = !priced.length ? 0 : chargeMode === 'live' ? listCents : 1;
+  doubts = [...doubts];
+  if (chargeCents > CAP_CENTS) { incomplete = true; doubts.push('pasa del tope de la demo ($50): quita productos'); }
+  return { lines: priced, listCents, chargeCents, incomplete, doubts: doubts.slice(0, MAX_DOUBTS), source, notice };
+}
+
+export const textTooLong = (t) => typeof t !== 'string' || t.length > MAX_TEXT;

@@ -292,11 +292,11 @@ test('body already consumed by the runtime (Vercel helpers): explicit 500, never
   srv.close();
 });
 
-test('cashier.html: the propose button reads the English result fields (regression: qty/notUnderstood)', () => {
+test('cashier.html: proposals come from POST /api/agent; no rules engine left in the browser', () => {
   const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
-  assert.match(html, /p\.notUnderstood/);
-  assert.match(html, /qty = p\.qty;/);
-  assert.doesNotMatch(html, /p\.noEntendido|p\.cant\b/);
+  assert.match(html, /api\('\/agent'/);
+  assert.doesNotMatch(html, /function propose\(|const NUM|new RegExp/);
+  assert.match(html, /blocked = p\.incomplete/); // doubts block «Cobrar» until confirmed
 });
 
 test('cashier.html issues /pay/ links (not the old /pagar/ ones)', () => {

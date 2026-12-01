@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildTicket, chargeModeOf } from '../src/catalog.js';
+import { buildTicket, chargeModeOf, proposeByRules, shapeProposal, MAX_DOUBTS } from '../src/catalog.js';
 
 const live = { chargeMode: 'live' }, testMode = { chargeMode: 'test' };
 
@@ -39,4 +39,33 @@ test('buildTicket rejects unknown ids, repeated ids, bad quantities and bad shap
 test('buildTicket ignores any price, total or concept sent along the lines', () => {
   const t = buildTicket([{ id: 'cafe', qty: 1, priceCents: 1, amount: 0.01, concept: 'x' }], live);
   assert.deepEqual(t, { concept: '1 café', listCents: 3000, chargeCents: 3000 });
+});
+
+test('proposeByRules: quantity skips unit words; fragments split on commas and «y»', () => {
+  assert.deepEqual(proposeByRules('tres piezas de pan'), { lines: [{ id: 'pan', qty: 3 }], incomplete: false, doubts: [] });
+  assert.deepEqual(proposeByRules('Dos cafés y un pan dulce'), { lines: [{ id: 'cafe', qty: 2 }, { id: 'pan', qty: 1 }], incomplete: false, doubts: [] });
+  assert.deepEqual(proposeByRules('un café, 2 jugos + capuchino').lines, [{ id: 'cafe', qty: 1 }, { id: 'capu', qty: 1 }, { id: 'jugo', qty: 2 }]);
+  assert.deepEqual(proposeByRules('un café y otro café').lines, [{ id: 'cafe', qty: 2 }]); // summed, never a repeated id
+});
+
+test('proposeByRules: an unknown fragment marks incomplete with a doubt; never silently dropped', () => {
+  assert.deepEqual(proposeByRules('un café y una pizza'), { lines: [{ id: 'cafe', qty: 1 }], incomplete: true, doubts: ['no reconocí: «una pizza»'] });
+  for (const t of ['', '   ', 'una pizza', undefined]) {
+    const p = proposeByRules(t);
+    assert.deepEqual([p.lines, p.incomplete, p.doubts.length], [[], true, 1], String(t));
+  }
+  const p = proposeByRules('25 cafés'); // out of range: a doubt, not clamped to 20
+  assert.deepEqual([p.lines, p.incomplete], [[], true]);
+  assert.equal(proposeByRules('a, b, c, d, e, f').doubts.length, MAX_DOUBTS);
+});
+
+test('shapeProposal: single shape; over the cap in «live» is a doubt; «test» charges $0.01', () => {
+  const demo = proposeByRules('dos cafés y un pan');
+  const live = shapeProposal(demo, { chargeMode: 'live' });
+  assert.deepEqual(Object.keys(live).sort(), ['chargeCents', 'doubts', 'incomplete', 'lines', 'listCents', 'notice', 'source']);
+  assert.deepEqual(live.lines[0], { id: 'cafe', qty: 2, name: 'Café', unitCents: 3000 });
+  assert.deepEqual([live.listCents, live.chargeCents, live.incomplete, live.source], [7500, 7500, true, 'rules']);
+  const t = shapeProposal(demo, { chargeMode: 'test' });
+  assert.deepEqual([t.listCents, t.chargeCents, t.incomplete, t.doubts], [7500, 1, false, []]);
+  assert.equal(shapeProposal(proposeByRules('pizza')).chargeCents, 0);
 });
