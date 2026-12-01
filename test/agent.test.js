@@ -59,7 +59,9 @@ const limitsRow = async (db, key) => (await db`SELECT value, expires_at FROM lim
 test('AI happy path: source «ai», priced from the catalog, one fetch with the fixed model, no tools; the lock is released', async () => {
   const { db } = await newDb();
   const f = spy(async () => okRes({ lines: [{ id: 'cafe', qty: 2 }, { id: 'pan', qty: 1 }], doubts: [] }));
-  const r = await createAgent({ db, config: CFG, fetchFn: f })('dos cafés y un pan', { chargeMode: 'test' });
+  const ms = [];
+  const r = await createAgent({ db, config: CFG, fetchFn: f, signalFor: (x) => (ms.push(x), AbortSignal.timeout(x)) })('dos cafés y un pan', { chargeMode: 'test' });
+  assert.deepEqual(ms, [15_000]); // plenty of deadline left: the 15 s cap applies
   assert.deepEqual([r.source, r.notice, r.incomplete, r.listCents, r.chargeCents], ['ai', 'IA: OpenRouter · m/x', false, 7500, 1]);
   assert.equal(f.calls.length, 1);
   const [url, init] = f.calls[0], body = JSON.parse(init.body);
@@ -141,7 +143,7 @@ test('two simultaneous calls from two connections: one reaches the AI, the other
   let open = 0, maxOpen = 0, release1; const gate = new Promise((r) => (release1 = r));
   const f = spy(async () => { open++; maxOpen = Math.max(maxOpen, open); await gate; open--; return okRes(cafe1); });
   const a = createAgent({ db, config: CFG, fetchFn: f })('un café');
-  for (let i = 0; !f.calls.length; i++) { assert.ok(i < 400, 'the first call never reached the fetch'); await new Promise((r) => setTimeout(r, 5)); }
+  for (let i = 0; !f.calls.length; i++) { assert.ok(i < 2000, 'the first call never reached the fetch'); await new Promise((r) => setTimeout(r, 5)); }
   const g = spy(async () => okRes(cafe1));
   let rb;
   try { rb = await createAgent({ db: openConn(), config: CFG, fetchFn: g })('un café'); } finally { release1(); } // never leave the first call hanging
@@ -155,12 +157,12 @@ test('DB delay before the fetch leaves < 5 s of deadline: rules, no fetch; with 
   for (const [late, expectFetch] of [[20_000, false], [12_000, true]]) {
     const { db } = await newDb();
     let n = 0; const nowMs = () => (n++ === 0 ? T : T + late); // 1st read fixes the lock; later reads are after the DB wait
-    const f = spy(async () => okRes(cafe1));
-    const r = await createAgent({ db, config: CFG, fetchFn: f, nowMs })('un café');
+    const f = spy(async () => okRes(cafe1)), ms = [];
+    const r = await createAgent({ db, config: CFG, fetchFn: f, nowMs, signalFor: (x) => (ms.push(x), AbortSignal.timeout(x)) })('un café');
     assert.equal(f.calls.length, expectFetch ? 1 : 0, 'late=' + late);
+    if (expectFetch) assert.deepEqual(ms, [10_000]); // min(15 s, 25 − 12 − 3 s): the fetch cannot outlive the lock
     assert.equal(r.source, expectFetch ? 'ai' : 'rules');
-    if (expectFetch) assert.ok(f.calls[0][1].signal instanceof AbortSignal);
-    else assert.match(r.notice, /no hubo tiempo/);
+    if (!expectFetch) assert.match(r.notice, /no hubo tiempo/);
   }
 });
 

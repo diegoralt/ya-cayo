@@ -38,7 +38,7 @@ export function validateAi(content) {
   return { lines, incomplete: bad || doubts.length > 0 || !lines.length, doubts: doubts.slice(0, MAX_DOUBTS) };
 }
 
-export function createAgent({ db, config = agentConfigFromEnv(), fetchFn = fetch, nowMs = Date.now }) {
+export function createAgent({ db, config = agentConfigFromEnv(), fetchFn = fetch, nowMs = Date.now, signalFor = (ms) => AbortSignal.timeout(ms) }) {
   const { apiKey, model, dailyBudget, maxCall } = config;
   const enabled = !!(apiKey && model && Number.isInteger(dailyBudget) && Number.isInteger(maxCall) && maxCall > 0);
   // -> the single response shape; `chargeMode` only affects the charged amount.
@@ -59,7 +59,7 @@ export function createAgent({ db, config = agentConfigFromEnv(), fetchFn = fetch
           headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json' },
           body: JSON.stringify({ model, max_tokens: MAX_TOKENS, temperature: 0, response_format: { type: 'json_object' },
             messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: JSON.stringify({ catalog: CATALOG.map(({ id, name }) => ({ id, name })), text }) }] }),
-          signal: AbortSignal.timeout(Math.min(FETCH_MAX_MS, left * 1000)),
+          signal: signalFor(Math.min(FETCH_MAX_MS, left * 1000)),
         });
         if (!res.ok) throw new Error(`openrouter ${res.status}`); // no body: never leak response data
         const j = await res.json();
