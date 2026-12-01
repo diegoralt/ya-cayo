@@ -7,4 +7,4 @@ Atribución: Codex tokens = solo input_tokens de sesiones con cwd en esta carpet
 | fecha | fase | ventana | Claude M acum | Claude M fase | Codex tok M acum | Codex pp nominal | Codex pp indicativo | Codex pp indicativo fase | sesiones | nota |
 |---|---|---|---|---|---|---|---|---|---|---|
 | 2026-11-15T20:05 | 1 | 2026-11-15T19:54→20:05 | 1.4 | 1.4 | 1.20 | 1.0 | 2.0 | 2.0 | fce71d10,55bf0e27,401b4aff |  |
-| 2026-11-15T20:05 | 2 | 2026-11-15T19:54→20:05 | 1.4 | 0.0 | 1.20 | 1.0 | 2.0 | 0.0 | fce71d10,55bf0e27,401b4aff |  |
+| 2026-12-01T17:45 | 2 | 2026-11-15T19:54→17:45 | n/m | n/m | 2.20 | 237.0 | 242.0 | 240.0 | 1e0c6365,414d65e4,601559ae,6bbd4fe3,55bf0e27,401b4aff,45aace7c | otro cambio activo: 2026-11-14-ya-cayo-primer-corte, 2026-11-24-value-proposition-review, 2026-11-24-staged-release, 2026-11-15-hosting-vercel, 2026-11-19-english-payer-route, 2026-11-24-revision-value-proposition |

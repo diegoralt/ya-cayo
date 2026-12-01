@@ -30,3 +30,12 @@ Antes del **sáb 12-dic-2026, 23:59 CDMX** (2.º corte):
 - Mover el webhook fuera de Bot Fight Mode (cambio aparte; dependencia antes del 12-dic).
 - Alta de CLABE propia, rotar PIN, pruebas de pago real (reenvío/tardío/duplicado), pase de UI de Codex, `docs/agentes.md`.
 - Agentes #2 (excepciones) y #3 (corte del día); plataforma multi-comercio.
+
+## Actualización del pedido · 2026-12-01 (chat, sesión Claude Code)
+> Ya tenemos una solución demo funcional y probada con pey, que propuesta podemos abordar para tener una solución innovadora, integrando inteligencia artificial en su flujo de trabajo y que entregue como propuesta de valor autonomía y control, sin perder de foco impulsar el pago con CoDi y pey dentro de la integración
+
+Tras la refutación de opciones (`review-options-codex.md`), Diego eligió: **opción A** (agente que arma el cobro) como núcleo, **sin complemento**, y **sin instalar** agentes de aitmpl. Pidió: «sí, arranca con la reescritura del plan».
+
+Propuesta de valor (forma condicionada que exigió la refutación, P1): **la IA hace la captura del mostrador (autonomía del comercio: menos tecleo y menos montos a mano); el cajero y el servidor conservan cada decisión de dinero (control: precios del catálogo del servidor, confirmación humana, topes, pago solo confirmado por el servidor).** Cubre solo los cobros CoDi iniciados en Ya Cayó; efectivo, tarjeta y transferencia siguen como hoy. La IA nunca cobra ni marca pagado o entregado.
+
+Ajuste a «Fuera de alcance»: el webhook fuera de Bot Fight Mode ya no es dependencia (resuelto el 18-nov, `docs/contexto.md`).
