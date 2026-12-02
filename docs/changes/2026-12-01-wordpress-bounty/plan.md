@@ -1,7 +1,7 @@
 # Plan: bounty WordPress de pey, mismo proyecto, migración por etapas a AWS
 
 - **Intent:** [intent.md](intent.md)
-- **Aprobado:** 2026-12-01 por Diego (plan mode); correcciones P1/P2 de la fase 2 incorporadas después, pendientes de su visto bueno final
+- **Aprobado:** 2026-12-01 por Diego (plan mode); versión con las correcciones de fase 2 aprobada por Diego el 2026-12-02 (chat)
 - **Revisado por:** Codex (high) · `review-codex.md`, `review-plan-codex.md` · hash revisado del plan candidato 473cc2368ef595f9dc1f775d125ff3f19d4c3b75
 - **Presupuesto:** Codex ≤ 15% semanal · Claude ≤ 6M de peso, contados desde el intent
 
@@ -34,3 +34,4 @@ Claude ≤ 6M de peso desde el intent; Codex ≤ 15% semanal (orientativo). Ries
 - 2026-12-01: incorporadas las correcciones P1/P2 de `review-plan-codex.md` (pruebas por garantía, controles de costo en H1, contrato de importe del plugin, comandos fijos, esfuerzo alto en fase 4)
 - 2026-12-02: H0 con respuestas de Diego (`organizers.md`): misma key de pey para Vercel y AWS; AWS confirma por polling y el webhook se queda en Vercel hasta el cambio de autoridad; alcance WordPress definido por nosotros; equipo «dr kings ia». Falta la cuenta de AWS para cerrar H0
 - 2026-12-02: correcciones de `verification-p1-codex.md`: creación autenticada del plugin con vinculación persistida; aislamiento de intentos entre Vercel y AWS por `metadata.awsAttempt`; barrido programado de polling con tope
+- 2026-12-02: Diego aclara que producción no tiene usuarios externos (solo él, interno): migrar no afecta a nadie. Decisión abierta: si eso permite adelantar el cambio de autoridad/webhook a AWS antes del 12-dic y simplificar el aislamiento
