@@ -1,0 +1,17 @@
+# H0 · Respuestas (2026-12-02)
+
+Fuente: Diego, por chat, con lo que ve en la plataforma del hackatón. **No hay confirmación escrita de los organizadores**; si llega y contradice algo, manda la de ellos.
+
+> «Por lo que percibo de mi lado, el mismo proyecto puede ser considerado para los 100 lugares generales y para el bounty. La solución la establecemos nosotros atendiendo o integrando alguna o todas las soluciones que se solicitan. La entrega será siguiendo la del proyecto general que se menciona en la plataforma, busquemos reutilizar la misma API Key para esta migración»
+
+> Cuenta de AWS: «Correcto, lo voy revisando» · Segunda key de pey: «Utilizaremos la misma de la solución actual» · Equipo: «Teníamos dr kings ia, lo podemos seguir respetando?»
+
+## Decisiones que se derivan
+- Mismo proyecto para el ranking general y el bounty; entrega única, la del proyecto general.
+- El alcance de la pieza WordPress lo definimos nosotros: plugin mínimo de pasarela WooCommerce (supuesto del plan), sin enunciado oficial.
+- **Una sola API key de pey para Vercel y AWS.** Como una key admite un solo webhook, hasta el cambio de autoridad el webhook sigue apuntando a Vercel y **AWS confirma pagos solo por polling** a `GET /transaction/...` (camino que ya existe: la reconciliación en lectura confirma pagos sin webhook). Los eventos de QR creados por AWS que lleguen a Vercel se responden 200 sin efecto (intento desconocido). El webhook se mueve a AWS solo en el cambio de autoridad, con aprobación de Diego.
+- Ambos despliegues comparten los límites de la key en pey: AWS mantiene su propio tope de cobros vivos y no hace pruebas de estrés.
+- Nombre del equipo: «dr kings ia» (no sugiere oficialidad de pey ni Banxico).
+
+## Pendiente
+- Cuenta de AWS: plan, región, créditos y alerta de Budgets (Diego lo revisa).
