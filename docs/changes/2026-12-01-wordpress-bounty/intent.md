@@ -20,11 +20,12 @@
 - El proyecto se despliega entero con `cdk deploy` desde el repo (infraestructura como código, sin pasos manuales salvo la cuenta de AWS y los secretos).
 - Las rutas de API (`/api/*`, `/webhook`, `/health`) corren en Lambda (Python) detrás de API Gateway.
 - Los datos viven en DynamoDB; el servidor sigue decidiendo el pago (webhook firmado + polling de respaldo, idempotencia por `webhook-id`/`transactionId`) con las mismas garantías de las pruebas actuales.
-- Costo de la solución en AWS: $0 dentro de los niveles gratuitos, con alerta de AWS Budgets configurada; Diego confirma en Billing.
+- Costo en AWS: estimación por recurso y uso observado dentro de los niveles gratuitos de la cuenta real de Diego (plan, región, créditos), con alerta de AWS Budgets y qué hacer al agotarse; no se promete «$0» (ajustado tras la revisión de fase 1).
+- Hasta el 12-dic, Vercel/Postgres es la única autoridad del servicio actual: AWS es un despliegue aislado que no recibe órdenes, entregas ni el webhook de la key actual (ajustado tras la revisión de fase 1).
 - Lo que el reto de WordPress pida específicamente (por definir cuando Diego consiga el enunciado): se agrega aquí como criterio cuando exista.
 
 ## Modelo de amenaza
-- Repo público, sin adversario con acceso al código; el riesgo es de errores y de fuga de credenciales.
+- Repo público: un cliente anónimo conoce el código y puede manipular cabeceras y cuerpo, repetir peticiones (replay), provocar carreras y generar lecturas/invocaciones facturables; además, errores propios y fuga de credenciales (ajustado tras la revisión de fase 1).
 - **P1:** marcar un cobro como pagado sin webhook firmado verificado ni consulta a pey; duplicar una entrega; credenciales (key de pey, secreto del webhook, key de LLM) en el repo o en código cliente; un costo no previsto en AWS; que el cambio deje sin servicio a ya-cayo antes del 2.º corte.
 - Lo demás (estilo, rendimiento fino, UI) es P2.
 
