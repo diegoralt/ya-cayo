@@ -1,7 +1,7 @@
 # Ya Cayó · caja de mostrador con confirmación del servidor (hackatón CoDi + pey)
 
 workflow: ai-native v1
-verification: `node --test`
+verification: `node --test && sh scripts/py-test.sh`
 agents-contract: v1
 decision-review: none
 integration: pr

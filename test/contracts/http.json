@@ -1,0 +1,114 @@
+{
+  "about": "HTTP contracts of the cashier/payer API, independent of storage. Persisted effects are checked through later reads. Runners: test/contracts.test.js (Node) and, from H2, the Python suite (AWS). Body matching: objects are subsets; arrays match length and each element; \"$absent\" = key missing; \"$any\" = present and not null; {\"$len\": n} = array length. \"{name}\" in path/body is replaced by a value saved with \"save\". pey double: \"txs\" is what any QR returns (datePaidOffset = seconds after now); \"createFails\" makes QR creation throw with message \"internal-secret\".",
+  "config": { "pin": "1234", "holder": "Titular de prueba", "chargeMode": "live", "agent": "rules" },
+  "scenarios": [
+    {
+      "name": "health is public",
+      "steps": [{ "req": { "method": "GET", "path": "/health", "pin": "" }, "status": 200, "body": { "ok": true } }]
+    },
+    {
+      "name": "no PIN or a wrong PIN: 401 on cashier routes",
+      "steps": [
+        { "req": { "method": "GET", "path": "/api/orders", "pin": "" }, "status": 401 },
+        { "req": { "method": "GET", "path": "/api/orders", "pin": "mal" }, "status": 401 },
+        { "req": { "method": "GET", "path": "/api/metrics", "pin": "" }, "status": 401 },
+        { "req": { "method": "POST", "path": "/api/orders", "pin": "mal", "body": {} }, "status": 401 },
+        { "req": { "method": "POST", "path": "/api/agent", "pin": "", "body": { "text": "un café" } }, "status": 401 }
+      ]
+    },
+    {
+      "name": "PIN: after 10 failures it blocks with 429 even with the correct PIN",
+      "steps": [
+        { "repeat": 10, "req": { "method": "GET", "path": "/api/metrics", "pin": "mal" }, "status": 401 },
+        { "req": { "method": "GET", "path": "/api/metrics", "pin": "mal" }, "status": 429 },
+        { "req": { "method": "GET", "path": "/api/metrics" }, "status": 429 }
+      ]
+    },
+    {
+      "name": "$50 cap, invalid amount and max 3 live charges",
+      "steps": [
+        { "req": { "method": "POST", "path": "/api/orders", "body": { "concept": "t", "amount": 50.01 } }, "status": 400 },
+        { "req": { "method": "POST", "path": "/api/orders", "body": { "concept": "t", "amount": 0 } }, "status": 400 },
+        { "req": { "method": "POST", "path": "/api/orders", "body": { "concept": "t", "amount": 50 } }, "status": 201, "body": { "amount_cents": 5000, "status": "pending" } },
+        { "req": { "method": "POST", "path": "/api/orders", "body": { "concept": "t", "amount": 0.01 } }, "status": 201 },
+        { "req": { "method": "POST", "path": "/api/orders", "body": { "concept": "t", "amount": 0.01 } }, "status": 201 },
+        { "req": { "method": "POST", "path": "/api/orders", "body": { "concept": "t", "amount": 0.01 } }, "status": 409 },
+        { "req": { "method": "GET", "path": "/api/orders" }, "status": 200, "body": { "$len": 3 } }
+      ]
+    },
+    {
+      "name": "the payer sees their charge by token without a PIN and without transactions or internal ids",
+      "steps": [
+        { "req": { "method": "POST", "path": "/api/orders", "body": { "concept": "t", "amount": 1 } }, "status": 201, "save": { "token": "token", "id": "id" } },
+        { "req": { "method": "GET", "path": "/api/payment/{token}", "pin": "" }, "status": 200, "body": { "holder": "Titular de prueba", "amountCents": 100, "status": "pending", "transactions": "$absent", "id": "$absent", "qr_id": "$absent" } },
+        { "req": { "method": "GET", "path": "/api/payment/{id}", "pin": "" }, "status": 404 }
+      ]
+    },
+    {
+      "name": "«card or cash» only records and measures acceptance; it creates no charge",
+      "steps": [
+        { "req": { "method": "POST", "path": "/api/orders", "body": { "concept": "t", "amount": 1 } }, "status": 201 },
+        { "req": { "method": "POST", "path": "/api/orders", "body": { "concept": "t", "amount": 1, "method": "other" } }, "status": 201, "body": { "recorded": true } },
+        { "req": { "method": "GET", "path": "/api/orders" }, "status": 200, "body": { "$len": 1 } },
+        { "req": { "method": "GET", "path": "/api/metrics" }, "status": 200, "body": { "codiAcceptance": { "codi": 1, "other": 1 } } }
+      ]
+    },
+    {
+      "name": "flow: payment confirmed by reconciliation, deliver once, metrics",
+      "pey": { "txs": [{ "id": "T1", "status": "PAID", "amountCents": 100, "currency": "MXN", "datePaidOffset": 2 }] },
+      "steps": [
+        { "req": { "method": "POST", "path": "/api/orders", "body": { "concept": "t", "amount": 1 } }, "status": 201, "save": { "id": "id" } },
+        { "req": { "method": "POST", "path": "/api/orders/{id}/deliver" }, "status": 200, "body": { "ok": false } },
+        { "req": { "method": "POST", "path": "/api/orders/{id}/reconcile" }, "status": 200, "body": { "order": { "status": "paid" } } },
+        { "req": { "method": "POST", "path": "/api/orders/{id}/deliver" }, "status": 200, "body": { "ok": true } },
+        { "req": { "method": "POST", "path": "/api/orders/{id}/deliver" }, "status": 200, "body": { "ok": false } },
+        { "req": { "method": "GET", "path": "/api/metrics" }, "status": 200, "body": { "delivered": 1, "maxDeliveriesPerOrder": 1, "avoidedFeeCents": 3 } }
+      ]
+    },
+    {
+      "name": "reads reconcile: a payment without a webhook is confirmed on the list and on the payer page",
+      "pey": { "txs": [{ "id": "T1", "status": "PAID", "amountCents": 100, "currency": "MXN", "datePaidOffset": 2 }] },
+      "steps": [
+        { "req": { "method": "POST", "path": "/api/orders", "body": { "concept": "t", "amount": 1 } }, "status": 201, "save": { "token": "token" } },
+        { "req": { "method": "GET", "path": "/api/payment/{token}", "pin": "" }, "status": 200, "body": { "status": "paid" } },
+        { "req": { "method": "GET", "path": "/api/orders" }, "status": 200, "body": [{ "status": "paid" }] }
+      ]
+    },
+    {
+      "name": "pey error: generic 502 without leaking detail and without leaving an order",
+      "pey": { "createFails": true },
+      "steps": [
+        { "req": { "method": "POST", "path": "/api/orders", "body": { "concept": "t", "amount": 1 } }, "status": 502, "bodyExcludes": "internal-secret" },
+        { "req": { "method": "GET", "path": "/api/orders" }, "status": 200, "body": { "$len": 0 } }
+      ]
+    },
+    {
+      "name": "retry of the same attempt: same order and QR, no extra live charge",
+      "steps": [
+        { "req": { "method": "POST", "path": "/api/orders", "body": { "concept": "t", "amount": 1, "attempt": "attempt-http-1" } }, "status": 201, "save": { "id": "id", "qr": "qr_id" } },
+        { "req": { "method": "POST", "path": "/api/orders", "body": { "concept": "t", "amount": 1, "attempt": "attempt-http-1" } }, "status": 201, "body": { "id": "{id}", "qr_id": "{qr}" } },
+        { "req": { "method": "GET", "path": "/api/orders" }, "status": 200, "body": { "$len": 1 } },
+        { "req": { "method": "POST", "path": "/api/orders", "body": { "concept": "t", "amount": 1, "attempt": "x-attempt-2" } }, "status": 201 },
+        { "req": { "method": "POST", "path": "/api/orders", "body": { "concept": "t", "amount": 1, "attempt": "x-attempt-3" } }, "status": 201 },
+        { "req": { "method": "POST", "path": "/api/orders", "body": { "concept": "t", "amount": 1, "attempt": "attempt-http-1" } }, "status": 201, "body": { "id": "{id}" } },
+        { "req": { "method": "POST", "path": "/api/orders", "body": { "concept": "t", "amount": 1, "attempt": "otro-attempt-4" } }, "status": 409 }
+      ]
+    },
+    {
+      "name": "agent by rules: single shape and it creates nothing",
+      "steps": [
+        { "req": { "method": "POST", "path": "/api/agent", "body": { "text": "tres piezas de pan" } }, "status": 200, "body": { "lines": [{ "id": "pan", "qty": 3, "name": "Pan dulce", "unitCents": 1500 }], "listCents": 4500, "incomplete": false, "doubts": { "$len": 0 }, "source": "rules", "notice": "por reglas, sin IA" } },
+        { "req": { "method": "POST", "path": "/api/agent", "body": { "text": "un café y una pizza" } }, "status": 200, "body": { "lines": [{ "id": "cafe" }], "incomplete": true } },
+        { "req": { "method": "GET", "path": "/api/orders" }, "status": 200, "body": { "$len": 0 } }
+      ]
+    },
+    {
+      "name": "agent: over 300 characters, non-string text or bad JSON → 400",
+      "steps": [
+        { "req": { "method": "POST", "path": "/api/agent", "body": { "text": "café café café café café café café café café café café café café café café café café café café café café café café café café café café café café café café café café café café café café café café café café café café café café café café café café café café café café café café café café café café café café café café " } }, "status": 400 },
+        { "req": { "method": "POST", "path": "/api/agent", "body": { "text": 42 } }, "status": 400 },
+        { "req": { "method": "POST", "path": "/api/agent", "rawBody": "{" }, "status": 400 }
+      ]
+    }
+  ]
+}

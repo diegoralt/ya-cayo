@@ -12,3 +12,6 @@ docs/entrega/*.local.md
 supabase/.temp
 .claude/reviews/
 .supabase-account
+infra/.venv/
+infra/cdk.out/
+__pycache__/
