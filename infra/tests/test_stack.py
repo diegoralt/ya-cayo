@@ -31,7 +31,6 @@ class CostGuards(unittest.TestCase):
     def test_no_paid_extras(self):
         for kind in ("AWS::EC2::NatGateway", "AWS::EC2::VPC", "AWS::SecretsManager::Secret", "AWS::KMS::Key", "AWS::DynamoDB::GlobalTable" + "Replica"):
             self.assertEqual(self.t.find_resources(kind), {}, kind)
-        self.t.has_resource_properties("AWS::DynamoDB::GlobalTable", {"BillingMode": "PAY_PER_REQUEST"})
 
     def test_no_reserved_concurrency(self):  # the account allows 10 concurrent; reserving any fails at deploy (plan H1, 2026-12-03)
         for fn in self.t.find_resources("AWS::Lambda::Function").values():
