@@ -18,6 +18,5 @@ Fuente: Diego, por chat, con lo que ve en la plataforma del hackatón. **No hay 
 - Región `us-east-1`; usuario IAM `diego-admin` con AdministratorAccess y MFA; perfil de CLI `yacayo` (`aws login`, sin llaves guardadas).
 - El ID de cuenta no se registra en este repo público.
 
-## Pendiente
-- Crear los presupuestos (cero gasto + 1 USD/mes) y las alertas del Free Tier antes de cualquier recurso.
-- Preguntar a los organizadores si el bounty da créditos de AWS.
+- Presupuestos activos (comprobado con `aws budgets`): `yacayo-zero-spend` (alerta real > 0.01 USD) y `yacayo-monthly-1usd` (real 50 %, pronóstico 100 %).
+- No se piden créditos de AWS a los organizadores (decisión de Diego).
