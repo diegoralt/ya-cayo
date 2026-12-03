@@ -13,5 +13,11 @@ Fuente: Diego, por chat, con lo que ve en la plataforma del hackatón. **No hay 
 - Ambos despliegues comparten los límites de la key en pey: AWS mantiene su propio tope de cobros vivos y no hace pruebas de estrés.
 - Nombre del equipo: «dr kings ia» (no sugiere oficialidad de pey ni Banxico).
 
+## Cuenta de AWS (2026-12-03, comprobado con `aws freetier get-account-plan-state`)
+- Plan **PAID** (activo), 0 USD de créditos, sin presupuestos: la cuenta **sí puede cobrar**; solo aplican los límites siempre gratuitos.
+- Región `us-east-1`; usuario IAM `diego-admin` con AdministratorAccess y MFA; perfil de CLI `yacayo` (`aws login`, sin llaves guardadas).
+- El ID de cuenta no se registra en este repo público.
+
 ## Pendiente
-- Cuenta de AWS: plan, región, créditos y alerta de Budgets (Diego lo revisa).
+- Crear los presupuestos (cero gasto + 1 USD/mes) y las alertas del Free Tier antes de cualquier recurso.
+- Preguntar a los organizadores si el bounty da créditos de AWS.
