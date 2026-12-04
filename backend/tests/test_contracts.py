@@ -188,6 +188,27 @@ class RouterEdges(unittest.TestCase):
         self.assertIn("x-frame-options", h(event("GET", "/nope", {}, None))["headers"])
 
 
+class Pages(unittest.TestCase):
+    """As test/server.test.js: only the two pages and voice.js are served, with the security headers, and before SSM."""
+
+    def test_pages(self):
+        router._app = None
+        get = lambda p: router.handler(event("GET", p, {}, None), None)  # noqa: E731
+        for path, ctype, marker in (("/", "text/html", "api('/catalog')"), ("/pay/abc-1", "text/html", "/api/payment/"),
+                                    ("/voice.js", "javascript", "")):
+            r = get(path)
+            self.assertEqual(r["statusCode"], 200, path)
+            self.assertIn(ctype, r["headers"]["content-type"])
+            self.assertIn("content-security-policy", r["headers"])
+            self.assertIn(marker, r["body"])
+        self.assertIsNone(router._app)  # no SSM read for pages
+        h = make_handler(new_db(), FakePey(), SECRET, "1234", log=lambda m: None)
+        for p in ("/pagar/abc", "/mockup.html", "/public/mockup.html", "/cashier.html", "/pay.html", "/pay/a/b", "/.env",
+                  "/package.json", "/../.env", "/pay/../.env"):
+            self.assertEqual(h(event("GET", p, {}, None))["statusCode"], 404, p)
+        self.assertEqual(h(event("POST", "/", {}, b"{}"))["statusCode"], 404)
+
+
 class LambdaEntry(unittest.TestCase):
     """router.handler dispatch, with the per-instance app injected (never SSM or real AWS)."""
 

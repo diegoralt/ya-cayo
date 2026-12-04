@@ -1,5 +1,5 @@
 """HTTP API v2 router for the cashier/payer API (port of src/server.js over core.py).
-Contracts: test/contracts/http.json. /api/agent is rules only (no AI on AWS). Not ported yet (H3): pages.
+Contracts: test/contracts/http.json. /api/agent is rules only (no AI on AWS). Pages: only /, /pay/<token> and /voice.js (as vercel.json).
 The IP comes only from requestContext.http.sourceIp (API Gateway sets it; client headers are forgeable)."""
 import base64
 import hmac
@@ -10,6 +10,7 @@ import re
 import sys
 import uuid
 from decimal import Decimal
+from pathlib import Path
 
 from catalog import CAP_CENTS, CATALOG, build_ticket, charge_mode_of, propose_by_rules, shape_proposal, text_too_long
 from core import count_failure, create_order, deliver, get_order, metrics, now_sec, order_by, order_view, qr_image, \
@@ -30,6 +31,12 @@ SECURITY = {
 ATTEMPT = re.compile(r"[\w-]{8,64}", re.ASCII)
 PAYMENT = re.compile(r"/api/payment/([\w-]+)", re.ASCII)
 ORDER = re.compile(r"/api/orders/(\d+)(?:/(deliver|reconcile))?", re.ASCII)
+PAY_PAGE = re.compile(r"/pay/[\w-]+", re.ASCII)
+# In the Lambda package the pages sit next to this file (infra/stack.py copies them); in the repo, in ../public.
+_HERE = Path(__file__).resolve().parent
+PUBLIC = _HERE / "public" if (_HERE / "public").is_dir() else _HERE.parent / "public"
+HTML, JS = "text/html; charset=utf-8", "text/javascript; charset=utf-8"
+PAGES = {"cashier.html": HTML, "pay.html": HTML, "voice.js": JS}  # the only files ever served
 
 
 class BadRequest(Exception):
@@ -46,6 +53,20 @@ def _resp(code, obj=None, headers=None):
         return {"statusCode": code, "headers": h, "body": ""}
     h["content-type"] = "application/json"
     return {"statusCode": code, "headers": h, "body": json.dumps(obj, default=lambda d: int(d) if isinstance(d, Decimal) else str(d))}
+
+
+def _static(method, path):
+    """Pages and /health: no SSM or table needed, so they answer before the app is built."""
+    if method != "GET":
+        return None
+    if path == "/health":
+        return _resp(200, {"ok": True, "app": "ya-cayo"})
+    name = "cashier.html" if path == "/" else "pay.html" if PAY_PAGE.fullmatch(path) else "voice.js" if path == "/voice.js" else None
+    if not name:
+        return None
+    r = _resp(200, headers={"content-type": PAGES[name]})
+    r["body"] = (PUBLIC / name).read_text(encoding="utf-8")
+    return r
 
 
 def _raw(event):
@@ -105,8 +126,9 @@ def make_handler(db, pey, secret, pin, holder="[titular por declarar]", fee=0.03
         http = event["requestContext"]["http"]
         method, path = http["method"], event.get("rawPath") or http["path"]
         headers = {k.lower(): v for k, v in (event.get("headers") or {}).items()}
-        if method == "GET" and path == "/health":
-            return _resp(200, {"ok": True, "app": "ya-cayo"})
+        r = _static(method, path)
+        if r:
+            return r
         if method == "POST" and path == "/webhook":
             return _resp(handle_webhook(db, pey, secret, _raw(event), headers))
         m = PAYMENT.fullmatch(path)
@@ -232,6 +254,5 @@ def handler(event, context):
         a = _load()
         sweep(a["db"], a["pey"])
         return {"ok": True}
-    if event["requestContext"]["http"]["method"] == "GET" and event.get("rawPath") == "/health":
-        return _resp(200, {"ok": True, "app": "ya-cayo"})  # no SSM: answers even before the parameters exist
-    return _load()["http"](event, context)
+    r = _static(event["requestContext"]["http"]["method"], event.get("rawPath") or "")
+    return r or _load()["http"](event, context)  # pages and /health answer even before the SSM parameters exist

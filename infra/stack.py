@@ -1,3 +1,5 @@
+import shutil
+import tempfile
 from pathlib import Path
 
 import aws_cdk as cdk
@@ -12,7 +14,19 @@ from aws_cdk import aws_scheduler as scheduler
 from aws_cdk import aws_scheduler_targets as targets
 from constructs import Construct
 
-BACKEND = str(Path(__file__).resolve().parent.parent / "backend")
+ROOT = Path(__file__).resolve().parent.parent
+PAGES = ("cashier.html", "pay.html", "voice.js")  # backend/router.py serves exactly these; nothing else from public/
+
+
+def lambda_package():
+    """backend/*.py plus the three pages in public/: the package never carries tests, the repo or other files."""
+    out = Path(tempfile.mkdtemp(prefix="yacayo-lambda-"))  # ponytail: ~70 KB per synth left in the OS temp dir; CDK copies it into cdk.out
+    for f in (ROOT / "backend").glob("*.py"):
+        shutil.copy2(f, out)
+    (out / "public").mkdir()
+    for n in PAGES:
+        shutil.copy2(ROOT / "public" / n, out / "public")
+    return str(out)
 SSM_PREFIX = "/yacayo/"  # SecureString values are created by Diego outside CloudFormation (CFN cannot create them).
 THROTTLE = {"rate_limit": 2, "burst_limit": 10}  # cost guard: bounds requests reaching Lambda (account cap: 10 concurrent).
 
@@ -42,7 +56,7 @@ class YaCayoStack(cdk.Stack):
             runtime=lambda_.Runtime.PYTHON_3_13,
             architecture=lambda_.Architecture.ARM_64,
             handler="router.handler",
-            code=lambda_.Code.from_asset(BACKEND, exclude=["tests", "__pycache__", "*.pyc"]),
+            code=lambda_.Code.from_asset(lambda_package()),
             memory_size=256,
             timeout=cdk.Duration.seconds(28),
             log_group=log_group,

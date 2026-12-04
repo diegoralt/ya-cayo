@@ -46,6 +46,17 @@ class CostGuards(unittest.TestCase):
             self.assertNotIn("ReservedConcurrentExecutions", fn["Properties"])
 
 
+class Package(unittest.TestCase):
+    def test_only_backend_modules_and_the_three_pages(self):
+        from pathlib import Path
+        from stack import lambda_package
+        root = Path(lambda_package())
+        files = {str(p.relative_to(root)) for p in root.rglob("*") if p.is_file()}
+        self.assertEqual({f for f in files if f.startswith("public/")}, {"public/cashier.html", "public/pay.html", "public/voice.js"})
+        self.assertTrue({"router.py", "core.py", "catalog.py", "pey.py", "reconciliation.py"} <= files)
+        self.assertTrue(all(f.endswith(".py") and "/" not in f for f in files if not f.startswith("public/")), files)
+
+
 class Wiring(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
