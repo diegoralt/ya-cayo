@@ -2,6 +2,7 @@
 
 Single table, keys pk/sk, no GSI (provisioned 10/10). Item types:
   ORDER / <id 10 digits>      order; its transactions live in its `txs` list (written with the TX# guard)
+  QRIMG#<order> / _           QR PNG (base64, several KB), apart so order reads/writes stay ~1 KB (RCU/WCU per KB)
   COUNTER / ORDER             numeric ids (keeps /api/orders/<n> and numRef = id % 10_000_000)
   ATTEMPT#<a>, TOKEN#<t>, QR#<q>, TX#<id>, DELIVERY#<order>, EVENT#<webhook-id> / _   uniqueness guards
   SLOT#<1..MAX_LIVE> / _      live-charge quota; LIMIT#<key> / _ PIN, leases, spend; PENDREC#<order> / _
@@ -156,14 +157,24 @@ def _claim_slot(db, k, order_id, now, until):
 
 
 def release_slot(db, o):
-    """Frees the order's slot only if it still owns it (a reassigned slot is never touched)."""
+    """Frees the order's slot only if it still owns it (a reassigned slot is never touched). Best effort: the
+    slot's own expiry is the backstop, so a clash with an in-flight claim transaction is not an error."""
     if o.get("slot"):
-        db.update(f"SLOT#{o['slot']}", "REMOVE #owner", "#owner = :o", o=o["id"])
+        try:
+            db.update(f"SLOT#{o['slot']}", "REMOVE #owner", "#owner = :o", o=o["id"])
+        except ClientError as e:
+            if e.response["Error"]["Code"] != "TransactionConflictException":
+                raise
 
 
 # ---- orders ----------------------------------------------------------------------------------------------
-def _qr(o):
-    return {"id": o.get("qr_id"), "qrString": o.get("qr_string"), "qrImage": o.get("qr_image")}
+def qr_image(db, order_id):
+    i = db.get(f"QRIMG#{order_id}")
+    return i.get("image") if i else None
+
+
+def _qr(db, o):
+    return {"id": o.get("qr_id"), "qrString": o.get("qr_string"), "qrImage": qr_image(db, o["id"])}
 
 
 def _claim(db, concept, amount_cents, ttl, now, attempt, max_live):
@@ -228,7 +239,7 @@ def create_order(db, pey, concept, amount_cents, ttl=360, now=None, attempt=None
     if x.get("full"):
         return {"full": True}
     if "existing" in x:
-        return {"id": x["existing"]["id"], "qr": _qr(x["existing"]), "reused": True}
+        return {"id": x["existing"]["id"], "qr": _qr(db, x["existing"]), "reused": True}
     if "creating" in x:
         return {"id": x["creating"]["id"], "creating": True}
     o = x["order"]
@@ -242,17 +253,18 @@ def create_order(db, pey, concept, amount_cents, ttl=360, now=None, attempt=None
             release_slot(db, o)
         raise
     qid = str(qr["id"])
-    if db.tx(db.t_update("ORDER", "SET qr_id = :q, qr_string = :s, qr_image = :i, ver = ver + :one REMOVE creating_since, creator",
+    if db.tx(db.t_update("ORDER", "SET qr_id = :q, qr_string = :s, ver = ver + :one REMOVE creating_since, creator",
                          "attribute_not_exists(qr_id) AND creator = :c", sk=order_sk(o["id"]),
-                         q=qid, s=qr.get("qrString"), i=qr.get("qrImage"), one=1, c=o["creator"]),
-             db.t_put({"pk": f"QR#{qid}", "sk": ONE, "order_id": o["id"]})):
+                         q=qid, s=qr.get("qrString"), one=1, c=o["creator"]),
+             db.t_put({"pk": f"QR#{qid}", "sk": ONE, "order_id": o["id"]}),
+             db.t_put({"pk": f"QRIMG#{o['id']}", "sk": ONE, "image": qr.get("qrImage")}, cond=None)):
         return {"id": o["id"], "qr": {"id": qid, "qrString": qr.get("qrString"), "qrImage": qr.get("qrImage")}}
     cur = get_order(db, o["id"])  # someone saved first (or took over): ours is discarded
     if not cur:
         raise RuntimeError("the order disappeared during creation")
     if not cur.get("qr_id"):
         return {"id": o["id"], "creating": True}
-    return {"id": o["id"], "qr": _qr(cur), "reused": True}
+    return {"id": o["id"], "qr": _qr(db, cur), "reused": True}
 
 
 # ---- payments and delivery -------------------------------------------------------------------------------
@@ -322,12 +334,15 @@ def count_deliveries(db, order_id):
     return 1 if db.get(f"DELIVERY#{order_id}") else 0  # the guard key makes more than one impossible
 
 
-def order_view(db, order_id, now=None):
+def order_view(db, order_id, now=None, with_image=False):
+    """with_image: also read the QR PNG (payer page, live orders on the cashier); listings skip it."""
     now = now or now_sec()
     o = get_order(db, order_id)
     if not o:
         return None
     txs = o.pop("txs")
+    if with_image:
+        o["qr_image"] = qr_image(db, order_id)
     return {**o, "expired": o["status"] == "pending" and now > o["expires_at"],
             "late": any(t["classification"] == "late" for t in txs),
             "duplicate": any(t["classification"] == "duplicate" for t in txs),

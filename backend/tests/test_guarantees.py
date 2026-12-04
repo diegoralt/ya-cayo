@@ -1,7 +1,10 @@
 """One test per guarantee of plan H2 (docs/changes/2026-12-01-wordpress-bounty/plan.md), on DynamoDB Local.
 Races are forced deterministically (once_before_tx / pey hooks); thread bursts add a second, non-deterministic check."""
+import json
 import threading
 import unittest
+
+from botocore.exceptions import ClientError
 
 import core
 from core import (adjust, apply_transactions, count_deliveries, count_failure, create_order, deliver, get_order,
@@ -126,6 +129,33 @@ class Guarantees(unittest.TestCase):
         r = self.order(FakePey(on_create=take), attempt="attempt-slow")
         self.assertEqual(r, {"id": 1, "creating": True})
         self.assertIsNone(get_order(self.db, 1).get("qr_id"))
+
+    def test_order_item_stays_small_with_a_real_size_qr_image(self):
+        # Provisioned 10 RCU/10 WCU are billed per KB of the whole item: the PNG must live outside the order.
+        big = "A" * 12_000  # a base64 PNG of several KB (real size to confirm with a pey response)
+        pey = FakePey()
+        pey.create_qr = lambda **kw: {"id": "QR-big", "qrString": "x" * 300, "qrImage": big}
+        r = self.order(pey)
+        self.assertEqual(r["qr"]["qrImage"], big)
+        self.assertEqual(self.order(FakePey(), attempt=get_order(self.db, r["id"])["attempt"])["qr"]["qrImage"], big)  # reused
+        apply_transactions(self.db, r["id"], [paid("T1", 100, NOW + 2), paid("T2", 100, NOW + 3)])
+        deliver(self.db, r["id"])
+        item = self.db.get("ORDER", core.order_sk(r["id"]))
+        self.assertLess(len(json.dumps(item, default=str)), 1024)
+        self.assertNotIn("qr_image", order_view(self.db, r["id"]))
+        self.assertEqual(order_view(self.db, r["id"], with_image=True)["qr_image"], big)
+
+    def test_slot_release_clash_with_a_transaction_does_not_fail_the_payment(self):
+        r = self.order()
+        real_update = self.db.update
+
+        def clash(pk, *a, **kw):
+            if pk.startswith("SLOT#"):  # real DynamoDB: a plain write on an item inside an in-flight transaction
+                raise ClientError({"Error": {"Code": "TransactionConflictException"}}, "UpdateItem")
+            return real_update(pk, *a, **kw)
+        self.db.update = clash
+        self.assertEqual(apply_transactions(self.db, r["id"], [paid("T1", 100, NOW + 2)])["added"][0]["classification"], "valid")
+        self.assertEqual(get_order(self.db, r["id"])["status"], "paid")
 
     # cuatro intentos → máx. tres vivos
     def test_four_attempts_at_most_three_live(self):
