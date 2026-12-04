@@ -132,16 +132,16 @@ class Guarantees(unittest.TestCase):
 
     def test_order_item_stays_small_with_a_real_size_qr_image(self):
         # Provisioned 10 RCU/10 WCU are billed per KB of the whole item: the PNG must live outside the order.
-        big = "A" * 12_000  # a base64 PNG of several KB (real size to confirm with a pey response)
+        big = "A" * 4_704  # largest real pey qrImage seen (base64, 10 real QRs: 4,460–4,704 bytes)
         pey = FakePey()
-        pey.create_qr = lambda **kw: {"id": "QR-big", "qrString": "x" * 300, "qrImage": big}
+        pey.create_qr = lambda **kw: {"id": "QR-big", "qrString": "x" * 496, "qrImage": big}
         r = self.order(pey)
         self.assertEqual(r["qr"]["qrImage"], big)
         self.assertEqual(self.order(FakePey(), attempt=get_order(self.db, r["id"])["attempt"])["qr"]["qrImage"], big)  # reused
         apply_transactions(self.db, r["id"], [paid("T1", 100, NOW + 2), paid("T2", 100, NOW + 3)])
         deliver(self.db, r["id"])
         item = self.db.get("ORDER", core.order_sk(r["id"]))
-        self.assertLess(len(json.dumps(item, default=str)), 1024)
+        self.assertLess(len(json.dumps(item, default=str)), 4096)  # one strong read = 1 RCU (reads are the hot path)
         self.assertNotIn("qr_image", order_view(self.db, r["id"]))
         self.assertEqual(order_view(self.db, r["id"], with_image=True)["qr_image"], big)
 

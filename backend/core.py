@@ -2,7 +2,7 @@
 
 Single table, keys pk/sk, no GSI (provisioned 10/10). Item types:
   ORDER / <id 10 digits>      order; its transactions live in its `txs` list (written with the TX# guard)
-  QRIMG#<order> / _           QR PNG (base64, several KB), apart so order reads/writes stay ~1 KB (RCU/WCU per KB)
+  QRIMG#<qr_id> / _           QR PNG (real pey base64: 4.4–4.7 KB), apart so an order read stays under 4 KB = 1 RCU (it is ~1.1 KB)
   COUNTER / ORDER             numeric ids (keeps /api/orders/<n> and numRef = id % 10_000_000)
   ATTEMPT#<a>, TOKEN#<t>, QR#<q>, TX#<id>, DELIVERY#<order>, EVENT#<webhook-id> / _   uniqueness guards
   SLOT#<1..MAX_LIVE> / _      live-charge quota; LIMIT#<key> / _ PIN, leases, spend; PENDREC#<order> / _
@@ -168,13 +168,13 @@ def release_slot(db, o):
 
 
 # ---- orders ----------------------------------------------------------------------------------------------
-def qr_image(db, order_id):
-    i = db.get(f"QRIMG#{order_id}")
+def qr_image(db, qr_id):
+    i = db.get(f"QRIMG#{qr_id}") if qr_id else None
     return i.get("image") if i else None
 
 
 def _qr(db, o):
-    return {"id": o.get("qr_id"), "qrString": o.get("qr_string"), "qrImage": qr_image(db, o["id"])}
+    return {"id": o.get("qr_id"), "qrString": o.get("qr_string"), "qrImage": qr_image(db, o.get("qr_id"))}
 
 
 def _claim(db, concept, amount_cents, ttl, now, attempt, max_live):
@@ -253,11 +253,13 @@ def create_order(db, pey, concept, amount_cents, ttl=360, now=None, attempt=None
             release_slot(db, o)
         raise
     qid = str(qr["id"])
+    # Plain put before the save (~5 WCU; inside the transaction it would cost ~10 of the 10 provisioned). Keyed by QR,
+    # so a losing creator never overwrites the winner's image; an orphan one only costs storage.
+    db.put({"pk": f"QRIMG#{qid}", "sk": ONE, "image": qr.get("qrImage")}, cond=None)
     if db.tx(db.t_update("ORDER", "SET qr_id = :q, qr_string = :s, ver = ver + :one REMOVE creating_since, creator",
                          "attribute_not_exists(qr_id) AND creator = :c", sk=order_sk(o["id"]),
                          q=qid, s=qr.get("qrString"), one=1, c=o["creator"]),
-             db.t_put({"pk": f"QR#{qid}", "sk": ONE, "order_id": o["id"]}),
-             db.t_put({"pk": f"QRIMG#{o['id']}", "sk": ONE, "image": qr.get("qrImage")}, cond=None)):
+             db.t_put({"pk": f"QR#{qid}", "sk": ONE, "order_id": o["id"]})):
         return {"id": o["id"], "qr": {"id": qid, "qrString": qr.get("qrString"), "qrImage": qr.get("qrImage")}}
     cur = get_order(db, o["id"])  # someone saved first (or took over): ours is discarded
     if not cur:
@@ -342,7 +344,7 @@ def order_view(db, order_id, now=None, with_image=False):
         return None
     txs = o.pop("txs")
     if with_image:
-        o["qr_image"] = qr_image(db, order_id)
+        o["qr_image"] = qr_image(db, o.get("qr_id"))
     return {**o, "expired": o["status"] == "pending" and now > o["expires_at"],
             "late": any(t["classification"] == "late" for t in txs),
             "duplicate": any(t["classification"] == "duplicate" for t in txs),
