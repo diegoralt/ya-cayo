@@ -46,5 +46,24 @@ class CostGuards(unittest.TestCase):
             self.assertNotIn("ReservedConcurrentExecutions", fn["Properties"])
 
 
+class Wiring(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.t = Template.from_stack(YaCayoStack(cdk.App(), "T"))
+
+    def test_router_owns_the_default_route(self):
+        self.t.resource_count_is("AWS::Lambda::Function", 1)
+        self.t.has_resource_properties("AWS::Lambda::Function", {"Handler": "router.handler", "Timeout": Match.any_value()})
+        for fn in self.t.find_resources("AWS::Lambda::Function").values():
+            self.assertLess(fn["Properties"]["Timeout"], 30)  # HTTP API integrations time out at 30 s
+        self.t.has_resource_properties("AWS::ApiGatewayV2::Route", {"RouteKey": "$default"})
+
+    def test_sweep_every_5_minutes_without_retries(self):
+        self.t.has_resource_properties("AWS::Scheduler::Schedule", {
+            "ScheduleExpression": "rate(5 minutes)",
+            "Target": Match.object_like({"Input": '{"action":"sweep"}', "RetryPolicy": Match.object_like({"MaximumRetryAttempts": 0})}),
+        })
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -9,7 +9,8 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from helpers import FakePey, new_db
+import router
+from helpers import FakePey, new_db, paid
 from router import make_handler
 from test_webhook import SECRET, signed
 
@@ -183,6 +184,29 @@ class RouterEdges(unittest.TestCase):
             {"concept": "t", "amount": 1, "attempt": "abcdefgh\n"}).encode()))["body"])["id"]
         self.assertNotEqual(bad(), bad())  # a malformed attempt is never used as a key: each POST gets a fresh one
         self.assertIn("x-frame-options", h(event("GET", "/nope", {}, None))["headers"])
+
+
+class LambdaEntry(unittest.TestCase):
+    """router.handler dispatch, with the per-instance app injected (never SSM or real AWS)."""
+
+    def tearDown(self):
+        router._app = None
+
+    def test_dispatch(self):
+        from core import create_order, get_order
+        router._app = None
+        self.assertEqual(router.handler(event("GET", "/health", {}, None), None)["statusCode"], 200)  # no app built
+        self.assertIsNone(router._app)
+        db, now = new_db(), int(time.time())
+        pey = FakePey([paid("T1", 100, now)])
+        oid = create_order(db, pey, "t", 100)["id"]
+        router._app = {"db": db, "pey": pey, "http": None}
+        self.assertEqual(router.handler({"action": "sweep"}, None), {"ok": True})
+        self.assertEqual(get_order(db, oid)["status"], "paid")  # the scheduled sweep confirmed it without a read
+        with self.assertRaises(ValueError):
+            router.handler({"action": "other"}, None)
+        with self.assertRaises(ValueError):
+            router.handler({}, None)
 
 
 if __name__ == "__main__":

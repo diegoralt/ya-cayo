@@ -7,16 +7,20 @@ CDK en Python. Plan: `docs/changes/2026-12-01-wordpress-bounty/plan.md`. Nada de
 - `node --test` sigue cubriendo el servicio actual (Vercel/Postgres) y los contratos HTTP de `test/contracts/http.json`.
 - Despliegue (H4, con aprobación en cada paso): `cd infra && npx aws-cdk@2.1149.0 bootstrap --profile yacayo` y `npx aws-cdk@2.1149.0 deploy --profile yacayo --parameters AlertEmail=<correo>`. El correo no se guarda en el repo.
 
+## Parámetros (los crea Diego antes del deploy, fuera del repo)
+SecureString con la clave `aws/ssm`, uno por valor: `pey-api-key`, `webhook-secret` (mismo valor que en Vercel; el webhook sigue en Vercel hasta H6) y `pin`. Ejemplo, sin dejar el valor en el historial: `read -rs v && aws ssm put-parameter --profile yacayo --type SecureString --name /yacayo/pin --value "$v"; unset v`. Sin ellos `/health` responde, el resto da 500 y el barrido falla (se ve en sus logs). `CHARGE_MODE` no se define: la Lambda cobra $0.01 (modo `test`).
+
 ## Inventario y costo estimado
 Cuenta en plan PAID sin créditos: solo cuentan los límites siempre gratuitos. Uso esperado del hackatón: cientos a pocos miles de llamadas al mes.
 
 | Recurso | Uso esperado | Límite gratuito | Estimado/mes |
 |---|---|---|---|
-| Lambda `Health` (128 MB, arm64) | < 10 mil invocaciones | 1 M invocaciones y 400 mil GB-s (siempre) | $0 |
+| Lambda `Router` (256 MB, arm64, 28 s; API y barrido) | < 10 mil llamadas + 8,640 barridos | 1 M invocaciones y 400 mil GB-s (siempre) | $0 |
+| EventBridge Scheduler `Sweep` (cada 5 min, sin reintentos) | 8,640 invocaciones | 14 M invocaciones (siempre) | $0 |
 | HTTP API (stage `$default`, 2 req/s, ráfaga 10) | < 10 mil llamadas | sin capa siempre gratuita: $1 por millón | < $0.01 |
 | DynamoDB `Table` (aprovisionada 10 RCU/10 WCU fijas, TTL) | < 10 mil lecturas/escrituras | 25 RCU, 25 WCU y 25 GB por cuenta (siempre; bajo demanda no tendría capa gratuita) | $0 |
 | CloudWatch Logs (7 días) | MB | 5 GB (siempre) | $0 |
-| SSM Parameter Store estándar (`/yacayo/*`) | 2–3 parámetros, clave `aws/ssm` | gratis | $0 |
+| SSM Parameter Store estándar (`/yacayo/pey-api-key`, `/yacayo/webhook-secret`, `/yacayo/pin`) | 3 SecureString, clave `aws/ssm` | gratis | $0 |
 | AWS Budgets `yacayo-stack-monthly` | 1 presupuesto sin acciones | gratis | $0 |
 | Bucket S3 y rol del bootstrap de CDK | KB de assets | sin capa siempre gratuita | < $0.01 |
 
@@ -26,6 +30,6 @@ Excluido a propósito (cobra): NAT Gateway, Lambda en VPC, Secrets Manager, llav
 
 ## Si llega una alerta de presupuesto
 1. Revisa en Billing → Cost Explorer qué servicio cobra.
-2. Corta el tráfico sin perder datos: pon el throttling del stage en 0 (`THROTTLE` en `stack.py` y `deploy`) o desde consola, API Gateway → la API → Throttling.
+2. Corta el tráfico sin perder datos: pon el throttling del stage en 0 (`THROTTLE` en `stack.py` y `deploy`) o desde consola, API Gateway → la API → Throttling. El barrido no pasa por la API: desactívalo en EventBridge Scheduler → `Sweep` → Disable.
 3. Si el cobro sigue: `cd infra && npx aws-cdk@2.1149.0 destroy --profile yacayo`. La tabla DynamoDB se conserva (`RETAIN`, sin costo sin tráfico); bórrala a mano solo cuando sus datos ya no hagan falta.
 4. Al terminar el bounty: `destroy`, borrar la tabla y el stack `CDKToolkit` del bootstrap (y su bucket S3).

@@ -8,6 +8,8 @@ from aws_cdk import aws_dynamodb as ddb
 from aws_cdk import aws_iam as iam
 from aws_cdk import aws_lambda as lambda_
 from aws_cdk import aws_logs as logs
+from aws_cdk import aws_scheduler as scheduler
+from aws_cdk import aws_scheduler_targets as targets
 from constructs import Construct
 
 BACKEND = str(Path(__file__).resolve().parent.parent / "backend")
@@ -32,27 +34,39 @@ class YaCayoStack(cdk.Stack):
             removal_policy=cdk.RemovalPolicy.RETAIN,  # money records survive `cdk destroy`; an idle on-demand table costs nothing
         )
 
-        log_group = logs.LogGroup(self, "HealthLogs", retention=logs.RetentionDays.ONE_WEEK, removal_policy=cdk.RemovalPolicy.DESTROY)
+        log_group = logs.LogGroup(self, "RouterLogs", retention=logs.RetentionDays.ONE_WEEK, removal_policy=cdk.RemovalPolicy.DESTROY)
+        # One function for the HTTP API and the scheduled sweep (backend/router.py). Timeout under the 30 s HTTP API cap:
+        # worst case is a pey create (15 s) or a read budget (8 s) plus one pey query (12 s).
         fn = lambda_.Function(
-            self, "Health",
+            self, "Router",
             runtime=lambda_.Runtime.PYTHON_3_13,
             architecture=lambda_.Architecture.ARM_64,
-            handler="health.handler",
+            handler="router.handler",
             code=lambda_.Code.from_asset(BACKEND, exclude=["tests", "__pycache__", "*.pyc"]),
-            memory_size=128,
-            timeout=cdk.Duration.seconds(10),
+            memory_size=256,
+            timeout=cdk.Duration.seconds(28),
             log_group=log_group,
+            # CHARGE_MODE unset = 'test' ($0.01): the misconfiguration that moves the least money.
             environment={"TABLE_NAME": table.table_name, "SSM_PREFIX": SSM_PREFIX},
         )
         table.grant_read_write_data(fn)
+        # SecureString with the AWS managed key aws/ssm: no kms:Decrypt grant needed. Names: pey-api-key, webhook-secret, pin.
         fn.add_to_role_policy(iam.PolicyStatement(
             actions=["ssm:GetParameter", "ssm:GetParameters"],
             resources=[self.format_arn(service="ssm", resource="parameter", resource_name=SSM_PREFIX.strip("/") + "/*")],
         ))
 
-        api = apigw.HttpApi(self, "Api", create_default_stage=False)
-        api.add_routes(path="/health", methods=[apigw.HttpMethod.GET], integration=integ.HttpLambdaIntegration("HealthInt", fn))
+        api = apigw.HttpApi(self, "Api", create_default_stage=False,
+                            default_integration=integ.HttpLambdaIntegration("RouterInt", fn))  # $default route: the router owns 404s
         stage = apigw.HttpStage(self, "Stage", http_api=api, stage_name="$default", auto_deploy=True, throttle=apigw.ThrottleSettings(**THROTTLE))
+
+        # Polling backup while pey's webhook stays on Vercel (plan H2): sweep() reconciles up to SWEEP_CAP orders per run.
+        # No retries: the next run 5 min later is the retry, so a failing pey never piles up invocations.
+        scheduler.Schedule(
+            self, "Sweep",
+            schedule=scheduler.ScheduleExpression.rate(cdk.Duration.minutes(5)),
+            target=targets.LambdaInvoke(fn, input=scheduler.ScheduleTargetInput.from_object({"action": "sweep"}), retry_attempts=0),
+        )
 
         budgets.CfnBudget(
             self, "MonthlyBudget",

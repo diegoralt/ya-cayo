@@ -13,7 +13,7 @@ from decimal import Decimal
 
 from core import count_failure, create_order, deliver, get_order, metrics, now_sec, order_by, order_view, qr_image, \
     recent_orders, record_other_method, refund_attempt
-from reconciliation import handle_webhook, reconcile_marking, reconcile_on_read
+from reconciliation import handle_webhook, reconcile_marking, reconcile_on_read, sweep
 
 MAX_BODY = 64 * 1024
 CAP_CENTS = 5000  # same as src/catalog.js: max $50 actually charged
@@ -185,21 +185,35 @@ def make_handler(db, pey, secret, pin, holder="[titular por declarar]", fee=0.03
     return handle
 
 
-_handler = None
+_app = None  # {"db", "pey", "http"}; built once per Lambda instance
 
 
-def handler(event, context):
-    """Lambda entry: built on the first call from env + SSM (tests use make_handler and never touch AWS)."""
-    global _handler
-    if _handler is None:
+def _load():
+    global _app
+    if _app is None:
         import boto3
         from core import Db
         from pey import PeyClient
         p = os.environ["SSM_PREFIX"]
         ssm = boto3.client("ssm")
         get = lambda n: ssm.get_parameter(Name=p + n, WithDecryption=True)["Parameter"]["Value"]  # noqa: E731
-        ddb = boto3.resource("dynamodb").meta.client  # resource client: native Python types, as Db expects
-        _handler = make_handler(Db(ddb, os.environ["TABLE_NAME"]), PeyClient(get("pey-api-key")),
-                                get("webhook-secret"), get("pin"), os.environ.get("HOLDER_NAME") or "[titular por declarar]",
-                                float(os.environ.get("CARD_FEE_RATE", "0.03")), os.environ.get("CHARGE_MODE"))
-    return _handler(event, context)
+        db = Db(boto3.resource("dynamodb").meta.client, os.environ["TABLE_NAME"])  # resource client: native types, as Db expects
+        pey = PeyClient(get("pey-api-key"))
+        _app = {"db": db, "pey": pey,
+                "http": make_handler(db, pey, get("webhook-secret"), get("pin"), os.environ.get("HOLDER_NAME") or "[titular por declarar]",
+                                     float(os.environ.get("CARD_FEE_RATE", "0.03")), os.environ.get("CHARGE_MODE"))}
+    return _app
+
+
+def handler(event, context):
+    """Lambda entry for the HTTP API ($default route) and for EventBridge Scheduler ({"action": "sweep"}).
+    Only API Gateway events carry requestContext, so an HTTP request can never trigger the sweep."""
+    if "requestContext" not in event:
+        if event.get("action") != "sweep":
+            raise ValueError("unknown invocation")
+        a = _load()
+        sweep(a["db"], a["pey"])
+        return {"ok": True}
+    if event["requestContext"]["http"]["method"] == "GET" and event.get("rawPath") == "/health":
+        return _resp(200, {"ok": True, "app": "ya-cayo"})  # no SSM: answers even before the parameters exist
+    return _load()["http"](event, context)
