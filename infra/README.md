@@ -13,8 +13,8 @@ Cuenta en plan PAID sin créditos: solo cuentan los límites siempre gratuitos. 
 | Recurso | Uso esperado | Límite gratuito | Estimado/mes |
 |---|---|---|---|
 | Lambda `Health` (128 MB, arm64) | < 10 mil invocaciones | 1 M invocaciones y 400 mil GB-s (siempre) | $0 |
-| HTTP API (stage `$default`, 2 req/s, ráfaga 5) | < 10 mil llamadas | sin capa siempre gratuita: $1 por millón | < $0.01 |
-| DynamoDB `Table` (bajo demanda, TTL) | < 10 mil lecturas/escrituras | solo 25 GB de almacenamiento; las peticiones bajo demanda **no** tienen capa gratuita (sí la tiene la capacidad aprovisionada: 25 WCU/25 RCU) | < $0.01 (decisión abierta: aprovisionada = $0) |
+| HTTP API (stage `$default`, 2 req/s, ráfaga 10) | < 10 mil llamadas | sin capa siempre gratuita: $1 por millón | < $0.01 |
+| DynamoDB `Table` (aprovisionada 10 RCU/10 WCU fijas, TTL) | < 10 mil lecturas/escrituras | 25 RCU, 25 WCU y 25 GB por cuenta (siempre; bajo demanda no tendría capa gratuita) | $0 |
 | CloudWatch Logs (7 días) | MB | 5 GB (siempre) | $0 |
 | SSM Parameter Store estándar (`/yacayo/*`) | 2–3 parámetros, clave `aws/ssm` | gratis | $0 |
 | AWS Budgets `yacayo-stack-monthly` | 1 presupuesto sin acciones | gratis | $0 |

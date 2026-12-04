@@ -12,7 +12,7 @@ from constructs import Construct
 
 BACKEND = str(Path(__file__).resolve().parent.parent / "backend")
 SSM_PREFIX = "/yacayo/"  # SecureString values are created by Diego outside CloudFormation (CFN cannot create them).
-THROTTLE = {"rate_limit": 2, "burst_limit": 5}  # cost guard: bounds requests reaching Lambda (account cap: 10 concurrent).
+THROTTLE = {"rate_limit": 2, "burst_limit": 10}  # cost guard: bounds requests reaching Lambda (account cap: 10 concurrent).
 
 
 class YaCayoStack(cdk.Stack):
@@ -21,11 +21,13 @@ class YaCayoStack(cdk.Stack):
 
         alert_email = cdk.CfnParameter(self, "AlertEmail", type="String", description="Budget alert email (passed at deploy time, never committed)")
 
-        table = ddb.TableV2(
+        # Provisioned (Diego, 2026-12-03): always-free covers 25 RCU/25 WCU per account; on-demand requests are billed.
+        # ponytail: fixed capacity, no autoscaling (its CloudWatch alarms cost); transactional writes use 2x WCU.
+        table = ddb.Table(
             self, "Table",
             partition_key=ddb.Attribute(name="pk", type=ddb.AttributeType.STRING),
             sort_key=ddb.Attribute(name="sk", type=ddb.AttributeType.STRING),
-            billing=ddb.Billing.on_demand(),
+            billing_mode=ddb.BillingMode.PROVISIONED, read_capacity=10, write_capacity=10,
             time_to_live_attribute="ttl",
             removal_policy=cdk.RemovalPolicy.RETAIN,  # money records survive `cdk destroy`; an idle on-demand table costs nothing
         )

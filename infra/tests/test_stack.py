@@ -29,8 +29,17 @@ class CostGuards(unittest.TestCase):
             self.assertIn("LoggingConfig", fn["Properties"])  # explicit log group, never the default (infinite retention)
 
     def test_no_paid_extras(self):
-        for kind in ("AWS::EC2::NatGateway", "AWS::EC2::VPC", "AWS::SecretsManager::Secret", "AWS::KMS::Key", "AWS::DynamoDB::GlobalTable" + "Replica"):
+        for kind in ("AWS::EC2::NatGateway", "AWS::EC2::VPC", "AWS::SecretsManager::Secret", "AWS::KMS::Key", "AWS::DynamoDB::GlobalTable", "AWS::ApplicationAutoScaling::ScalableTarget"):
             self.assertEqual(self.t.find_resources(kind), {}, kind)
+
+    def test_dynamodb_within_always_free_capacity(self):  # 25 RCU / 25 WCU per account, all tables and indexes together
+        rcu = wcu = 0
+        for t in self.t.find_resources("AWS::DynamoDB::Table").values():
+            p = t["Properties"]
+            self.assertEqual(p.get("BillingMode", "PROVISIONED"), "PROVISIONED")
+            for th in [p["ProvisionedThroughput"]] + [g["ProvisionedThroughput"] for g in p.get("GlobalSecondaryIndexes", [])]:
+                rcu += th["ReadCapacityUnits"]; wcu += th["WriteCapacityUnits"]
+        self.assertLessEqual(rcu, 25); self.assertLessEqual(wcu, 25)
 
     def test_no_reserved_concurrency(self):  # the account allows 10 concurrent; reserving any fails at deploy (plan H1, 2026-12-03)
         for fn in self.t.find_resources("AWS::Lambda::Function").values():
