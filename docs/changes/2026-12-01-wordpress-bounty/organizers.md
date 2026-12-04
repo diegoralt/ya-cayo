@@ -20,3 +20,10 @@ Fuente: Diego, por chat, con lo que ve en la plataforma del hackatón. **No hay 
 
 - Presupuestos activos (comprobado con `aws budgets`): `yacayo-zero-spend` (alerta real > 0.01 USD) y `yacayo-monthly-1usd` (real 50 %, pronóstico 100 %).
 - No se piden créditos de AWS a los organizadores (decisión de Diego).
+
+## Grupo de WhatsApp del hackatón (2026-12-03, 22:17; captura que compartió Diego)
+Un participante preguntó si los bounties, «ya sea WordPress o Shopify», se deben desplegar en los servicios de AWS. Un organizador respondió «Sí», «en los que se marcan en los bounties».
+
+Lectura (no confirmada por escrito):
+- Hay bounties separados de WordPress y de Shopify: el bounty sí espera una integración con WordPress, no solo la migración a AWS. Esto refuerza la opción A (plugin WooCommerce) frente a no presentar ninguna pieza WordPress.
+- Lo que se despliega en AWS es la solución, con los servicios que marca el bounty (CDK, Lambda + API Gateway en Python, DynamoDB). WordPress (PHP + MySQL) no corre en esos servicios, así que se entiende como el sitio del comercio que usa la integración. **Abierto:** si exigen además alojar el WordPress en AWS (Lightsail/EC2 cobran); preguntarlo en el grupo antes de construir.
