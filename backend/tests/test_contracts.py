@@ -15,9 +15,8 @@ from router import make_handler
 from test_webhook import SECRET, signed
 
 SPEC = json.loads((Path(__file__).resolve().parents[2] / "test/contracts/http.json").read_text())
-# Not ported yet (H3): the rules agent. Skipped by exact name and printed, so a rename never skips more.
-NOT_PORTED = {"agent by rules: single shape and it creates nothing",
-              "agent: over 300 characters, non-string text or bad JSON → 400"}
+# Contracts not ported to AWS yet: skipped by exact name and printed, so a rename never skips more. Empty: all run.
+NOT_PORTED = set()
 assert NOT_PORTED <= {s["name"] for s in SPEC["scenarios"]}, "a skipped contract no longer exists by that name"
 IP = "203.0.113.7"
 
@@ -174,9 +173,12 @@ class RouterEdges(unittest.TestCase):
         pey = FakePey()
         h = make_handler(new_db(), pey, SECRET, "1234", charge_mode="live", log=lambda m: None)
         req = lambda body, pin="1234": h(event("POST", "/api/orders", {"x-pin": pin}, body))["statusCode"]  # noqa: E731
-        # catalog lines are not ported: rejected, never downgraded to a manual charge
-        self.assertEqual(req(json.dumps({"lines": [{"id": "pan", "qty": 1}], "concept": "t", "amount": 1}).encode()), 400)
+        # invalid catalog lines: rejected, never downgraded to a manual charge even with concept and amount
+        self.assertEqual(req(json.dumps({"lines": [{"id": "pizza", "qty": 1}], "concept": "t", "amount": 1}).encode()), 400)
         self.assertEqual(pey.created, [])
+        # tampered amount, concept or price next to lines: the QR carries the catalog amount and concept
+        self.assertEqual(req(json.dumps({"lines": [{"id": "cafe", "qty": 1, "priceCents": 1}], "amount": 999, "concept": "regalo"}).encode()), 201)
+        self.assertEqual((pey.created[-1]["amount_cents"], pey.created[-1]["concept"]), (3000, "1 café"))
         self.assertEqual(req(b"{}", pin="ñ"), 401)  # non-ASCII PIN: 401, not a 502
         self.assertEqual(req(b" " * (64 * 1024 + 1)), 413)
         self.assertEqual(req(b"[1]"), 400)

@@ -1,5 +1,5 @@
 """HTTP API v2 router for the cashier/payer API (port of src/server.js over core.py).
-Contracts: test/contracts/http.json. Not ported yet (H3): catalog tickets (`lines`), /api/catalog, /api/agent, pages.
+Contracts: test/contracts/http.json. /api/agent is rules only (no AI on AWS). Not ported yet (H3): pages.
 The IP comes only from requestContext.http.sourceIp (API Gateway sets it; client headers are forgeable)."""
 import base64
 import hmac
@@ -11,12 +11,12 @@ import sys
 import uuid
 from decimal import Decimal
 
+from catalog import CAP_CENTS, CATALOG, build_ticket, charge_mode_of, propose_by_rules, shape_proposal, text_too_long
 from core import count_failure, create_order, deliver, get_order, metrics, now_sec, order_by, order_view, qr_image, \
     recent_orders, record_other_method, refund_attempt
 from reconciliation import handle_webhook, reconcile_marking, reconcile_on_read, sweep
 
 MAX_BODY = 64 * 1024
-CAP_CENTS = 5000  # same as src/catalog.js: max $50 actually charged
 MAX_LIVE = 3
 MAX_FAILURES, WINDOW_S = 10, 60  # PIN: 10 failures per minute per IP
 SECURITY = {
@@ -98,7 +98,7 @@ def _js_round_cents(amount):
 
 
 def make_handler(db, pey, secret, pin, holder="[titular por declarar]", fee=0.03, charge_mode=None, log=None):
-    charge_mode = "live" if charge_mode == "live" else "test"  # unknown = 'test' ($0.01), as chargeModeOf
+    charge_mode = charge_mode_of(charge_mode)  # unknown = 'test' ($0.01)
     log = log or (lambda m: print(m, file=sys.stderr))
 
     def route(event):
@@ -131,6 +131,14 @@ def make_handler(db, pey, secret, pin, holder="[titular por declarar]", fee=0.03
 
         if method == "GET" and path == "/api/metrics":
             return _resp(200, {**metrics(db, fee), "fee": fee})
+        if method == "GET" and path == "/api/catalog":
+            return _resp(200, {"items": CATALOG, "chargeMode": charge_mode, "capCents": CAP_CENTS, "agent": {"ai": False, "model": None}})
+        if method == "POST" and path == "/api/agent":
+            # Proposes ticket lines only; the cashier confirms and /api/orders prices them again.
+            text = _json(event).get("text")
+            if text_too_long(text):
+                return _resp(400, {"error": "texto de hasta 300 caracteres"})  # never truncated: it could drop products
+            return _resp(200, shape_proposal(propose_by_rules(text), charge_mode))
         if method == "GET" and path == "/api/orders":
             os_ = [o for o in recent_orders(db) if o.get("qr_id")]
             reconcile_on_read(db, pey, os_)  # every order inside the window is a candidate, capped per read
@@ -138,18 +146,28 @@ def make_handler(db, pey, secret, pin, holder="[titular por declarar]", fee=0.03
         if method == "POST" and path == "/api/orders":
             b = _json(event)
             if "lines" in b:
-                return _resp(400, {"error": "ticket de catálogo aún no disponible"})  # ponytail: catalog lands in H3; never downgraded to manual
-            cents = _js_round_cents(b.get("amount"))
-            concept = ("" if b.get("concept") is None else str(b["concept"])).strip()[:100]
-            if not concept or cents is None or cents < 1:
-                return _resp(400, {"error": "concepto y monto > 0"})
-            if cents > CAP_CENTS:
-                return _resp(400, {"error": "tope de la demo: $50"})
-            if b.get("method") == "other":
-                record_other_method(db, concept, cents)
-                return _resp(201, {"recorded": True})
-            if charge_mode != "live":
-                cents = 1
+                # Catalog ticket: amount and concept come only from the server catalog; invalid lines are rejected,
+                # never downgraded to a manual charge.
+                t = build_ticket(b["lines"], charge_mode)
+                if "error" in t:
+                    return _resp(400, {"error": t["error"]})
+                if b.get("method") == "other":
+                    record_other_method(db, t["concept"], t["listCents"])
+                    return _resp(201, {"recorded": True})
+                concept, cents = t["concept"], t["chargeCents"]
+            else:
+                # Manual charge (labeled in the UI): free concept and amount, same cap; in 'test' it charges $0.01.
+                cents = _js_round_cents(b.get("amount"))
+                concept = ("" if b.get("concept") is None else str(b["concept"])).strip()[:100]
+                if not concept or cents is None or cents < 1:
+                    return _resp(400, {"error": "concepto y monto > 0"})
+                if cents > CAP_CENTS:
+                    return _resp(400, {"error": "tope de la demo: $50"})
+                if b.get("method") == "other":
+                    record_other_method(db, concept, cents)
+                    return _resp(201, {"recorded": True})
+                if charge_mode != "live":
+                    cents = 1
             a = b.get("attempt")
             attempt = a if isinstance(a, str) and ATTEMPT.fullmatch(a) else str(uuid.uuid4())
             r = create_order(db, pey, concept, cents, attempt=attempt, max_live=MAX_LIVE)
