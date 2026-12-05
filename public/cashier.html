@@ -112,15 +112,15 @@
         <details class="ag" id="agente" open>
       <summary>Agente de captura <span class="rotulo" id="agrot">por reglas, sin IA</span></summary>
       <input id="agtxt" autocomplete="off" placeholder="Ej.: dos cafés y un pan" aria-label="Qué hay que cobrar">
-      <p class="demo" id="agaviso" hidden>OpenRouter recibe el texto que escribes aquí. No pongas datos personales.</p>
+      <p class="demo" id="aiNotice" hidden>OpenRouter recibe el texto que escribes aquí. No pongas datos personales.</p>
       <button type="button" id="agbtn" class="p">Proponer cobro</button>
       <button type="button" id="mic" hidden aria-pressed="false">🎙 Hablar</button>
-      <p class="demo" id="micaviso" hidden>El reconocimiento de voz lo procesa tu navegador (Chrome usa un servicio de Google). Solo escucha mientras ves «Escuchando».</p>
+      <p class="demo" id="micNotice" hidden>El reconocimiento de voz lo procesa tu navegador (Chrome usa un servicio de Google). Solo escucha mientras ves «Escuchando».</p>
       <img id="simulated" alt="Pago simulado: no se cobró nada" hidden style="width:100%;max-width:360px;margin:8px auto;display:block">
-      <div id="agnota" class="mut" role="status" aria-live="polite"></div>
+      <div id="agentStatus" class="mut" role="status" aria-live="polite"></div>
       <div class="menu" id="menu" aria-label="Menú"></div>
       <div id="agres" class="mut" role="status" aria-live="polite"></div>
-      <p class="demo" id="modo"></p>
+      <p class="demo" id="chargeModeNote"></p>
     </details>
     <details class="reco">
       <summary><b>Recomendación al vendedor</b> <span class="rotulo">supuesto, no verificado</span> <b id="evitada">—</b></summary>
@@ -135,7 +135,7 @@
       <summary>Cobro manual <span class="rotulo">concepto y monto a mano, fuera del catálogo</span></summary>
       <label class="campo"><span>Concepto</span><input id="concepto" autocomplete="off"></label>
       <label class="campo"><span>Monto (MXN, máx. $50)</span><input id="monto" inputmode="decimal" autocomplete="off"></label>
-      <button id="cobrarManual" type="button" style="width:100%">Cobrar monto manual con CoDi</button>
+      <button id="chargeManual" type="button" style="width:100%">Cobrar monto manual con CoDi</button>
     </details>
   </section>
 
@@ -251,7 +251,7 @@ function paintMetrics(m) {
 function paintReco() { const c = Math.round(listCents() * fee); $('evitada').textContent = c > 0 ? '≈ ' + pesos(c) : '—'; $('supuesto').textContent = `(supuesto ${(fee * 100).toFixed(1)}%, configurable)`; }
 
 let attempt = null, attemptOf = ''; // one charge = one attempt: if it fails or is cut, the retry reuses the same key and does not duplicate the QR
-const ACTION_BUTTONS = ['cobrar', 'otro', 'cobrarManual'];
+const ACTION_BUTTONS = ['cobrar', 'otro', 'chargeManual'];
 // Catalog ticket: only {id, qty} travel; the server sets concept and amount. Manual charge: separate, labeled block.
 async function create(method, manual = false) {
   $('err').textContent = '';
@@ -263,7 +263,7 @@ async function create(method, manual = false) {
   try {
     const o = await api('/orders', { method: 'POST', body: JSON.stringify({ ...body, attempt }) });
     attempt = null;
-    if (!manual) { touch(); qty = {}; notice = ''; edited = false; paintAgent(); }
+    if (!manual) { touch(); qty = {}; notice = ''; edited = false; proposed = false; paintAgent(); }
     if (!o.recorded) selId = o.id;
     await refresh();
     if (!o.recorded) $('detalle').scrollIntoView({ block: 'start' }); // el QR es lo siguiente que el cajero necesita
@@ -271,7 +271,7 @@ async function create(method, manual = false) {
 }
 $('cobrar').onclick = () => create('codi');
 $('otro').onclick = () => create('other');
-$('cobrarManual').onclick = () => create('codi', true);
+$('chargeManual').onclick = () => create('codi', true);
 const act = (route) => async () => { const b = $(route === 'deliver' ? 'entregar' : 'conciliar'); $('errd').textContent = ''; b.disabled = true; try { await api(`/orders/${selId}/${route}`, { method: 'POST' }); } catch (e) { $('errd').textContent = e.message; } await refresh(); if (route !== 'deliver') b.disabled = false; };
 $('entregar').onclick = act('deliver');
 $('conciliar').onclick = act('reconcile');
@@ -285,7 +285,7 @@ let catalog = [], chargeMode = 'test'; // vienen de GET /api/catalog
 async function loadCatalog() {
   const c = await api('/catalog');
   catalog = c.items; chargeMode = c.chargeMode; agentInfo = c.agent ?? { ai: false };
-  $('agaviso').hidden = !agentInfo.ai;
+  $('aiNotice').hidden = !agentInfo.ai;
   paintAgent();
 }
 const ticketLines = () => catalog.filter((i) => qty[i.id] > 0).map((i) => ({ id: i.id, qty: qty[i.id] }));
@@ -293,8 +293,12 @@ const listCents = () => catalog.reduce((a, i) => a + (qty[i.id] || 0) * i.priceC
 let qty = {};
 // Where the ticket came from, said honestly: the label follows what the server reported (`notice`), not what the page assumes.
 let agentInfo = { ai: false }, notice = '', edited = false, ver = 0; // ver: a response for an older ticket is discarded
+let proposed = false; // the ticket came from a proposal: editing it invalidates the confirmation (Codex in PR #19)
 const touch = () => { ver++; };
-const edit = () => { ver++; edited = true; };
+const edit = () => {
+  ver++; edited = true;
+  if (proposed && !blocked) { blocked = true; doubts = ['Cambiaste la propuesta: revisa el ticket y confírmalo antes de cobrar.']; }
+};
 function paintLabel() {
   const base = notice || (agentInfo.ai ? `IA: OpenRouter · ${agentInfo.model} (con respaldo por reglas)` : 'por reglas, sin IA');
   $('agrot').textContent = base + (edited ? ' · editado por el cajero' : '');
@@ -306,7 +310,7 @@ function paintAgent() {
   const sel = catalog.filter((i) => qty[i.id] > 0), total = listCents();
   $('menu').innerHTML = '';
   for (const i of catalog) { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', 'Agregar ' + i.name); const a = document.createElement('span'); a.textContent = (qty[i.id] ? qty[i.id] + '× ' : '') + i.name; const c = document.createElement('b'); c.textContent = pesos(i.priceCents); b.append(a, c); b.onclick = () => { edit(); qty[i.id] = Math.min((qty[i.id] || 0) + 1, 20); paintAgent(); }; $('menu').append(b); }
-  $('modo').textContent = chargeMode === 'live' ? 'Se cobra el total de lista (máx. $50; si pasa, el servidor lo rechaza).' : 'Cobro de prueba: se cobra $0.01 y el total de lista es ilustrativo (lo fija el servidor).';
+  $('chargeModeNote').textContent = chargeMode === 'live' ? 'Se cobra el total de lista (máx. $50; si pasa, el servidor lo rechaza).' : 'Cobro de prueba: se cobra $0.01 y el total de lista es ilustrativo (lo fija el servidor).';
   const r = $('agres'); r.innerHTML = ''; paintReco(); paintLabel(); gate();
   if (blocked) {
     const box = document.createElement('div'); box.className = 'doubts';
@@ -319,24 +323,24 @@ function paintAgent() {
   const ul = document.createElement('ul');
   for (const i of sel) {
     const li = document.createElement('li'); const t = document.createElement('span'); t.textContent = `${qty[i.id]} ${qty[i.id] > 1 ? i.plural : i.name} · ${pesos(qty[i.id] * i.priceCents)} `;
-    const menos = document.createElement('button'); menos.type = 'button'; menos.textContent = '−'; menos.setAttribute('aria-label', 'Quitar un ' + i.name);
-    menos.onclick = () => { edit(); qty[i.id] -= 1; paintAgent(); };
-    li.append(t, menos); ul.append(li);
+    const decreaseButton = document.createElement('button'); decreaseButton.type = 'button'; decreaseButton.textContent = '−'; decreaseButton.setAttribute('aria-label', 'Quitar un ' + i.name);
+    decreaseButton.onclick = () => { edit(); qty[i.id] -= 1; paintAgent(); };
+    li.append(t, decreaseButton); ul.append(li);
   }
   const d = document.createElement('div'); d.textContent = `Total de lista: ${pesos(total)}` + (chargeMode === 'live' ? '' : ' (ilustrativo) · se cobra $0.01');
-  const lim = document.createElement('button'); lim.type = 'button'; lim.textContent = 'Vaciar'; lim.onclick = () => { touch(); qty = {}; blocked = false; doubts = []; notice = ''; edited = false; $('agnota').textContent = ''; paintAgent(); };
+  const lim = document.createElement('button'); lim.type = 'button'; lim.textContent = 'Vaciar'; lim.onclick = () => { touch(); qty = {}; blocked = false; doubts = []; notice = ''; edited = false; proposed = false; $('agentStatus').textContent = ''; paintAgent(); };
   r.append(ul, d, lim);
 }
 // Asks the server to propose lines for `text`. Returns the proposal, or null if it failed or the ticket changed meanwhile.
 async function proposeText(text) {
   const b = $('agbtn'), mine = ++ver; // any later edit bumps ver: this response then no longer applies
-  b.disabled = true; $('err').textContent = ''; $('agnota').textContent = 'Pensando…';
+  b.disabled = true; $('err').textContent = ''; $('agentStatus').textContent = 'Pensando…';
   try {
     const p = await api('/agent', { method: 'POST', body: JSON.stringify({ text }) });
-    if (mine !== ver) { $('agnota').textContent = 'Se descartó la propuesta: el ticket cambió mientras se pensaba. Vuelve a proponer si la quieres.'; return null; }
-    qty = Object.fromEntries(p.lines.map((l) => [l.id, l.qty])); doubts = p.doubts; blocked = p.incomplete; notice = p.notice; edited = false;
-    $('agnota').textContent = ''; paintAgent(); return p;
-  } catch (e) { $('agnota').textContent = ''; $('err').textContent = e.message; return null; } finally { b.disabled = false; }
+    if (mine !== ver) { $('agentStatus').textContent = 'Se descartó la propuesta: el ticket cambió mientras se pensaba. Vuelve a proponer si la quieres.'; return null; }
+    qty = Object.fromEntries(p.lines.map((l) => [l.id, l.qty])); doubts = p.doubts; blocked = p.incomplete; notice = p.notice; edited = false; proposed = true;
+    $('agentStatus').textContent = ''; paintAgent(); return p;
+  } catch (e) { $('agentStatus').textContent = ''; $('err').textContent = e.message; return null; } finally { b.disabled = false; }
 }
 $('agbtn').onclick = () => proposeText($('agtxt').value);
 $('agtxt').onkeydown = (e) => { if (e.key === 'Enter') $('agbtn').click(); };
@@ -351,7 +355,7 @@ const listen = (ms) => new Promise((res) => {
   const r = recog = new SR(); r.lang = 'es-MX'; r.interimResults = false; r.maxAlternatives = 1;
   let out = '', t = setTimeout(() => r.abort(), ms); r.onresult = (e) => { out = e.results[0][0].transcript; }; r.onerror = () => {};
   r.onend = () => { clearTimeout(t); recog = null; res(out); };
-  $('agnota').textContent = '🎙 Escuchando'; try { r.start(); } catch { res(''); }
+  $('agentStatus').textContent = '🎙 Escuchando'; try { r.start(); } catch { res(''); }
 });
 // Asks, listens and parses until `want` matches; up to `tries` times. Returns the intent or null (cancelled / gave up).
 async function ask(prompt, step, ms, tries, retryPrompt) {
@@ -364,7 +368,7 @@ async function ask(prompt, step, ms, tries, retryPrompt) {
   return null;
 }
 async function voiceFlow() {
-  const end = async (msg) => { $('agnota').textContent = msg; if (!cancelled) await say(msg); };
+  const end = async (msg) => { $('agentStatus').textContent = msg; if (!cancelled) await say(msg); };
   const o = await ask('¿Qué hay que cobrar?', 'order', 10000, 2, 'No te escuché. ¿Qué hay que cobrar?');
   if (!o || o.kind !== 'text') return end(o ? 'Cancelado.' : 'No te escuché. Usa el teclado o los botones.');
   let p, text = o.text;
@@ -395,15 +399,15 @@ async function voiceFlow() {
 }
 const SIMULATED = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 140"><rect width="360" height="140" rx="12" fill="#fff7e0" stroke="#b7791f" stroke-width="3" stroke-dasharray="8 6"/><text x="180" y="62" text-anchor="middle" font-family="sans-serif" font-size="26" font-weight="700" fill="#7b4a00">Pago simulado</text><text x="180" y="98" text-anchor="middle" font-family="sans-serif" font-size="18" fill="#7b4a00">no se cobró nada</text></svg>');
 if (SR && 'speechSynthesis' in window) {
-  $('mic').hidden = false; $('micaviso').hidden = false;
+  $('mic').hidden = false; $('micNotice').hidden = false;
   $('mic').onclick = async () => {
     if (flowOn) { cancelled = true; try { recog?.abort(); speechSynthesis.cancel(); } catch {} return; }
     flowOn = true; cancelled = false; $('simulated').hidden = true; $('mic').setAttribute('aria-pressed', 'true'); $('mic').textContent = '⏹ Detener';
     try { await voiceFlow(); } catch (e) { $('err').textContent = 'La voz falló: ' + e.message; } finally {
-      flowOn = false; try { recog?.abort(); } catch {} $('mic').setAttribute('aria-pressed', 'false'); $('mic').textContent = '🎙 Hablar'; if (cancelled) $('agnota').textContent = 'Voz detenida.';
+      flowOn = false; try { recog?.abort(); } catch {} $('mic').setAttribute('aria-pressed', 'false'); $('mic').textContent = '🎙 Hablar'; if (cancelled) $('agentStatus').textContent = 'Voz detenida.';
     }
   };
-} else { $('micaviso').hidden = false; $('micaviso').textContent = 'Este navegador no soporta captura por voz: usa Chrome de escritorio. El ticket se arma con texto y botones.'; }
+} else { $('micNotice').hidden = false; $('micNotice').textContent = 'Este navegador no soporta captura por voz: usa Chrome de escritorio. El ticket se arma con texto y botones.'; }
 show(); keepAwake(); paintReco(); refresh(); setInterval(refresh, 2000); setInterval(paintDetail, 1000);
 </script>
 </body>

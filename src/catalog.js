@@ -35,6 +35,8 @@ export function buildTicket(lines, { chargeMode = 'test' } = {}) {
 
 const NUM = Object.fromEntries(['un uno una', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez', 'once', 'doce', 'trece', 'catorce', 'quince', 'dieciseis', 'diecisiete', 'dieciocho', 'diecinueve', 'veinte']
   .flatMap((ws, i) => ws.split(' ').map((w) => [w, i + 1])));
+// Words a fragment may carry besides products and quantities; anything else left over is an unknown product.
+const FILLER = new Set('de del con o pieza piezas vaso vasos taza tazas orden ordenes dulce dulces otro otra otros otras mas por favor el la los las unos unas tambien'.split(' '));
 const MAX_TEXT = 300;
 export const MAX_DOUBTS = 3, MAX_DOUBT_LEN = 120;
 const fold = (s) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -59,6 +61,12 @@ export function proposeByRules(text) {
       from = end;
     }
     if (!hit) doubt(`no reconocí: «${f.slice(0, 60)}»`);
+    else { // «un café con una pizza»: the café is found, but the pizza must not vanish
+      let rest = f;
+      for (const { start, end } of hits) rest = rest.slice(0, start) + ' '.repeat(end - start) + rest.slice(end);
+      const extra = rest.split(/[^a-z0-9]+/).filter((w) => w && !/^[0-9]+$/.test(w) && NUM[w] === undefined && !FILLER.has(w));
+      if (extra.length) doubt(`no reconocí: «${extra.join(' ').slice(0, 60)}»`);
+    }
   }
   const lines = [];
   for (const it of CATALOG) {

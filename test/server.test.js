@@ -1,3 +1,4 @@
+import vm from 'node:vm';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { newDb } from './helpers/pg.js';
@@ -407,4 +408,22 @@ test('cashier.html: label from the server notice, OpenRouter warning, version to
   assert.match(html, /mine !== ver/);
   assert.match(html, /edit\(\); qty\[i\.id\]/); // editing a line invalidates the pending proposal
   assert.doesNotMatch(html, /innerHTML\s*=\s*[^'\s]|insertAdjacentHTML|outerHTML/); // only `innerHTML = ''` (clearing) is allowed
+});
+
+test('cashier.html: editing a complete proposal blocks «Cobrar» until it is confirmed again (Codex in PR #19)', () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  // Runs the page's own ticket state and gate in a sandbox with stub buttons.
+  const code = html.slice(html.indexOf('let agentInfo'), html.indexOf('function paintAgent'));
+  const els = {}, $ = (id) => (els[id] ??= { disabled: false, textContent: '' });
+  const run = (src) => vm.runInContext(src, ctx), ctx = vm.createContext({ $ });
+  run(code + ';globalThis.s = { edit, gate, set: (v) => { proposed = v.proposed; blocked = v.blocked; doubts = v.doubts; }, get blocked() { return blocked; }, get doubts() { return doubts; } };');
+  run('s.set({ proposed: true, blocked: false, doubts: [] }); s.gate();');
+  assert.equal($('cobrar').disabled, false); // a complete proposal can be charged
+  run('s.edit(); s.gate();');
+  assert.equal(run('s.blocked'), true);
+  assert.equal($('cobrar').disabled, true);
+  assert.equal($('otro').disabled, true);
+  assert.equal(run('s.doubts.length'), 1); // the box with «Confirmar ticket» says why
+  run('s.set({ proposed: false, blocked: false, doubts: [] }); s.edit(); s.gate();'); // a ticket built by hand needs no confirmation
+  assert.equal($('cobrar').disabled, false);
 });

@@ -58,6 +58,9 @@ test('proposeByRules: an ambiguous quantity («dos o tres cafés») marks incomp
 
 test('proposeByRules: an unknown fragment marks incomplete with a doubt; never silently dropped', () => {
   assert.deepEqual(proposeByRules('un café y una pizza'), { lines: [{ id: 'cafe', qty: 1 }], incomplete: true, doubts: ['no reconocí: «una pizza»'] });
+  // an unknown product inside a fragment that also has a known one (Codex in PR #19)
+  assert.deepEqual(proposeByRules('un café con una pizza'), { lines: [{ id: 'cafe', qty: 1 }], incomplete: true, doubts: ['no reconocí: «pizza»'] });
+  assert.deepEqual(proposeByRules('dos cafés con torta, un pan').doubts, ['no reconocí: «torta»']);
   for (const t of ['', '   ', 'una pizza', undefined]) {
     const p = proposeByRules(t);
     assert.deepEqual([p.lines, p.incomplete, p.doubts.length], [[], true, 1], String(t));

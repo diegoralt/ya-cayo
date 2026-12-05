@@ -186,7 +186,7 @@ test('webhook with unknown attempt or no metadata: 200 with no effect', async ()
 test('AWS event (metadata.awsAttempt, same key of pey) with an unknown QR: 200 with no effect, even if the value matches a Vercel attempt still creating', async () => {
   const { db } = await newDb();
   const p = pey({ txs: [paidTx()] }); p.hang = true;
-  let consultas = 0; const list = p.listQrTransactions; p.listQrTransactions = async (...a) => { consultas++; return list(...a); };
+  let queryCount = 0; const list = p.listQrTransactions; p.listQrTransactions = async (...a) => { queryCount++; return list(...a); };
   createOrder(db, p, { ...base, now: nowSec(), attempt: 'i-aws' }); // Vercel order creating, qr_id not saved
   await new Promise((r) => setTimeout(r, 100));
   const [{ id }] = await db`SELECT id FROM orders WHERE attempt='i-aws'`;
@@ -198,6 +198,6 @@ test('AWS event (metadata.awsAttempt, same key of pey) with an unknown QR: 200 w
   assert.equal(v.qr_id, null); // the AWS QR is never adopted
   assert.equal(v.status, 'pending');
   assert.equal(v.transactions.length, 0);
-  assert.equal(consultas, 0); // pey is not queried
+  assert.equal(queryCount, 0); // pey is not queried
   p.release.forEach((f) => f());
 });

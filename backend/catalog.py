@@ -20,6 +20,9 @@ NUM = {w: i + 1 for i, ws in enumerate(["un uno una", "dos", "tres", "cuatro", "
                                         "diecinueve", "veinte"]) for w in ws.split()}
 # JS regexes: \b and \d are ASCII there. Unicode whitespace is mapped to ' ' first (JS \s covers it), then ASCII mode.
 PATTERNS = [(c, re.compile(c["pattern"], re.ASCII)) for c in CATALOG]
+# Words a fragment may carry besides products and quantities; anything else left over is an unknown product.
+FILLER = set("de del con o pieza piezas vaso vasos taza tazas orden ordenes dulce dulces otro otra otros otras mas por favor el la los las "
+             "unos unas tambien".split())
 SPLIT = re.compile(r"\s*(?:,|\+|\by\b|\be\b)\s*", re.ASCII)
 
 
@@ -82,6 +85,13 @@ def propose_by_rules(text):
             frm = end
         if not hits:
             doubt(f"no reconocí: «{f[:60]}»")
+        else:  # «un café con una pizza»: the café is found, but the pizza must not vanish
+            rest = f
+            for _, start, end in hits:
+                rest = rest[:start] + " " * (end - start) + rest[end:]
+            extra = [w for w in re.split(r"[^a-z0-9]+", rest) if w and not re.fullmatch(r"[0-9]+", w) and w not in NUM and w not in FILLER]
+            if extra:
+                doubt(f"no reconocí: «{' '.join(extra)[:60]}»")
     lines = []
     for c in CATALOG:
         q = qty.get(c["id"])
