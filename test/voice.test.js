@@ -40,3 +40,33 @@ test('confirm step: only an explicit phrase confirms; «sí» alone, noise and a
 test('nothing confirms outside the confirm step', () => {
   for (const s of ['order', 'method', 'other']) assert.notEqual(k('sí, cobra', s), 'confirm', s);
 });
+
+// The page's own voice flow in a sandbox: a synthesis that never speaks must not reach a charge (Codex, PR #19).
+test('voice flow: if the total or the question cannot be spoken, nothing is charged', async () => {
+  const { readFileSync } = await import('node:fs');
+  const vm = (await import('node:vm')).default;
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  const code = html.slice(html.indexOf('let recog = null'), html.indexOf('const SIMULATED'));
+  const run = async (speaks) => {
+    const said = [], heard = ['un café', 'CoDi', 'sí cobra'], charges = [];
+    const els = {}, $ = (id) => (els[id] ??= { textContent: '', hidden: false });
+    const ctx = vm.createContext({
+      $, parseIntent, spokenTotal, setTimeout, clearTimeout, Date,
+      SR: class { start() { const t = heard.shift() ?? ''; setTimeout(() => { this.onresult?.({ results: [[{ transcript: t }]] }); this.onend(); }); } abort() {} },
+      SpeechSynthesisUtterance: class { constructor(t) { this.text = t; } },
+      speechSynthesis: { cancel() {}, speak(u) { said.push(u.text); setTimeout(() => (speaks ? u.onend() : u.onerror({ error: 'synthesis-failed' }))); } },
+      proposeText: async () => ({ lines: [{ id: 'cafe', qty: 1 }], incomplete: false, doubts: [] }),
+      listCents: () => 3000, create: async (m) => { charges.push(m); }, ver: 0, blocked: false, chargeMode: 'test',
+    });
+    vm.runInContext('var ver = 0, blocked = false, chargeMode = "test";' + code + ';globalThis.flow = voiceFlow;', ctx);
+    let error = null;
+    try { await ctx.flow(); } catch (e) { error = e.message; }
+    return { said, charges, error };
+  };
+  const ok = await run(true);
+  assert.deepEqual(ok.charges, ['codi']); // the control: with speech, the same script charges
+  const mute = await run(false);
+  assert.deepEqual(mute.charges, []);
+  assert.match(mute.error, /No se cobró nada/);
+  assert.equal(mute.said.length, 1); // it stopped at the first prompt it could not speak
+});

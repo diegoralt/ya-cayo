@@ -8,6 +8,7 @@ import base64
 import hashlib
 import hmac
 import json
+import math
 import re
 import time
 import unittest
@@ -84,6 +85,17 @@ class StageRate(unittest.TestCase):
         rate = int(re.search(r'"rate_limit": (\d+)', (ROOT / "infra/stack.py").read_text()).group(1))
         per_s = 2 / cashier + 3 / payer + 1 / thanks  # the cashier asks /api/orders and /api/metrics each time
         self.assertLess(per_s, rate, f"{per_s:.2f} req/s")
+
+
+class AbuseCost(unittest.TestCase):
+    """infra/README.md's worst case must bill the body size: HTTP API meters each call in 512 KB blocks up to 10 MB,
+    and MAX_BODY only applies inside the Lambda, after the call was metered (Codex, pre-push review of PR #19)."""
+
+    def test_readme_worst_case_counts_body_blocks(self):
+        rate = int(re.search(r'"rate_limit": (\d+)', (ROOT / "infra/stack.py").read_text()).group(1))
+        blocks = math.ceil(10 * 1024 * 1024 / (512 * 1024))  # 20 per 10 MB call
+        usd = rate * 30 * 24 * 3600 * blocks / 1e6  # $1.00 per million blocks (first 300 M)
+        self.assertIn(f"≈ ${usd:.0f}/mes de API Gateway", (ROOT / "infra/README.md").read_text())
 
 
 class Capacity(unittest.TestCase):

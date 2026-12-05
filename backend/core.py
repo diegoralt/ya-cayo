@@ -88,6 +88,9 @@ class Db:
     def t_update(self, pk, expr, cond=None, sk=ONE, **vals):
         return {"Update": {"TableName": self.table, "Key": {"pk": pk, "sk": sk}, **self._args(expr, cond, vals)}}
 
+    def t_check(self, pk, cond, sk=ONE, **vals):
+        return {"ConditionCheck": {"TableName": self.table, "Key": {"pk": pk, "sk": sk}, **self._args(cond=cond, vals=vals)}}
+
     def t_delete(self, pk, cond=None, sk=ONE, **vals):
         return {"Delete": {"TableName": self.table, "Key": {"pk": pk, "sk": sk}, **self._args(cond=cond, vals=vals)}}
 

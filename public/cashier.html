@@ -348,9 +348,14 @@ $('agtxt').onkeydown = (e) => { if (e.key === 'Enter') $('agbtn').click(); };
 // after the voice read the list total, within 15 s, with an explicit phrase; editing the ticket (ver) or any other phrase cancels.
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let recog = null, cancelled = false, flowOn = false;
-const say = (txt) => new Promise((res) => { // speaks even if the 🔊 toggle is off: the total must be heard before a voice confirmation
-  try { const u = Object.assign(new SpeechSynthesisUtterance(txt), { lang: 'es-MX' }); u.onend = u.onerror = () => res(); speechSynthesis.cancel(); speechSynthesis.speak(u); setTimeout(res, 15000); } catch { res(); }
+// Speaks even if the 🔊 toggle is off: the total must be heard before a voice confirmation. Resolves true only if the
+// utterance ended; an error, an exception or the 15 s timeout resolve false.
+const say = (txt) => new Promise((res) => {
+  try { const u = Object.assign(new SpeechSynthesisUtterance(txt), { lang: 'es-MX' }); u.onend = () => res(true); u.onerror = () => res(false); speechSynthesis.cancel(); speechSynthesis.speak(u); setTimeout(() => res(false), 15000); } catch { res(false); }
 });
+// The prompts of the flow (above all the total and «¿Confirmo…?») must be heard: if one was not spoken, the flow stops
+// before listening, so nothing is confirmed by voice (Codex, pre-push review of PR #19).
+const sayOrStop = async (txt) => { if (!(await say(txt)) && !cancelled) throw new Error('no pude leer en voz alta. No se cobró nada; usa los botones.'); };
 const listen = (ms) => new Promise((res) => {
   const r = recog = new SR(); r.lang = 'es-MX'; r.interimResults = false; r.maxAlternatives = 1;
   let out = '', t = setTimeout(() => r.abort(), ms); r.onresult = (e) => { out = e.results[0][0].transcript; }; r.onerror = () => {};
@@ -360,7 +365,7 @@ const listen = (ms) => new Promise((res) => {
 // Asks, listens and parses until `want` matches; up to `tries` times. Returns the intent or null (cancelled / gave up).
 async function ask(prompt, step, ms, tries, retryPrompt) {
   for (let n = 0; n < tries && !cancelled; n++) {
-    await say(n ? retryPrompt : prompt); if (cancelled) return null;
+    await sayOrStop(n ? retryPrompt : prompt); if (cancelled) return null;
     const it = parseIntent(await listen(ms), step); if (cancelled) return null;
     if (it.kind === 'cancel') return it;
     if (it.kind !== 'noise' && it.kind !== 'unknown') return it;
@@ -386,7 +391,7 @@ async function voiceFlow() {
   const m = await ask(spokenTotal(listCents()) + '. ¿Cómo paga?', 'method', 10000, 2, 'Dime: CoDi, QR, efectivo o tarjeta.');
   if (!m || m.kind !== 'method') return end('Cancelado.');
   const cm = m.method;
-  await say(cm === 'codi' ? '¿Confirmo el cobro con CoDi?' + (chargeMode === 'live' ? '' : ' En modo de prueba se cobra un centavo.') : '¿Confirmo el pago simulado?');
+  await sayOrStop(cm === 'codi' ? '¿Confirmo el cobro con CoDi?' + (chargeMode === 'live' ? '' : ' En modo de prueba se cobra un centavo.') : '¿Confirmo el pago simulado?');
   if (cancelled) return;
   const asked = Date.now(), c = parseIntent(await listen(15000), 'confirm');
   if (cancelled) return;

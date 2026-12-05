@@ -195,6 +195,28 @@ class Store(unittest.TestCase):
         self.call(req("create", order="124"))
         self.assertEqual(self.call(req("create", order="124"), now=NOW + 400)[0], 503)  # unknown: never rotate blind
 
+    def test_payment_confirmed_while_renewing_is_not_unbound(self):
+        # Codex, pre-push review of PR #19: create reads the expired charge (pey shows nothing yet); before it rebinds,
+        # another request confirms the in-time payment. The rebind must fail and the answer be that payment.
+        self.call(req("create"))
+        real, first = store._current, [True]
+
+        def interleaved(db, pey, bind, now):
+            r = real(db, pey, bind, now)
+            if first:
+                first.pop()
+                self.pey.txs = [paid("T1", 3000, NOW + 359)]
+                core.reconcile(self.db, self.pey, r[0]["id"])  # the sweep (or a status) confirms it now
+            return r
+        store._current = interleaved
+        try:
+            code, s = self.call(req("create"), now=NOW + 361)
+        finally:
+            store._current = real
+        self.assertEqual((code, s["status"], s["transactionId"]), (200, "paid", "T1"))
+        self.assertEqual(len(self.pey.created), 1)  # no second QR
+        self.assertEqual(self.call(req("status"), now=NOW + 370)[1]["status"], "paid")
+
     def test_status_polling_is_capped_and_never_creates(self):
         self.assertEqual(self.call(req("status"))[0], 404)
         self.assertEqual(self.pey.created, [])

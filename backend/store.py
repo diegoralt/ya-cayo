@@ -11,7 +11,7 @@ import re
 import uuid
 
 from catalog import CAP_CENTS
-from core import CREATING_TIMEOUT_S, MAX_LIVE, RETRIES, Conflict, create_order, now_sec, order_by, order_view, reconcile
+from core import CREATING_TIMEOUT_S, MAX_LIVE, RETRIES, Conflict, create_order, now_sec, order_by, order_sk, order_view, reconcile
 from reconciliation import reconcile_on_read, verify
 
 STORE = "wc"  # ponytail: one store per deployment (§3.8 of pey's terms: each merchant with its own key and instance)
@@ -83,9 +83,13 @@ def create(db, pey, order, key, total, ttl=360, now=None, max_live=MAX_LIVE):
             return 409, {"error": "hay un cobro vivo con otro total; espera a que venza"}
         else:
             attempt = f"wc-{uuid.uuid4().hex}"
-            if not db.update(_key(order), "SET attempt = :a, amount_cents = :c, currency = :m, #order = :o, since = :s, "
-                             "order_key = :k", cond, a=attempt, c=total, m="MXN", o=order, s=now, k=key, **vals):
-                continue  # another request rebound it first: re-evaluate
+            rebind = db.t_update(_key(order), "SET attempt = :a, amount_cents = :c, currency = :m, #order = :o, since = :s, "
+                                 "order_key = :k", cond, a=attempt, c=total, m="MXN", o=order, s=now, k=key, **vals)
+            # The old charge must be as read: a payment confirmed meanwhile (status, sweep, webhook) bumps its ver, and
+            # rebinding then would leave that payment on an order the binding no longer points to.
+            same = [db.t_check("ORDER", "ver = :v", sk=order_sk(o["id"]), v=o["ver"])] if o else []
+            if not db.tx(rebind, *same):
+                continue  # another request rebound it or the old charge changed: re-evaluate
         r = create_order(db, pey, f"Pedido #{order}", total, ttl, now, attempt, max_live)
         if r.get("full"):
             return 409, {"error": f"máximo {max_live} cobros vivos; intenta en un momento"}
