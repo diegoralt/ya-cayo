@@ -21,6 +21,8 @@ import store
 MAX_BODY = 64 * 1024
 MAX_LIVE = 3
 MAX_FAILURES, WINDOW_S = 10, 60  # PIN: 10 failures per minute per IP
+LISTED = 20  # orders the cashier shows
+GRACE_S = 60  # the cashier also reconciles charges expired this recently; older ones in the window go to the sweep
 SECURITY = {
     "x-content-type-options": "nosniff",
     "x-frame-options": "DENY",
@@ -92,10 +94,11 @@ def _live(v, now):
     return v["status"] == "pending" and now <= v["expires_at"]
 
 
-def _cashier(db, order_id):
-    """Cashier view: transactions as a count; the QR PNG only while the charge is live (listing stays cheap)."""
+def _cashier(db, order_id, o=None):
+    """Cashier view: transactions as a count; the QR PNG only while the charge is live (listing stays cheap).
+    o: the order as already read (listing item), to skip re-reading it."""
     now = now_sec()
-    v = order_view(db, order_id, now)
+    v = order_view(db, order_id, now, o=o)
     if v and _live(v, now):
         v["qr_image"] = qr_image(db, v.get("qr_id"))
     return v and {**v, "transactions": len(v["transactions"])}
@@ -139,8 +142,8 @@ def make_handler(db, pey, secret, pin, holder="[titular por declarar]", fee=0.03
             o = order_by(db, f"TOKEN#{m[1]}")
             if not o:
                 return _resp(404, {"error": "no existe"})
-            reconcile_on_read(db, pey, [o])  # webhook backup without a background process
-            return _resp(200, _public(order_view(db, o["id"], with_image=True), holder))
+            done = reconcile_on_read(db, pey, [o])  # webhook backup without a background process
+            return _resp(200, _public(order_view(db, o["id"], with_image=True, o=None if done else o), holder))
         if not path.startswith("/api/"):
             return _resp(404)
 
@@ -165,9 +168,13 @@ def make_handler(db, pey, secret, pin, holder="[titular por declarar]", fee=0.03
                 return _resp(400, {"error": "texto de hasta 300 caracteres"})  # never truncated: it could drop products
             return _resp(200, shape_proposal(propose_by_rules(text), charge_mode))
         if method == "GET" and path == "/api/orders":
-            os_ = [o for o in recent_orders(db) if o.get("qr_id")]
-            reconcile_on_read(db, pey, os_)  # every order inside the window is a candidate, capped per read
-            return _resp(200, [_cashier(db, o["id"]) for o in os_[:20]])
+            # Capacity (10 RCU/WCU provisioned, polled every 2 s; budget in backend/tests/test_capacity.py): an eventually
+            # consistent listing of what is shown, and reconciliation only of pending charges live or just expired (each
+            # candidate costs a lease write even when taken). Older ones inside the 30-min window go to the sweep.
+            now = now_sec()
+            os_ = [o for o in recent_orders(db, LISTED, consistent=False) if o.get("qr_id")]
+            done = reconcile_on_read(db, pey, [o for o in os_ if o["status"] == "pending" and now <= o["expires_at"] + GRACE_S])
+            return _resp(200, [_cashier(db, o["id"], None if o["id"] in done else o) for o in os_])
         if method == "POST" and path == "/api/orders":
             b = _json(event)
             if "lines" in b:

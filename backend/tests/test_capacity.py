@@ -1,0 +1,121 @@
+"""Capacity budget of the polling paths (table provisioned at 10 RCU / 10 WCU, no autoscaling).
+Measured on DynamoDB Local with ReturnConsumedCapacity (it bills eventual reads at half, as AWS); a failed conditional
+write still costs 1 WCU in AWS, so the meter counts it. Real pey sizes: qrImage ~4.7 KB, qrString ~0.5 KB.
+Load modeled: the cashier polls every 2 s (public/cashier.html), up to 3 payer pages every 2 s (public/pay.html, one per
+live charge) and one WooCommerce thank-you page every 10 s."""
+import base64
+import hashlib
+import hmac
+import json
+import time
+import unittest
+
+import core
+import store
+from helpers import FakePey, new_db, paid
+from router import make_handler
+from test_store import STORE_SECRET
+
+READS = ("get_item", "query", "batch_get_item")
+WRITES = ("update_item", "put_item", "delete_item", "transact_write_items")
+
+
+class Meter:
+    """Client proxy that adds up consumed capacity, including failed conditional writes (1 WCU each)."""
+
+    def __init__(self, client):
+        self._c, self.r, self.w = client, 0.0, 0.0
+
+    @property
+    def exceptions(self):
+        return self._c.exceptions
+
+    def __getattr__(self, name):
+        f = getattr(self._c, name)
+        if name not in READS + WRITES:
+            return f
+
+        def g(**kw):
+            try:
+                r = f(**kw, ReturnConsumedCapacity="TOTAL")
+            except Exception:
+                if name != "transact_write_items":
+                    self.w += 1
+                raise
+            cc = r.get("ConsumedCapacity")
+            for c in cc if isinstance(cc, list) else [cc] if cc else []:
+                if name in READS:
+                    self.r += c.get("CapacityUnits", 0)
+                else:
+                    self.w += c.get("CapacityUnits", 0)
+            return r
+        return g
+
+
+class RealSizePey(FakePey):
+    def create_qr(self, **kw):
+        return {**super().create_qr(**kw), "qrString": "x" * 496, "qrImage": "A" * 4700}
+
+
+PIN = "1234"
+# Ceilings per call (measured, with headroom) and the per-second projection against the provisioned 10/10.
+CASHIER = (9, 7)
+PAYER = (3, 1)
+STATUS = (4, 1)
+PROVISIONED = 10
+
+
+class Capacity(unittest.TestCase):
+    def fill(self, n):
+        """n orders with a QR: 3 live, the rest expired inside the 30-min window, 5 of them paid and delivered."""
+        self.db, self.pey, now = new_db(), RealSizePey(), int(time.time())
+        for i in range(n):
+            t = now - 60 if i >= n - 3 else now - 1000
+            r = core.create_order(self.db, self.pey, "Pedido", 100, now=t)
+            if i < 5:
+                core.apply_transactions(self.db, r["id"], [paid(f"T{i}", 100, t + 5)])
+                core.deliver(self.db, r["id"])
+        store.create(self.db, self.pey, "7", 100, now=now - 30, max_live=None)  # a WooCommerce order, live
+        self.m = Meter(self.db.c)
+        self.db.c = self.m
+        self.h = make_handler(self.db, self.pey, "whsec_AAAA", PIN, store_secret=STORE_SECRET)
+
+    def cost(self, event_fn, n=5):
+        assert self.h(event_fn())["statusCode"] == 200  # warm: the first call takes the leases
+        self.m.r = self.m.w = 0
+        for _ in range(n):
+            self.assertEqual(self.h(event_fn())["statusCode"], 200)
+        return self.m.r / n, self.m.w / n
+
+    def get(self, path, headers):
+        return lambda: {"requestContext": {"http": {"method": "GET", "path": path, "sourceIp": "203.0.113.7"}},
+                        "rawPath": path, "headers": headers}
+
+    def status_event(self):
+        body = json.dumps({"op": "status", "store": "wc", "order": "7", "totalCents": 100, "currency": "MXN"}).encode()
+        wid, ts = "msg_cap", str(int(time.time()))
+        key = base64.b64decode(STORE_SECRET.removeprefix("whsec_"))
+        sig = base64.b64encode(hmac.new(key, f"{wid}.{ts}.".encode() + body, hashlib.sha256).digest()).decode()
+        return {"requestContext": {"http": {"method": "POST", "path": "/api/store", "sourceIp": "198.51.100.1"}},
+                "rawPath": "/api/store", "isBase64Encoded": False, "body": body.decode(),
+                "headers": {"webhook-id": wid, "webhook-timestamp": ts, "webhook-signature": f"v1,{sig}"}}
+
+    def test_polling_fits_the_provisioned_capacity(self):
+        for n in (20, 50):
+            with self.subTest(orders=n):
+                self.fill(n)
+                cashier = self.cost(self.get("/api/orders", {"x-pin": PIN}))
+                token = core.recent_orders(self.db, 1)[0]["token"]
+                payer = self.cost(self.get(f"/api/payment/{token}", {}))
+                status = self.cost(self.status_event)
+                for got, cap, what in ((cashier, CASHIER, "cashier"), (payer, PAYER, "payer"), (status, STATUS, "status")):
+                    self.assertLessEqual(got[0], cap[0], f"{what} RCU per call")
+                    self.assertLessEqual(got[1], cap[1], f"{what} WCU per call")
+                for i, unit in ((0, "RCU"), (1, "WCU")):
+                    per_s = cashier[i] / 2 + 3 * payer[i] / 2 + status[i] / 10
+                    self.assertLess(per_s, PROVISIONED, f"{unit}/s with {n} orders: {per_s:.1f}")
+                print(f"capacity {n} orders: cashier {cashier}, payer {payer}, status {status} (RCU, WCU per call)")
+
+
+if __name__ == "__main__":
+    unittest.main()

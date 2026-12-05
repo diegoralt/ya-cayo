@@ -86,8 +86,8 @@ def status(db, pey, order, total, now=None):
     o = order_by(db, f"ATTEMPT#{bind['attempt']}") if bind else None
     if not o or not o.get("qr_id"):
         return 404, {"error": "sin cobro para ese pedido"}
-    reconcile_on_read(db, pey, [o], now)
-    return 200, _out(bind, order_view(db, o["id"], now), total)
+    done = reconcile_on_read(db, pey, [o], now)
+    return 200, _out(bind, order_view(db, o["id"], now, o=None if done else o), total)
 
 
 def handle(db, pey, secret, raw, headers, now=None):

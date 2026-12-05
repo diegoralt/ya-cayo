@@ -119,25 +119,27 @@ def interval(o, now):
 
 def reconcile_on_read(db, pey, orders, now=None, budget_s=BUDGET_S, max_n=MAX_PER_QUERY, log=None):
     """Reconciles the due orders under a lease shared across instances. Sequential on purpose: nothing keeps
-    running after the Lambda returns. Caps on orders and on wait; a failure or cut leaves the order pending."""
+    running after the Lambda returns. Caps on orders and on wait; a failure or cut leaves the order pending.
+    Returns the ids it reconciled (their state may have changed: callers re-read only those)."""
     now = now or now_sec()
     log = log or (lambda m: print(m, file=sys.stderr))
     deadline = time.monotonic() + budget_s
-    n = 0
+    done = set()
     for o in orders:
         if not in_window(o, now):
             continue
-        if n >= max_n or time.monotonic() >= deadline:
+        if len(done) >= max_n or time.monotonic() >= deadline:
             break
         key = f"recon:{o['id']}"
         owner = reserve(db, key, LEASE, now)
         if not owner:
             continue
-        n += 1
+        done.add(o["id"])
         r = reconcile_marking(db, pey, o["id"], now)
         if not r["ok"]:
             log(f"reconcile order {o['id']}: {r['error']}")
         adjust(db, key, owner, now + (interval(o, now) if r["ok"] else RETRY))
+    return done
 
 
 def sweep(db, pey, now=None, cap=SWEEP_CAP, budget_s=BUDGET_S, log=None):

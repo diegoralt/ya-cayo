@@ -55,8 +55,8 @@ class Db:
             a["ExpressionAttributeValues"] = {f":{k}": v for k, v in vals.items()}
         return a
 
-    def get(self, pk, sk=ONE):
-        return self.c.get_item(TableName=self.table, Key={"pk": pk, "sk": sk}, ConsistentRead=True).get("Item")
+    def get(self, pk, sk=ONE, consistent=True):
+        return self.c.get_item(TableName=self.table, Key={"pk": pk, "sk": sk}, ConsistentRead=consistent).get("Item")
 
     def update(self, pk, expr, cond=None, sk=ONE, **vals):
         """Conditional update; returns the new item, or None if the condition failed."""
@@ -101,9 +101,9 @@ class Db:
                 return False
             raise
 
-    def query(self, pk, desc=False, limit=None):
+    def query(self, pk, desc=False, limit=None, consistent=True):
         a = {"TableName": self.table, "KeyConditionExpression": "pk = :pk", "ExpressionAttributeValues": {":pk": pk},
-             "ConsistentRead": True, "ScanIndexForward": not desc}
+             "ConsistentRead": consistent, "ScanIndexForward": not desc}
         if limit:
             a["Limit"] = limit
         while True:
@@ -169,7 +169,7 @@ def release_slot(db, o):
 
 # ---- orders ----------------------------------------------------------------------------------------------
 def qr_image(db, qr_id):
-    i = db.get(f"QRIMG#{qr_id}") if qr_id else None
+    i = db.get(f"QRIMG#{qr_id}", consistent=False) if qr_id else None  # immutable, written before the order points to it
     return i.get("image") if i else None
 
 
@@ -336,10 +336,11 @@ def count_deliveries(db, order_id):
     return 1 if db.get(f"DELIVERY#{order_id}") else 0  # the guard key makes more than one impossible
 
 
-def order_view(db, order_id, now=None, with_image=False):
-    """with_image: also read the QR PNG (payer page, live orders on the cashier); listings skip it."""
+def order_view(db, order_id, now=None, with_image=False, o=None):
+    """with_image: also read the QR PNG (payer page, live orders on the cashier); listings skip it.
+    o: the order already read (a listing item), to skip re-reading it."""
     now = now or now_sec()
-    o = get_order(db, order_id)
+    o = dict(o) if o else get_order(db, order_id)
     if not o:
         return None
     txs = o.pop("txs")
@@ -348,12 +349,13 @@ def order_view(db, order_id, now=None, with_image=False):
     return {**o, "expired": o["status"] == "pending" and now > o["expires_at"],
             "late": any(t["classification"] == "late" for t in txs),
             "duplicate": any(t["classification"] == "duplicate" for t in txs),
-            "deliveries": count_deliveries(db, order_id), "transactions": txs}
+            # == count_deliveries: deliver() writes «delivered» and the DELIVERY# guard in one transaction; saves a read
+            "deliveries": 1 if o["status"] == "delivered" else 0, "transactions": txs}
 
 
-def recent_orders(db, limit=50):
+def recent_orders(db, limit=50, consistent=True):
     # ponytail: newest `limit` orders by id; assumes fewer than 50 orders in the last ~36 min (3 live max). Page if it grows.
-    return [_plain(o) for o in db.query("ORDER", desc=True, limit=limit)]
+    return [_plain(o) for o in db.query("ORDER", desc=True, limit=limit, consistent=consistent)]
 
 
 # ---- webhook events: «received» vs «processed» ------------------------------------------------------------
