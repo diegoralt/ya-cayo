@@ -74,6 +74,7 @@ class Wiring(unittest.TestCase):
             "ScheduleExpression": "rate(5 minutes)",
             "Target": Match.object_like({"Input": '{"action":"sweep"}', "RetryPolicy": Match.object_like({"MaximumRetryAttempts": 0})}),
         })
+        self.t.has_resource_properties("AWS::Lambda::EventInvokeConfig", {"MaximumRetryAttempts": 0})  # async retries too
 
 
 if __name__ == "__main__":

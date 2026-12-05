@@ -75,7 +75,9 @@ class YaCayoStack(cdk.Stack):
         stage = apigw.HttpStage(self, "Stage", http_api=api, stage_name="$default", auto_deploy=True, throttle=apigw.ThrottleSettings(**THROTTLE))
 
         # Polling backup while pey's webhook stays on Vercel (plan H2): sweep() reconciles up to SWEEP_CAP orders per run.
-        # No retries: the next run 5 min later is the retry, so a failing pey never piles up invocations.
+        # No retries: the next run 5 min later is the retry, so a failing pey never piles up invocations. Both layers:
+        # the Scheduler's own retry policy and Lambda's async invoke retries (2 by default, the Scheduler invokes async).
+        fn.configure_async_invoke(retry_attempts=0)
         scheduler.Schedule(
             self, "Sweep",
             schedule=scheduler.ScheduleExpression.rate(cdk.Duration.minutes(5)),
