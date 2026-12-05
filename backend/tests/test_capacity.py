@@ -2,14 +2,16 @@
 Measured on DynamoDB Local with ReturnConsumedCapacity (it bills eventual reads at half, as AWS); a failed conditional
 write still costs 1 WCU in AWS, so the meter counts it. Real pey sizes: qrImage ~4.7 KB, qrString ~0.5 KB.
 Load modeled: the cashier polls /api/orders and /api/metrics every 2 s (public/cashier.html; metrics are cached per
-instance for METRICS_TTL_S, so they add their full cost once per TTL), up to 3 payer pages every 2 s (public/pay.html, one per
+instance for METRICS_TTL_S, so they add their full cost once per TTL), up to 3 payer pages every 4 s (public/pay.html, one per
 live charge) and one WooCommerce thank-you page every 10 s."""
 import base64
 import hashlib
 import hmac
 import json
+import re
 import time
 import unittest
+from pathlib import Path
 
 import core
 import store
@@ -65,6 +67,23 @@ PAYER = (3, 1)
 STATUS = (4, 1)
 METRICS = (12, 2)  # one uncached /api/metrics with 50 orders (whole ORDER and RECORD partitions) plus the PIN
 PROVISIONED = 10
+
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class StageRate(unittest.TestCase):
+    """The same load in requests: it must fit the stage throttle, or polling gets 429s (rates read from the files)."""
+
+    def test_polling_fits_the_stage_throttle(self):
+        every = lambda f, pat: int(re.search(pat, (ROOT / f).read_text()).group(1)) / 1000  # noqa: E731
+        cashier = every("public/cashier.html", r"setInterval\(refresh, (\d+)\)")
+        payer = every("public/pay.html", r"setInterval\(load, (\d+)\)")
+        thanks = int(re.search(r'http-equiv="refresh" content="(\d+)"',
+                               (ROOT / "wordpress/ya-cayo-woocommerce/ya-cayo-woocommerce.php").read_text()).group(1))
+        rate = int(re.search(r'"rate_limit": (\d+)', (ROOT / "infra/stack.py").read_text()).group(1))
+        per_s = 2 / cashier + 3 / payer + 1 / thanks  # the cashier asks /api/orders and /api/metrics each time
+        self.assertLess(per_s, rate, f"{per_s:.2f} req/s")
 
 
 class Capacity(unittest.TestCase):
@@ -124,7 +143,7 @@ class Capacity(unittest.TestCase):
                     self.assertLessEqual(got[0], cap[0], f"{what} RCU per call")
                     self.assertLessEqual(got[1], cap[1], f"{what} WCU per call")
                 for i, unit in ((0, "RCU"), (1, "WCU")):
-                    per_s = (cashier[i] + cached[i]) / 2 + metrics[i] / METRICS_TTL_S + 3 * payer[i] / 2 + status[i] / 10
+                    per_s = (cashier[i] + cached[i]) / 2 + metrics[i] / METRICS_TTL_S + 3 * payer[i] / 4 + status[i] / 10
                     self.assertLess(per_s, PROVISIONED, f"{unit}/s with {n} orders: {per_s:.1f}")
                 print(f"capacity {n} orders: cashier {cashier}, metrics {metrics} uncached / {cached} cached, payer {payer}, "
                       f"status {status} (RCU, WCU per call)")

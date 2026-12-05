@@ -2,6 +2,7 @@
 // Runs without WordPress (WP hooks stubbed): the plugin's signature must reproduce the shared vector that
 // backend/tests/test_store.py verifies with the backend's own verify(), and totals must become exact cents.
 define('ABSPATH', '/');
+define('DB_NAME', 'wordpress');
 function add_action(...$a) {}
 function add_filter(...$a) {}
 function register_activation_hook(...$a) {}
@@ -29,7 +30,7 @@ check(yacayo_matches(array_merge($p, array('amountCents' => 3000)), $p), 'same o
 // frees a lock this connection owns (MySQL returns 0 otherwise); a dead connection's locks are freed by the server.
 class FakeDb {
 	public static $owners = array();
-	public $conn;
+	public $conn, $prefix = 'wp_';
 	public $on_lock = null; // runs right after this connection gets a lock (to interleave another request)
 	public function __construct($conn) { $this->conn = $conn; }
 	public function prepare($sql, $arg) { return array($sql, $arg); }
@@ -58,6 +59,7 @@ class FakeOrder {
 	public function payment_complete($tx) { self::$completions++; self::$paid = true; }
 }
 function wc_get_order($id) { return new FakeOrder(); } // a fresh read of the shared state, like a new request
+$LOCK = 'yacayo_' . substr(md5('wordpresswp_'), 0, 12) . '_123';
 $a = new FakeDb('A');
 $b = new FakeDb('B');
 $wpdb = $a;
@@ -71,16 +73,16 @@ $a->on_lock = function () use ($b, &$b_result, $p) {
 	global $wpdb;
 	$wpdb = $b;
 	$b_result = yacayo_complete(123, $p, 'T1');
-	check(FakeDb::$owners === array('yacayo_order_123' => 'A'), 'B never frees the lock A owns');
+	check(FakeDb::$owners === array($GLOBALS['LOCK'] => 'A'), 'B never frees the lock A owns');
 	$wpdb = $GLOBALS['a'];
 };
 check(yacayo_complete(123, $p, 'T1') === true && $b_result === false, 'A completes, B defers to the owner');
 check(FakeOrder::$completions === 2 && !FakeDb::$owners, 'exactly one completion for the race, lock released');
 // A request that died holding the lock: MySQL frees it with its connection, so the next sync proceeds.
 FakeOrder::$paid = false;
-FakeDb::$owners['yacayo_order_123'] = 'dead';
+FakeDb::$owners[$LOCK] = 'dead';
 check(yacayo_complete(123, $p, 'T1') === false && FakeOrder::$completions === 2, 'a held lock defers to its owner');
-unset(FakeDb::$owners['yacayo_order_123']); // the dead connection closed
+unset(FakeDb::$owners[$LOCK]); // the dead connection closed
 check(yacayo_complete(123, $p, 'T1') === true && FakeOrder::$completions === 3, 'the next sync completes it');
 FakeOrder::$paid = false;
 FakeOrder::$total = '25.00';

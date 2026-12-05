@@ -86,11 +86,13 @@ function yacayo_sync($order) {
  * Completes the payment once even if two requests (two thank-you tabs, or a tab and the cron) got the same confirmed
  * answer: a per-order MySQL named lock (GET_LOCK, owned by this DB connection: only its owner releases it, and the
  * server frees it if the request dies, so there is no stale lock to recover), then a fresh read of the order inside
- * the lock, which must still be unpaid and have the same total and currency. Returns true if this call completed it.
+ * the lock, which must still be unpaid and have the same total and currency. Needs MySQL or MariaDB (what WordPress
+ * runs on; a SQLite drop-in would never complete a payment). Returns true if this call completed it.
  */
 function yacayo_complete($order_id, $p, $transaction_id) {
 	global $wpdb;
-	$lock = 'yacayo_order_' . (int) $order_id;
+	// Named locks are global to the MySQL server: scope the name to this install (database + table prefix), <= 64 chars.
+	$lock = 'yacayo_' . substr(md5(DB_NAME . $wpdb->prefix), 0, 12) . '_' . (int) $order_id;
 	if ((string) $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 0)', $lock)) !== '1') {
 		return false; // another request is completing it; it re-reads too, so nothing is lost
 	}

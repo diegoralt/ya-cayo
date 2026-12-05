@@ -16,8 +16,9 @@ POST_WINDOW = 1800  # 30 min after expiry to discover late payments or second pa
 MAX_PER_QUERY = 5  # orders a single read may reconcile; the rest wait for the next one
 SWEEP_CAP = 5  # orders per scheduled sweep run (EventBridge, every 5 min)
 # Orders the sweep scans (it reconciles only those in their window). A window ends 360 s + POST_WINDOW after the
-# QR was created, so a day covers it with room. ponytail: scans a day of orders every run (~7 RCU per 50); index
-# orders by expires_at if the volume grows.
+# QR was created, so a day covers it with room. A takeover of a stuck attempt (core._claim) renews expires_at but keeps
+# created_at: one taken over more than a day after its creation is reconciled only by the cashier and payer reads.
+# ponytail: scans a day of orders every run (~7 RCU per 50); index orders by expires_at if the volume grows.
 SWEEP_LOOKBACK = 86_400
 LEASE = 30  # reservation while the attempt runs: covers pey's worst case so another read does not overlap
 RETRY = 5  # after a failure the reservation is shortened to this; a cut process keeps the full lease
