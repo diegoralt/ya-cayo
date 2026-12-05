@@ -55,14 +55,27 @@ class FakeDb {
 		return '1';
 	}
 }
+// FakeOrder's statics are the database; an instance is a snapshot taken when it was read. Like WooCommerce, each request
+// (one per connection here) keeps a runtime cache: wc_get_order() returns the copy it read before unless it is flushed.
 class FakeOrder {
 	public static $paid = false, $completions = 0, $total = '30.00';
-	public function is_paid() { return self::$paid; }
-	public function get_total() { return self::$total; }
+	private $paid_seen, $total_seen;
+	public function __construct() { $this->paid_seen = self::$paid; $this->total_seen = self::$total; }
+	public function is_paid() { return $this->paid_seen; }
+	public function get_total() { return $this->total_seen; }
 	public function get_currency() { return 'MXN'; }
-	public function payment_complete($tx) { self::$completions++; self::$paid = true; }
+	public function payment_complete($tx) { self::$completions++; self::$paid = $this->paid_seen = true; }
 }
-function wc_get_order($id) { return new FakeOrder(); } // a fresh read of the shared state, like a new request
+$CACHE = array();
+function wc_get_order($id) {
+	global $CACHE, $wpdb;
+	return $CACHE[$wpdb->conn][$id] ??= new FakeOrder();
+}
+function wp_cache_flush_runtime() {
+	global $CACHE, $wpdb;
+	unset($CACHE[$wpdb->conn]);
+	return true;
+}
 $LOCK = 'yacayo_' . substr(md5('wordpresswp_'), 0, 12) . '_123';
 $a = new FakeDb('A');
 $b = new FakeDb('B');
@@ -91,4 +104,22 @@ check(yacayo_complete(123, $p, 'T1') === true && FakeOrder::$completions === 3, 
 FakeOrder::$paid = false;
 FakeOrder::$total = '25.00';
 check(yacayo_complete(123, $p, 'T1') === false, 'the order total changed meanwhile: not completed');
+// Regression (Codex review of aa3481e): the request cached the order at $30 before asking AWS; meanwhile the total
+// became $40. The read inside the lock must see $40, not the cached $30.
+FakeOrder::$total = '30.00';
+$CACHE = array();
+$wpdb = $a;
+wc_get_order(123); // the sync's own read before calling the backend
+FakeOrder::$total = '40.00'; // another request edits the order
+check(yacayo_complete(123, $p, 'T1') === false && !FakeOrder::$paid, 'a stale cached $30 never completes a $40 order');
+// Two requests both cached the order unpaid before the lock: only the first completes it.
+FakeOrder::$total = '30.00';
+$CACHE = array();
+$wpdb = $a; wc_get_order(123);
+$wpdb = $b; wc_get_order(123);
+$before = FakeOrder::$completions;
+$wpdb = $a; $first = yacayo_complete(123, $p, 'T1');
+$wpdb = $b; $second = yacayo_complete(123, $p, 'T1');
+check($first === true && $second === false && FakeOrder::$completions === $before + 1,
+	'two requests with a cached unpaid order complete it once');
 echo "php plugin: ok\n";

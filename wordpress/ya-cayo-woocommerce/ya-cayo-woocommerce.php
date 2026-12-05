@@ -100,6 +100,14 @@ function yacayo_complete($order_id, $p, $transaction_id) {
 		return false; // another request is completing it; it re-reads too, so nothing is lost
 	}
 	try {
+		// wc_get_order() returns this request's cached copy (OrderCache, HPOS data and meta caches, post cache: all on
+		// wp_cache), loaded before the lock and maybe before another request changed the total or paid it. Drop this
+		// request's in-memory cache so the read below comes from the database (or the shared persistent cache, which
+		// WooCommerce invalidates on save). Fail closed if the object cache cannot do it: the next sync retries.
+		// ponytail: flushes the whole runtime cache, once per confirmed payment; per-key deletes if that ever costs.
+		if (!wp_cache_flush_runtime()) {
+			return false;
+		}
 		$fresh = wc_get_order($order_id);
 		if (!$fresh || $fresh->is_paid() || yacayo_cents($fresh->get_total()) !== $p['totalCents']
 			|| $fresh->get_currency() !== $p['currency']) {
