@@ -173,9 +173,12 @@ register_deactivation_hook(__FILE__, function () {
 	wp_clear_scheduled_hook('yacayo_sync_pending');
 });
 add_action('yacayo_sync_pending', function () {
-	$orders = wc_get_orders(array('payment_method' => 'yacayo', 'status' => 'pending',
-		'date_created' => '>' . (time() - 2 * HOUR_IN_SECONDS), 'limit' => 20));
+	// cancelled/failed too: WooCommerce auto-cancels unpaid checkout orders after «hold stock» minutes (60 by default),
+	// and payment_complete() accepts those statuses, so a payment made before the cancel is still recorded.
+	$orders = wc_get_orders(array('payment_method' => 'yacayo', 'status' => array('pending', 'cancelled', 'failed'),
+		'date_created' => '>' . (time() - 3 * HOUR_IN_SECONDS), 'limit' => 20));
 	foreach ($orders as $order) {
 		yacayo_sync($order);
+		sleep(1); // ponytail: stays under the backend's 2 req/s, shared with the cashier's polling
 	}
 });

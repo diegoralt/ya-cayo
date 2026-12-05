@@ -8,6 +8,7 @@ import time
 import unittest
 from pathlib import Path
 
+import core
 import store
 from helpers import FakePey, new_db, paid
 from reconciliation import verify
@@ -95,6 +96,15 @@ class Store(unittest.TestCase):
         code, c = self.call(req("create", total=2500), now=NOW + 800)  # same total but expired: new QR too
         self.assertNotEqual(c["payPath"], b["payPath"])
         self.assertEqual([x["amount_cents"] for x in self.pey.created], [3000, 2500, 2500])
+
+    def test_stuck_creation_does_not_block_a_new_total_forever(self):
+        # A creator cut after the claim and before saving the QR: the order stays without qr_id.
+        core._claim(self.db, "Pedido #123", 3000, 360, NOW, "wc-stuck", core.MAX_LIVE)
+        self.db.update("STORE#wc:123", "SET attempt = :a, amount_cents = :c, currency = :m, #order = :o",
+                       a="wc-stuck", c=3000, m="MXN", o="123")
+        self.assertEqual(self.call(req("create", total=2500), now=NOW + 10)[0], 409)  # may still become live
+        code, r = self.call(req("create", total=2500), now=NOW + 360 + core.CREATING_TIMEOUT_S + 1)
+        self.assertEqual((code, r["amountCents"]), (201, 2500))
 
     def test_paid_order_is_never_charged_again(self):
         self.call(req("create"))

@@ -16,4 +16,6 @@ Plugin mínimo de pasarela (un archivo) que cobra pedidos de WooCommerce con CoD
 ## Límites
 - Una tienda por despliegue (cada comercio con su propia cuenta y API key de pey).
 - Sin reembolsos automáticos: una devolución es un registro manual.
+- Un pago tardío a un QR ya vencido (o reemplazado) aparece en la caja, no en el pedido de WooCommerce: revisión y devolución manual.
+- Sin probar aún en un WordPress real: que el WP-Cron recupere un pedido que WooCommerce canceló por falta de pago (stock retenido) y se pagó antes.
 - Pruebas: `sh scripts/py-test.sh` corre `php -l` y `wordpress/tests/plugin-test.php` en PHP 8.3.14 (Docker).

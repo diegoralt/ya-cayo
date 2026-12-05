@@ -9,7 +9,7 @@ import re
 import uuid
 
 from catalog import CAP_CENTS
-from core import MAX_LIVE, RETRIES, Conflict, create_order, now_sec, order_by, order_view, reconcile
+from core import CREATING_TIMEOUT_S, MAX_LIVE, RETRIES, Conflict, create_order, now_sec, order_by, order_view, reconcile
 from reconciliation import reconcile_on_read, verify
 
 STORE = "wc"  # ponytail: one store per deployment (§3.8 of pey's terms: each merchant with its own key and instance)
@@ -59,7 +59,7 @@ def create(db, pey, order, total, ttl=360, now=None, max_live=MAX_LIVE):
             if int(bind["amount_cents"]) != total:
                 return 409, {"error": "el pedido ya se pagó con otro total"}
             return 200, _out(bind, order_view(db, o["id"], now), total)
-        live = o and (not o.get("qr_id") or now <= o["expires_at"])
+        live = o and now <= o["expires_at"] + (0 if o.get("qr_id") else CREATING_TIMEOUT_S)  # a stuck creation ends too
         if bind and (live or not o) and int(bind["amount_cents"]) == total:
             attempt = bind["attempt"]  # reuse: create_order is idempotent per attempt (lost response, double click)
         elif live:

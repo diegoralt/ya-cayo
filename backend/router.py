@@ -242,10 +242,14 @@ def _load():
         get = lambda n: ssm.get_parameter(Name=p + n, WithDecryption=True)["Parameter"]["Value"]  # noqa: E731
         db = Db(boto3.resource("dynamodb").meta.client, os.environ["TABLE_NAME"])  # resource client: native types, as Db expects
         pey = PeyClient(get("pey-api-key"))
+        try:
+            store_secret = get("store-secret")
+        except ssm.exceptions.ParameterNotFound:
+            store_secret = None  # optional: without it only /api/store answers 404; cashier, payer and sweep keep working
         _app = {"db": db, "pey": pey,
                 "http": make_handler(db, pey, get("webhook-secret"), get("pin"), os.environ.get("HOLDER_NAME") or "[titular por declarar]",
                                      float(os.environ.get("CARD_FEE_RATE", "0.03")), os.environ.get("CHARGE_MODE"),
-                                     store_secret=get("store-secret"))}
+                                     store_secret=store_secret)}
     return _app
 
 
