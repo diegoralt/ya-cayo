@@ -50,6 +50,11 @@ test('proposeByRules: quantity skips unit words; fragments split on commas and �
   for (const t of ['dos cafés un pan', 'dos cafés con un pan']) assert.deepEqual(proposeByRules(t).lines, [{ id: 'cafe', qty: 2 }, { id: 'pan', qty: 1 }], t);
   assert.deepEqual(proposeByRules('2 jugos 1 café').lines, [{ id: 'cafe', qty: 1 }, { id: 'jugo', qty: 2 }]);
   assert.deepEqual(proposeByRules('doce cafés').lines, [{ id: 'cafe', qty: 12 }]);
+  // An alias right after the same product is the same unit (Codex, PR #19); «otro» still adds one.
+  for (const [t, q] of [['un café americano', 1], ['dos cafés americanos', 2], ['un pan de concha', 1], ['un café con otro café', 2]]) {
+    const id = t.includes('pan') ? 'pan' : 'cafe';
+    assert.deepEqual(proposeByRules(t), { lines: [{ id, qty: q }], incomplete: false, doubts: [] }, t);
+  }
 });
 
 test('proposeByRules: an ambiguous quantity («dos o tres cafés») marks incomplete with a doubt', () => {

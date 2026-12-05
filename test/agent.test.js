@@ -85,6 +85,12 @@ test('AI output is validated locally: foreign ids, bad quantities, repeats, extr
   assert.deepEqual([d.incomplete, d.doubts.length], [true, 3]);
   assert.ok(validateAi(JSON.stringify({ lines: [{ id: 'cafe', qty: 1 }], doubts: ['x'.repeat(500)] })).doubts[0].length <= 120);
   assert.equal(validateAi(JSON.stringify({ lines: [{ id: 'cafe', qty: 1 }], doubts: ['a\nb\u0000c'] })).doubts[0], 'a b c');
+  // doubts out of schema never reads as «no doubts» (Codex, PR #19)
+  for (const doubts of ['No reconocí la pizza', { a: 1 }, null, [7], ['ok', null]]) {
+    const r = v({ lines: [{ id: 'cafe', qty: 1 }], doubts });
+    assert.deepEqual([r.incomplete, r.lines.length], [true, 1], JSON.stringify(doubts));
+  }
+  assert.equal(v({ lines: [{ id: 'cafe', qty: 1 }] }).incomplete, false); // missing doubts = none
   for (const bad of ['', 'no json', '[]', 'null', '{"lines":"x"}', '{}']) assert.equal(validateAi(bad), null, bad);
 });
 

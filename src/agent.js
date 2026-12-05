@@ -34,6 +34,8 @@ export function validateAi(content) {
     seen.add(it.id); lines.push({ id: it.id, qty: l.qty });
   }
   if (bad) doubts.push('la IA devolvió líneas inválidas o de más: revísalas');
+  // `doubts` out of schema (not an array, or a non-string item) may hide a warning: never read as "no doubts".
+  if (o.doubts !== undefined && (!Array.isArray(o.doubts) || o.doubts.some((d) => typeof d !== 'string'))) { bad = true; doubts.push('la IA devolvió dudas que no se pudieron leer: revisa el ticket'); }
   if (Array.isArray(o.doubts)) for (const d of o.doubts) if (typeof d === 'string' && clean(d)) doubts.push(clean(d));
   return { lines, incomplete: bad || doubts.length > 0 || !lines.length, doubts: doubts.slice(0, MAX_DOUBTS) };
 }

@@ -52,13 +52,17 @@ export function proposeByRules(text) {
     // match and itself ("tres piezas de pan" -> 3, "dos cafés un pan" -> 2 + 1); none = 1.
     const hits = CATALOG.flatMap((it) => [...f.matchAll(new RegExp(it.pattern, 'g'))].map((m) => ({ it, start: m.index, end: m.index + m[0].length }))).sort((x, y) => x.start - y.start);
     const hit = hits.length > 0;
-    let from = 0;
+    let from = 0, prev = null;
     for (const { it, start, end } of hits) {
-      const nums = f.slice(from, start).split(/\s+/).map((w) => (/^\d+$/.test(w) ? +w : NUM[w])).filter((x) => x !== undefined);
+      const gap = f.slice(from, start);
+      // «café americano», «pan de concha»: an alias right after the same product names the same unit, not another one.
+      const alias = prev === it.id && /^\s*(de\s+)?$/.test(gap);
+      prev = it.id; from = end;
+      if (alias) continue;
+      const nums = gap.split(/\s+/).map((w) => (/^\d+$/.test(w) ? +w : NUM[w])).filter((x) => x !== undefined);
       const n = nums[0] ?? 1;
       if (nums.length > 1) doubt(`cantidad ambigua de ${it.name}: confirma cuántos`); // «dos o tres cafés»
       qty[it.id] = (qty[it.id] ?? 0) + n; // "un café y otro café" adds up instead of repeating the id
-      from = end;
     }
     if (!hit) doubt(`no reconocí: «${f.slice(0, 60)}»`);
     else { // «un café con una pizza»: the café is found, but the pizza must not vanish

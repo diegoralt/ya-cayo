@@ -74,15 +74,20 @@ def propose_by_rules(text):
     for f in frags:
         # each product match takes the first number between the previous match and itself; none = 1
         hits = sorted(((c, m.start(), m.end()) for c, p in PATTERNS for m in p.finditer(f)), key=lambda h: h[1])
-        frm = 0
+        frm, prev = 0, None
         for c, start, end in hits:
-            words = f[frm:start].split()
+            gap = f[frm:start]
+            # «café americano», «pan de concha»: an alias right after the same product names the same unit
+            alias = prev == c["id"] and re.fullmatch(r"\s*(de\s+)?", gap, re.ASCII)
+            prev, frm = c["id"], end
+            if alias:
+                continue
+            words = gap.split()
             nums = [int(w) if re.fullmatch(r"[0-9]+", w) else NUM[w] for w in words if re.fullmatch(r"[0-9]+", w) or w in NUM]
             n = nums[0] if nums else 1
             if len(nums) > 1:
                 doubt(f"cantidad ambigua de {c['name']}: confirma cuántos")  # «dos o tres cafés»
             qty[c["id"]] = qty.get(c["id"], 0) + n  # "un café y otro café" adds up
-            frm = end
         if not hits:
             doubt(f"no reconocí: «{f[:60]}»")
         else:  # «un café con una pizza»: the café is found, but the pizza must not vanish

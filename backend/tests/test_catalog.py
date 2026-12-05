@@ -13,7 +13,8 @@ TEXTS = ["tres piezas de pan", "dos o tres cafés", "un café, 2 o 3 panes", "Do
          "una pizza", None, "25 cafés", "0 cafés", "a, b, c, d, e, f", "dos cafés y un pan", "veinte jugos y 1 concha",
          "CAPUCHINOS e americanos", "dieciséis panes", "un café y un jugo", "cafetería y panadería",
          "café" * 30, "3 cafés, 3 capuchinos, 3 jugos, 3 panes", "007 jugos", "pañuelo y jugo",
-         "un café con una pizza", "dos cafés con torta, un pan", "tres piezas de pan dulce por favor"]
+         "un café con una pizza", "dos cafés con torta, un pan", "tres piezas de pan dulce por favor",
+         "un café americano", "un pan de concha", "dos cafés americanos", "un café con otro café"]
 TICKETS = [None, {}, [], "cafe", [{"id": "pizza", "qty": 1}], [{"id": "__proto__", "qty": 1}], [{"qty": 1}], [None],
            [{"id": "cafe", "qty": 1}, {"id": "cafe", "qty": 1}], [{"id": "cafe", "qty": 0}], [{"id": "cafe", "qty": 21}],
            [{"id": "cafe", "qty": 1.5}], [{"id": "cafe", "qty": "2"}], [{"id": "cafe", "qty": True}], [{"id": "cafe"}],
