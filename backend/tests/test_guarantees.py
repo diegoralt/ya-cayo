@@ -274,6 +274,19 @@ class Guarantees(unittest.TestCase):
         sweep(self.db, pey, now=NOW + 360 + 1801)  # outside the 30 min window: nothing is queried
         self.assertEqual(len(pey.queries), 3)
 
+    # con más órdenes en la ventana que el tope, las corridas rotan: ninguna se queda sin consultar
+    def test_sweep_does_not_starve_an_older_pending_order(self):
+        old = self.order(attempt="attempt-old", max_live=None)
+        newer = [self.order(attempt=f"attempt-n{i}", now=NOW + 1, max_live=None) for i in range(5)]
+        pey = FakePey({old["qr"]["id"]: [paid("T-old", 100, NOW + 2)],
+                       **{x["qr"]["id"]: [paid(f"T{i}", 100, NOW + 3)] for i, x in enumerate(newer)}})
+        for x in newer:  # already confirmed locally (as by the cashier or payer pages)
+            apply_transactions(self.db, x["id"], pey.txs[x["qr"]["id"]])
+        for k in range(1, 4):  # the scheduler runs every 5 min; leases last at most 60 s
+            sweep(self.db, pey, now=NOW + 300 * k)
+        self.assertEqual(get_order(self.db, old["id"])["status"], "paid")
+        self.assertIn(old["qr"]["id"], pey.queries)
+
     def test_read_reconcile_failure_shortens_lease(self):
         r = self.order()
         logs = []

@@ -22,6 +22,7 @@ MAX_BODY = 64 * 1024
 MAX_LIVE = 3
 MAX_FAILURES, WINDOW_S = 10, 60  # PIN: 10 failures per minute per IP
 LISTED = 20  # orders the cashier shows
+METRICS_TTL_S = 30  # /api/metrics reads both whole partitions; the cashier asks every 2 s
 GRACE_S = 60  # the cashier also reconciles charges expired this recently; older ones in the window go to the sweep
 SECURITY = {
     "x-content-type-options": "nosniff",
@@ -125,6 +126,12 @@ def _js_round_cents(amount):
 def make_handler(db, pey, secret, pin, holder="[titular por declarar]", fee=0.03, charge_mode=None, log=None, store_secret=None):
     charge_mode = charge_mode_of(charge_mode)  # unknown = 'test' ($0.01)
     log = log or (lambda m: print(m, file=sys.stderr))
+    # ponytail: per-instance metrics cache, dropped on every state change this instance makes; changes made by another
+    # instance or by the sweep show up within METRICS_TTL_S. A shared cache item if that lag ever matters.
+    cached = {"at": None, "v": None}
+
+    def stale():
+        cached["at"] = None
 
     def route(event):
         http = event["requestContext"]["http"]
@@ -134,8 +141,10 @@ def make_handler(db, pey, secret, pin, holder="[titular por declarar]", fee=0.03
         if r:
             return r
         if method == "POST" and path == "/webhook":
+            stale()
             return _resp(handle_webhook(db, pey, secret, _raw(event), headers))
         if method == "POST" and path == "/api/store":  # store server, signed; never behind the cashier PIN
+            stale()
             return _resp(*store.handle(db, pey, store_secret, _raw(event), headers))
         m = PAYMENT.fullmatch(path)
         if method == "GET" and m:
@@ -143,6 +152,8 @@ def make_handler(db, pey, secret, pin, holder="[titular por declarar]", fee=0.03
             if not o:
                 return _resp(404, {"error": "no existe"})
             done = reconcile_on_read(db, pey, [o])  # webhook backup without a background process
+            if done:
+                stale()
             return _resp(200, _public(order_view(db, o["id"], with_image=True, o=None if done else o), holder))
         if not path.startswith("/api/"):
             return _resp(404)
@@ -158,7 +169,9 @@ def make_handler(db, pey, secret, pin, holder="[titular por declarar]", fee=0.03
         refund_attempt(db, ip, until)  # good PIN: not a failure
 
         if method == "GET" and path == "/api/metrics":
-            return _resp(200, {**metrics(db, fee), "fee": fee})
+            if cached["at"] is None or now - cached["at"] >= METRICS_TTL_S:
+                cached.update(at=now, v={**metrics(db, fee), "fee": fee})
+            return _resp(200, cached["v"])
         if method == "GET" and path == "/api/catalog":
             return _resp(200, {"items": CATALOG, "chargeMode": charge_mode, "capCents": CAP_CENTS, "agent": {"ai": False, "model": None}})
         if method == "POST" and path == "/api/agent":
@@ -174,7 +187,11 @@ def make_handler(db, pey, secret, pin, holder="[titular por declarar]", fee=0.03
             now = now_sec()
             os_ = [o for o in recent_orders(db, LISTED, consistent=False) if o.get("qr_id")]
             done = reconcile_on_read(db, pey, [o for o in os_ if o["status"] == "pending" and now <= o["expires_at"] + GRACE_S])
+            if done:
+                stale()
             return _resp(200, [_cashier(db, o["id"], None if o["id"] in done else o) for o in os_])
+        if method == "POST":
+            stale()  # every cashier POST may change what the metrics count
         if method == "POST" and path == "/api/orders":
             b = _json(event)
             if "lines" in b:

@@ -52,6 +52,10 @@ test('proposeByRules: quantity skips unit words; fragments split on commas and �
   assert.deepEqual(proposeByRules('doce cafés').lines, [{ id: 'cafe', qty: 12 }]);
 });
 
+test('proposeByRules: an ambiguous quantity («dos o tres cafés») marks incomplete with a doubt', () => {
+  assert.deepEqual(proposeByRules('dos o tres cafés'), { lines: [{ id: 'cafe', qty: 2 }], incomplete: true, doubts: ['cantidad ambigua de Café: confirma cuántos'] });
+});
+
 test('proposeByRules: an unknown fragment marks incomplete with a doubt; never silently dropped', () => {
   assert.deepEqual(proposeByRules('un café y una pizza'), { lines: [{ id: 'cafe', qty: 1 }], incomplete: true, doubts: ['no reconocí: «una pizza»'] });
   for (const t of ['', '   ', 'una pizza', undefined]) {

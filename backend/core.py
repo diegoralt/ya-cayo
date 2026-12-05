@@ -378,13 +378,14 @@ GC_AFTER = 86_400  # ttl = business expiry + a day; deletion may lag days and ne
 
 def count_failure(db, ip, window, now=None):
     """PIN attempts per IP in a fixed window from the first one. Returns (n including this one, window end).
-    Reset if missing/expired, else atomic increment conditioned on the same live window."""
+    Atomic increment conditioned on a live window, else reset if missing/expired. Increment first: it is the common
+    case, and a failed conditional write still costs 1 WCU (the cashier sends ~1 request/s)."""
     now = now or now_sec()
     k = f"LIMIT#pin:{ip}"
     for _ in range(RETRIES):
-        r = (db.update(k, "SET #value = :one, expires_at = :e, #ttl = :t", "attribute_not_exists(pk) OR expires_at <= :now",
-                       one=1, e=now + window, t=now + window + GC_AFTER, now=now)
-             or db.update(k, "SET #value = #value + :one", "expires_at > :now", one=1, now=now))
+        r = (db.update(k, "SET #value = #value + :one", "expires_at > :now", one=1, now=now)
+             or db.update(k, "SET #value = :one, expires_at = :e, #ttl = :t", "attribute_not_exists(pk) OR expires_at <= :now",
+                          one=1, e=now + window, t=now + window + GC_AFTER, now=now))
         if r:
             return int(r["value"]), int(r["expires_at"])
     raise Conflict("count_failure")

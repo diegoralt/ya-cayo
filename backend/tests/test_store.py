@@ -100,11 +100,22 @@ class Store(unittest.TestCase):
     def test_stuck_creation_does_not_block_a_new_total_forever(self):
         # A creator cut after the claim and before saving the QR: the order stays without qr_id.
         core._claim(self.db, "Pedido #123", 3000, 360, NOW, "wc-stuck", core.MAX_LIVE)
-        self.db.update("STORE#wc:123", "SET attempt = :a, amount_cents = :c, currency = :m, #order = :o",
-                       a="wc-stuck", c=3000, m="MXN", o="123")
+        self.db.update("STORE#wc:123", "SET attempt = :a, amount_cents = :c, currency = :m, #order = :o, since = :s",
+                       a="wc-stuck", c=3000, m="MXN", o="123", s=NOW)
         self.assertEqual(self.call(req("create", total=2500), now=NOW + 10)[0], 409)  # may still become live
         code, r = self.call(req("create", total=2500), now=NOW + 360 + core.CREATING_TIMEOUT_S + 1)
         self.assertEqual((code, r["amountCents"]), (201, 2500))
+
+    def test_binding_in_flight_is_not_replaced_by_another_total(self):
+        # Request A bound order 123 at $30 and paused before create_order; B arrives with $25.
+        self.db.update("STORE#wc:123", "SET attempt = :a, amount_cents = :c, currency = :m, #order = :o, since = :s",
+                       a="wc-a", c=3000, m="MXN", o="123", s=NOW)
+        self.assertEqual(self.call(req("create", total=2500), now=NOW + 5)[0], 409)
+        self.assertEqual(self.pey.created, [])
+        code, b = self.call(req("create"), now=NOW + 6)  # same total: A's own retry completes the same intent
+        self.assertEqual((code, b["amountCents"]), (201, 3000))
+        self.assertEqual(self.call(req("create", total=2500), now=NOW + 7)[0], 409)  # now live with a QR
+        self.assertEqual(len(self.pey.created), 1)
 
     def test_paid_order_is_never_charged_again(self):
         self.call(req("create"))

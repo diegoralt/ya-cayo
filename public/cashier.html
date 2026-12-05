@@ -66,7 +66,7 @@
   .ag summary { font-weight:700; min-height:44px; list-style:none; cursor:pointer; display:flex; align-items:center; gap:6px; flex-wrap:wrap; } .ag .rotulo { margin-left:4px; }
   .menu { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin:8px 0; }
   .menu button { text-align:left; display:flex; flex-wrap:wrap; justify-content:space-between; gap:2px 6px; min-height:48px; min-width:0; }
-  .dudas { border:1px solid #e6c36b; background:var(--warnbg); color:var(--warn); border-radius:8px; padding:8px; margin:6px 0; }
+  .doubts { border:1px solid #e6c36b; background:var(--warnbg); color:var(--warn); border-radius:8px; padding:8px; margin:6px 0; }
   .menu b { font-family:var(--mono); }
   #agtxt { margin-bottom:6px; } #agres { margin:8px 0; font-size:.92rem; } #agres ul { margin:4px 0; padding-left:18px; }
   .demo { display:flex; gap:8px; align-items:flex-start; font-size:.85rem; margin:6px 0 0; } .demo input { width:auto; margin-top:3px; }
@@ -116,7 +116,7 @@
       <button type="button" id="agbtn" class="p">Proponer cobro</button>
       <button type="button" id="mic" hidden aria-pressed="false">🎙 Hablar</button>
       <p class="demo" id="micaviso" hidden>El reconocimiento de voz lo procesa tu navegador (Chrome usa un servicio de Google). Solo escucha mientras ves «Escuchando».</p>
-      <img id="simulado" alt="Pago simulado: no se cobró nada" hidden style="width:100%;max-width:360px;margin:8px auto;display:block">
+      <img id="simulated" alt="Pago simulado: no se cobró nada" hidden style="width:100%;max-width:360px;margin:8px auto;display:block">
       <div id="agnota" class="mut" role="status" aria-live="polite"></div>
       <div class="menu" id="menu" aria-label="Menú"></div>
       <div id="agres" class="mut" role="status" aria-live="polite"></div>
@@ -159,7 +159,8 @@ let pin = ''; try { pin = sessionStorage.getItem('pin') ?? ''; } catch {}
 let orders = [], selId = null, fee = 0.03, voiceOn = true, previous = {};
 async function api(route, init = {}) {
   const r = await fetch('/api' + route, { ...init, headers: { 'x-pin': pin, 'content-type': 'application/json' } });
-  if (r.status === 401 || r.status === 429) { pin = ''; try { sessionStorage.removeItem('pin'); } catch {} $('loginerr').textContent = r.status === 429 ? 'Demasiados intentos. Espera un minuto.' : 'PIN incorrecto. Inténtalo de nuevo.'; show(); $('pin').value = ''; $('pin').focus(); throw new Error('PIN rechazado'); }
+  // A 429 is the PIN limiter only if it carries our «error»; API Gateway's throttling 429 is a transient failure.
+  if (r.status === 401 || (r.status === 429 && (await r.clone().json().catch(() => ({}))).error)) { pin = ''; try { sessionStorage.removeItem('pin'); } catch {} $('loginerr').textContent = r.status === 429 ? 'Demasiados intentos. Espera un minuto.' : 'PIN incorrecto. Inténtalo de nuevo.'; show(); $('pin').value = ''; $('pin').focus(); throw new Error('PIN rechazado'); }
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(d.error ?? 'error ' + r.status);
   return d;
@@ -308,7 +309,7 @@ function paintAgent() {
   $('modo').textContent = chargeMode === 'live' ? 'Se cobra el total de lista (máx. $50; si pasa, el servidor lo rechaza).' : 'Cobro de prueba: se cobra $0.01 y el total de lista es ilustrativo (lo fija el servidor).';
   const r = $('agres'); r.innerHTML = ''; paintReco(); paintRotulo(); gate();
   if (blocked) {
-    const box = document.createElement('div'); box.className = 'dudas';
+    const box = document.createElement('div'); box.className = 'doubts';
     const h = document.createElement('b'); h.textContent = 'Revisa antes de cobrar:'; box.append(h);
     const ud = document.createElement('ul'); for (const d of doubts) { const li = document.createElement('li'); li.textContent = d; ud.append(li); } box.append(ud);
     const ok = document.createElement('button'); ok.type = 'button'; ok.textContent = 'Confirmar ticket'; ok.onclick = () => { touch(); blocked = false; doubts = []; paintAgent(); };
@@ -389,15 +390,15 @@ async function voiceFlow() {
   await create(cm);
   if ($('err').textContent) return end('No se pudo crear el cobro.');
   if (cm === 'codi') return end('Listo. El QR está en pantalla.');
-  $('simulado').src = SIMULADO; $('simulado').hidden = false; setTimeout(() => { $('simulado').hidden = true; }, 10000);
+  $('simulated').src = SIMULATED; $('simulated').hidden = false; setTimeout(() => { $('simulated').hidden = true; }, 10000);
   return end('Registrado como pago simulado. No se cobró nada.');
 }
-const SIMULADO = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 140"><rect width="360" height="140" rx="12" fill="#fff7e0" stroke="#b7791f" stroke-width="3" stroke-dasharray="8 6"/><text x="180" y="62" text-anchor="middle" font-family="sans-serif" font-size="26" font-weight="700" fill="#7b4a00">Pago simulado</text><text x="180" y="98" text-anchor="middle" font-family="sans-serif" font-size="18" fill="#7b4a00">no se cobró nada</text></svg>');
+const SIMULATED = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 140"><rect width="360" height="140" rx="12" fill="#fff7e0" stroke="#b7791f" stroke-width="3" stroke-dasharray="8 6"/><text x="180" y="62" text-anchor="middle" font-family="sans-serif" font-size="26" font-weight="700" fill="#7b4a00">Pago simulado</text><text x="180" y="98" text-anchor="middle" font-family="sans-serif" font-size="18" fill="#7b4a00">no se cobró nada</text></svg>');
 if (SR && 'speechSynthesis' in window) {
   $('mic').hidden = false; $('micaviso').hidden = false;
   $('mic').onclick = async () => {
     if (flowOn) { cancelled = true; try { recog?.abort(); speechSynthesis.cancel(); } catch {} return; }
-    flowOn = true; cancelled = false; $('simulado').hidden = true; $('mic').setAttribute('aria-pressed', 'true'); $('mic').textContent = '⏹ Detener';
+    flowOn = true; cancelled = false; $('simulated').hidden = true; $('mic').setAttribute('aria-pressed', 'true'); $('mic').textContent = '⏹ Detener';
     try { await voiceFlow(); } catch (e) { $('err').textContent = 'La voz falló: ' + e.message; } finally {
       flowOn = false; try { recog?.abort(); } catch {} $('mic').setAttribute('aria-pressed', 'false'); $('mic').textContent = '🎙 Hablar'; if (cancelled) $('agnota').textContent = 'Voz detenida.';
     }

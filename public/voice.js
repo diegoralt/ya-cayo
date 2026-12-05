@@ -19,8 +19,9 @@ export function parseIntent(raw, step) {
     return { kind: 'method', method: codi ? 'codi' : 'other' };
   }
   if (step === 'confirm') {
-    // «sí» alone is not enough: it needs an explicit phrase («sí, cobra» / «confirmo»).
-    return /\bconfirm(o|ado|a)\b/.test(t) || /\bsi\b.*\bcobra(lo)?\b/.test(t) ? { kind: 'confirm' } : { kind: 'unknown' };
+    // Only a whole, bounded confirmation phrase («sí, cobra» / «confirmo»): «sí» alone, questions or doubtful phrases
+    // that merely contain the word («quiero saber si confirmo», «¿sí cobra comisión?») never confirm.
+    return /^(?:si )?confirm(?:o|ado|a)$|^si cobra(?:lo)?$/.test(t) ? { kind: 'confirm' } : { kind: 'unknown' };
   }
   return { kind: 'unknown' };
 }

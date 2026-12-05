@@ -8,7 +8,7 @@ from pathlib import Path
 from catalog import CATALOG, build_ticket, propose_by_rules, shape_proposal, text_too_long
 
 ROOT = Path(__file__).resolve().parents[2]
-TEXTS = ["tres piezas de pan", "Dos cafés y un pan dulce", "un café, 2 jugos + capuchino", "un café y otro café",
+TEXTS = ["tres piezas de pan", "dos o tres cafés", "un café, 2 o 3 panes", "Dos cafés y un pan dulce", "un café, 2 jugos + capuchino", "un café y otro café",
          "dos cafés un pan", "dos cafés con un pan", "2 jugos 1 café", "doce cafés", "un café y una pizza", "", "   ",
          "una pizza", None, "25 cafés", "0 cafés", "a, b, c, d, e, f", "dos cafés y un pan", "veinte jugos y 1 concha",
          "CAPUCHINOS e americanos", "dieciséis panes", "un café y un jugo", "cafetería y panadería",

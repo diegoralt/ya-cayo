@@ -77,9 +77,39 @@ function yacayo_sync($order) {
 		return null;
 	}
 	if ($r['status'] === 'paid' && is_string($r['transactionId'] ?? null) && $r['transactionId'] !== '') {
-		$order->payment_complete($r['transactionId']);
+		yacayo_complete($order->get_id(), $p, $r['transactionId']);
 	}
 	return $r['status'];
+}
+
+/**
+ * Completes the payment once even if two requests (two thank-you tabs, or a tab and the cron) got the same confirmed
+ * answer: an atomic per-order lock (add_option inserts a unique option_name), then a fresh read of the order, which
+ * must still be unpaid and have the same total and currency. A lock left by a killed request expires after 60 s.
+ * Returns true if this call completed the payment.
+ */
+function yacayo_complete($order_id, $p, $transaction_id) {
+	$lock = 'yacayo_lock_' . $order_id;
+	if (!add_option($lock, time(), '', 'no')) {
+		if ((int) get_option($lock) > time() - 60) {
+			return false; // another request is completing it; it re-reads too, so nothing is lost
+		}
+		delete_option($lock); // stale: its request died
+		if (!add_option($lock, time(), '', 'no')) {
+			return false;
+		}
+	}
+	try {
+		$fresh = wc_get_order($order_id);
+		if (!$fresh || $fresh->is_paid() || yacayo_cents($fresh->get_total()) !== $p['totalCents']
+			|| $fresh->get_currency() !== $p['currency']) {
+			return false;
+		}
+		$fresh->payment_complete($transaction_id);
+		return true;
+	} finally {
+		delete_option($lock);
+	}
 }
 
 add_action('before_woocommerce_init', function () {

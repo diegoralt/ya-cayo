@@ -32,7 +32,7 @@ test('method step: CoDi/QR vs other, ambiguity and no never guess', () => {
 
 test('confirm step: only an explicit phrase confirms; «sí» alone, noise and any «no» do not', () => {
   for (const t of ['sí, cobra', 'Si cobra', 'sí cóbralo', 'confirmo', 'confirmado', 'sí confirmo']) assert.equal(k(t, 'confirm'), 'confirm', t);
-  for (const t of ['sí', 'ok', 'dale', 'cobra', 'cuánto es']) assert.equal(k(t, 'confirm'), 'unknown', t);
+  for (const t of ['sí', 'ok', 'dale', 'cobra', 'cuánto es', 'quiero saber si confirmo', 'tal vez confirmo luego', '¿sí cobra comisión?']) assert.equal(k(t, 'confirm'), 'unknown', t);
   for (const t of ['no', 'no cobres', 'no confirmo', 'cancela', 'espera', 'sí, no cobra']) assert.equal(k(t, 'confirm'), 'cancel', t);
   assert.equal(k('', 'confirm'), 'noise');
 });

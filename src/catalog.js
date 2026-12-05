@@ -52,7 +52,9 @@ export function proposeByRules(text) {
     const hit = hits.length > 0;
     let from = 0;
     for (const { it, start, end } of hits) {
-      const n = f.slice(from, start).split(/\s+/).map((w) => (/^\d+$/.test(w) ? +w : NUM[w])).find((x) => x !== undefined) ?? 1;
+      const nums = f.slice(from, start).split(/\s+/).map((w) => (/^\d+$/.test(w) ? +w : NUM[w])).filter((x) => x !== undefined);
+      const n = nums[0] ?? 1;
+      if (nums.length > 1) doubt(`cantidad ambigua de ${it.name}: confirma cuántos`); // «dos o tres cafés»
       qty[it.id] = (qty[it.id] ?? 0) + n; // "un café y otro café" adds up instead of repeating the id
       from = end;
     }

@@ -143,5 +143,11 @@ def reconcile_on_read(db, pey, orders, now=None, budget_s=BUDGET_S, max_n=MAX_PE
 
 
 def sweep(db, pey, now=None, cap=SWEEP_CAP, budget_s=BUDGET_S, log=None):
-    """Scheduled backup of the webhook (AWS gets no webhook before the authority change): same window and leases."""
-    reconcile_on_read(db, pey, recent_orders(db), now, budget_s, cap, log)
+    """Scheduled backup of the webhook (AWS gets no webhook before the authority change): same window and leases.
+    Least recently reconciled first (the lease's expires_at is set after every attempt), so with more orders in the
+    window than `cap` the runs rotate through all of them instead of retrying the newest ones forever."""
+    now = now or now_sec()
+    os_ = [o for o in recent_orders(db) if in_window(o, now)]
+    last = {o["id"]: int((db.get(f"LIMIT#recon:{o['id']}", consistent=False) or {}).get("expires_at", 0)) for o in os_}
+    os_.sort(key=lambda o: last[o["id"]])  # never reconciled = 0 = first
+    return reconcile_on_read(db, pey, os_, now, budget_s, cap, log)

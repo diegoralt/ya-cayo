@@ -74,7 +74,10 @@ def propose_by_rules(text):
         frm = 0
         for c, start, end in hits:
             words = f[frm:start].split()
-            n = next((int(w) if re.fullmatch(r"[0-9]+", w) else NUM[w] for w in words if re.fullmatch(r"[0-9]+", w) or w in NUM), 1)
+            nums = [int(w) if re.fullmatch(r"[0-9]+", w) else NUM[w] for w in words if re.fullmatch(r"[0-9]+", w) or w in NUM]
+            n = nums[0] if nums else 1
+            if len(nums) > 1:
+                doubt(f"cantidad ambigua de {c['name']}: confirma cuántos")  # «dos o tres cafés»
             qty[c["id"]] = qty.get(c["id"], 0) + n  # "un café y otro café" adds up
             frm = end
         if not hits:

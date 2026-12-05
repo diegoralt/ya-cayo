@@ -60,6 +60,9 @@ def create(db, pey, order, total, ttl=360, now=None, max_live=MAX_LIVE):
                 return 409, {"error": "el pedido ya se pagó con otro total"}
             return 200, _out(bind, order_view(db, o["id"], now), total)
         live = o and now <= o["expires_at"] + (0 if o.get("qr_id") else CREATING_TIMEOUT_S)  # a stuck creation ends too
+        # A binding without its order yet is a creation in flight (its request may still call create_order): it counts
+        # as live until no Lambda can still be running it (timeout < 30 s, locked in infra/tests/test_stack.py).
+        live = live or (bind and not o and now <= int(bind["since"]) + CREATING_TIMEOUT_S)
         if bind and (live or not o) and int(bind["amount_cents"]) == total:
             attempt = bind["attempt"]  # reuse: create_order is idempotent per attempt (lost response, double click)
         elif live:
@@ -68,8 +71,8 @@ def create(db, pey, order, total, ttl=360, now=None, max_live=MAX_LIVE):
             attempt = f"wc-{uuid.uuid4().hex}"
             cond = "attempt = :prev" if bind else "attribute_not_exists(pk)"
             vals = {"prev": bind["attempt"]} if bind else {}
-            if not db.update(_key(order), "SET attempt = :a, amount_cents = :c, currency = :m, #order = :o", cond,
-                             a=attempt, c=total, m="MXN", o=order, **vals):
+            if not db.update(_key(order), "SET attempt = :a, amount_cents = :c, currency = :m, #order = :o, since = :s", cond,
+                             a=attempt, c=total, m="MXN", o=order, s=now, **vals):
                 continue  # another request rebound it first: re-evaluate
         r = create_order(db, pey, f"Pedido #{order}", total, ttl, now, attempt, max_live)
         if r.get("full"):
