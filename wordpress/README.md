@@ -4,7 +4,7 @@ Plugin mínimo de pasarela (un archivo) que cobra pedidos de WooCommerce con CoD
 
 ## Cómo funciona
 1. Al pagar, el **servidor** de la tienda pide el cobro a `POST /api/store` con firma HMAC (Standard Webhooks) y el secreto de la tienda. El navegador nunca crea ni confirma cobros.
-2. El backend guarda la vinculación tienda + pedido + intento + importe + moneda y cobra **exactamente** el total del pedido (MXN, hasta $50 en esta instancia).
+2. El backend guarda la vinculación tienda + pedido + clave del pedido (`order_key` de WooCommerce, aleatoria: si se reinstala la tienda y los números se repiten, un pedido nuevo nunca hereda el pago de otro) + intento + importe + moneda y cobra **exactamente** el total del pedido (MXN, hasta $50 en esta instancia).
 3. La persona paga desde la página del QR. La página de gracias consulta el estado (firmado) y se recarga cada 10 s; un WP-Cron horario cubre a quien cierra la pestaña.
 4. El pedido se marca pagado solo si la respuesta coincide en tienda, pedido, total en centavos y moneda y trae el id de transacción confirmado por pey. Un cobro de prueba de $0.01 nunca marca pagado un pedido real.
 

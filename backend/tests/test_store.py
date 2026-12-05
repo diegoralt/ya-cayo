@@ -28,8 +28,8 @@ def sign(payload, ts=NOW, secret=STORE_SECRET, wid="msg_1"):
     return body, {"webhook-id": wid, "webhook-timestamp": str(ts), "webhook-signature": f"v1,{sig}"}
 
 
-def req(op, order="123", total=3000, **kw):
-    return {"op": op, "store": "wc", "order": order, "totalCents": total, "currency": "MXN", **kw}
+def req(op, order="123", total=3000, key="wc_order_A123", **kw):
+    return {"op": op, "store": "wc", "order": order, "orderKey": key, "totalCents": total, "currency": "MXN", **kw}
 
 
 class Store(unittest.TestCase):
@@ -100,7 +100,7 @@ class Store(unittest.TestCase):
     def test_stuck_creation_does_not_block_a_new_total_forever(self):
         # A creator cut after the claim and before saving the QR: the order stays without qr_id.
         core._claim(self.db, "Pedido #123", 3000, 360, NOW, "wc-stuck", core.MAX_LIVE)
-        self.db.update("STORE#wc:123", "SET attempt = :a, amount_cents = :c, currency = :m, #order = :o, since = :s",
+        self.db.update("STORE#wc:123", "SET attempt = :a, amount_cents = :c, currency = :m, #order = :o, since = :s, order_key = :k", k="wc_order_A123",
                        a="wc-stuck", c=3000, m="MXN", o="123", s=NOW)
         self.assertEqual(self.call(req("create", total=2500), now=NOW + 10)[0], 409)  # may still become live
         code, r = self.call(req("create", total=2500), now=NOW + 360 + core.CREATING_TIMEOUT_S + 1)
@@ -108,7 +108,7 @@ class Store(unittest.TestCase):
 
     def test_binding_in_flight_is_not_replaced_by_another_total(self):
         # Request A bound order 123 at $30 and paused before create_order; B arrives with $25.
-        self.db.update("STORE#wc:123", "SET attempt = :a, amount_cents = :c, currency = :m, #order = :o, since = :s",
+        self.db.update("STORE#wc:123", "SET attempt = :a, amount_cents = :c, currency = :m, #order = :o, since = :s, order_key = :k", k="wc_order_A123",
                        a="wc-a", c=3000, m="MXN", o="123", s=NOW)
         self.assertEqual(self.call(req("create", total=2500), now=NOW + 5)[0], 409)
         self.assertEqual(self.pey.created, [])
@@ -119,7 +119,7 @@ class Store(unittest.TestCase):
 
     def _failed_creation(self):
         # The first creation failed: its order was deleted, the binding stays (since = NOW) and its claim ran out.
-        self.db.update("STORE#wc:123", "SET attempt = :a, amount_cents = :c, currency = :m, #order = :o, since = :s",
+        self.db.update("STORE#wc:123", "SET attempt = :a, amount_cents = :c, currency = :m, #order = :o, since = :s, order_key = :k", k="wc_order_A123",
                        a="wc-a", c=3000, m="MXN", o="123", s=NOW)
 
     def test_retry_after_failure_renews_the_claim_before_creating(self):
@@ -160,6 +160,22 @@ class Store(unittest.TestCase):
         self.assertEqual([x["amount_cents"] for x in self.pey.created], [3000])
         self.assertEqual(int(self.db.get("STORE#wc:123")["amount_cents"]), 3000)
 
+    def test_same_id_from_a_reinstalled_store_never_inherits_a_payment(self):
+        # Order #123 (key A) was paid; the store is reinstalled and a new #123 (key B) has the same $30 total.
+        self.call(req("create"))
+        self.pey.txs = [paid("T1", 3000, NOW + 5)]
+        self.assertEqual(self.call(req("status"), now=NOW + 10)[1]["status"], "paid")
+        self.assertEqual(self.call(req("status", key="wc_order_B123"), now=NOW + 20)[0], 404)
+        code, b = self.call(req("create", key="wc_order_B123"), now=NOW + 400)
+        self.assertEqual((code, b["status"], b["transactionId"], b["orderKey"]), (201, "pending", None, "wc_order_B123"))
+        self.assertEqual(len(self.pey.created), 2)
+        self.assertEqual(self.call(req("status"), now=NOW + 410)[0], 404)  # A's binding is gone, never B's answer
+
+    def test_another_orders_live_charge_is_not_replaced(self):
+        self.call(req("create"))
+        self.assertEqual(self.call(req("create", key="wc_order_B123"), now=NOW + 10)[0], 409)
+        self.assertEqual(len(self.pey.created), 1)
+
     def test_paid_order_is_never_charged_again(self):
         self.call(req("create"))
         self.pey.txs = [paid("T1", 3000, NOW + 5)]
@@ -190,6 +206,7 @@ class Store(unittest.TestCase):
     def test_rejects_bad_fields(self):
         for p in (req("create", total=0), req("create", total=5001), req("create", total=True), req("create", total=30.0),
                   {**req("create"), "currency": "USD"}, {**req("create"), "store": "other"}, req("create", order="12a"),
+                  req("create", key=None), req("create", key="short"), req("create", key="wc_order_<x>"),
                   req("refund")):
             self.assertEqual(self.call(p)[0], 400, p)
         self.assertEqual(self.pey.created, [])

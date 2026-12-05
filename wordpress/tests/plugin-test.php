@@ -20,10 +20,14 @@ check(yacayo_sign('whsec_' . $v['key'], $v['id'], (string) $v['ts'], $v['body'])
 foreach (array('30.00' => 3000, '19.99' => 1999, '0.01' => 1, '50' => 5000, '0.29' => 29) as $total => $cents) {
 	check(yacayo_cents($total) === $cents, "cents of $total");
 }
-$p = array('store' => 'wc', 'order' => '123', 'totalCents' => 3000, 'currency' => 'MXN');
+$p = array('store' => 'wc', 'order' => '123', 'orderKey' => 'wc_order_A123', 'totalCents' => 3000, 'currency' => 'MXN');
 check(!yacayo_matches(array_merge($p, array('amountCents' => 1)), $p), 'a $0.01 answer never matches a $30 order');
 check(!yacayo_matches(array_merge($p, array('order' => '124', 'amountCents' => 3000)), $p), 'another order');
 check(yacayo_matches(array_merge($p, array('amountCents' => 3000)), $p), 'same order and total');
+check(!yacayo_matches(array_merge($p, array('amountCents' => 3000, 'orderKey' => 'wc_order_B123')), $p),
+	'same id and total but another order key (reinstalled store): never matches');
+check(!yacayo_matches(array_merge($p, array('amountCents' => 3000)), array_merge($p, array('orderKey' => ''))),
+	'an order without a key never matches');
 
 // yacayo_complete: two syncs that both saw the order unpaid and got the same confirmed answer complete it once.
 // FakeDb models MySQL named locks: GET_LOCK(name, 0) fails while another connection owns the name; RELEASE_LOCK only

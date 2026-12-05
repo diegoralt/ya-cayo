@@ -33,5 +33,5 @@ Excluido a propósito (cobra): NAT Gateway, Lambda en VPC, Secrets Manager, llav
 ## Si llega una alerta de presupuesto
 1. Revisa en Billing → Cost Explorer qué servicio cobra.
 2. Corta el tráfico sin perder datos: pon el throttling del stage en 0 (`THROTTLE` en `stack.py` y `deploy`) o desde consola, API Gateway → la API → Throttling. El barrido no pasa por la API: desactívalo en EventBridge Scheduler → `Sweep` → Disable.
-3. Si el cobro sigue: `cd infra && npx aws-cdk@2.1149.0 destroy --profile yacayo`. La tabla DynamoDB se conserva (`RETAIN`, sin costo sin tráfico); bórrala a mano solo cuando sus datos ya no hagan falta.
+3. Si el cobro sigue: `cd infra && npx aws-cdk@2.1149.0 destroy --profile yacayo`. La tabla DynamoDB se conserva (`RETAIN`). Su capacidad aprovisionada (10/10) se cobra por hora aunque no tenga tráfico; sale en $0 solo mientras la cuenta no pase de 25 RCU/25 WCU. Cada `deploy` tras un `destroy` crea **otra** tabla de 10/10: la tercera ya se cobra. Antes de volver a desplegar, borra la conservada (`aws dynamodb delete-table --profile yacayo --table-name <nombre>`, tras respaldar lo que haga falta) o bájala a 1/1; bórrala también cuando sus datos ya no hagan falta.
 4. Al terminar el bounty: `destroy`, borrar la tabla y el stack `CDKToolkit` del bootstrap (y su bucket S3).

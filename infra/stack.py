@@ -45,7 +45,7 @@ class YaCayoStack(cdk.Stack):
             sort_key=ddb.Attribute(name="sk", type=ddb.AttributeType.STRING),
             billing_mode=ddb.BillingMode.PROVISIONED, read_capacity=10, write_capacity=10,
             time_to_live_attribute="ttl",
-            removal_policy=cdk.RemovalPolicy.RETAIN,  # money records survive `cdk destroy`; an idle on-demand table costs nothing
+            removal_policy=cdk.RemovalPolicy.RETAIN,  # money records survive `cdk destroy`; provisioned capacity bills hourly even idle (free only within 25/25 per account)
         )
 
         log_group = logs.LogGroup(self, "RouterLogs", retention=logs.RetentionDays.ONE_WEEK, removal_policy=cdk.RemovalPolicy.DESTROY)

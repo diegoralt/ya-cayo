@@ -455,10 +455,10 @@ def record_other_method(db, concept, amount_cents, now=None):
 
 def metrics(db, fee=0.03):
     # ponytail: reads the whole ORDER partition (one Query, paginated); fine for a single cashier. Counters if it grows.
-    os_ = [_plain(o) for o in db.query("ORDER") if o.get("qr_id")]
+    os_ = [_plain(o) for o in db.query("ORDER", consistent=False) if o.get("qr_id")]  # half the RCU; cached 30 s anyway
     paid = [o for o in os_ if o["status"] in ("paid", "delivered")]
     avg = lambda xs: sum(xs) / len(xs) if xs else None  # noqa: E731
-    other = sum(1 for r in db.query("RECORD") if r.get("method") == "other")
+    other = sum(1 for r in db.query("RECORD", consistent=False) if r.get("method") == "other")
     delivered = sum(1 for o in os_ if o["status"] == "delivered")
     return {
         "charges": len(os_), "paid": len(paid), "delivered": delivered,

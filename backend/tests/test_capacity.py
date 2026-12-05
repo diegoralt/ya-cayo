@@ -96,7 +96,7 @@ class Capacity(unittest.TestCase):
             if i < 5:
                 core.apply_transactions(self.db, r["id"], [paid(f"T{i}", 100, t + 5)])
                 core.deliver(self.db, r["id"])
-        store.create(self.db, self.pey, "7", 100, now=now - 30, max_live=None)  # a WooCommerce order, live
+        store.create(self.db, self.pey, "7", "wc_order_cap7", 100, now=now - 30, max_live=None)  # a WooCommerce order, live
         self.m = Meter(self.db.c)
         self.db.c = self.m
         self.h = make_handler(self.db, self.pey, "whsec_AAAA", PIN, store_secret=STORE_SECRET)
@@ -113,7 +113,7 @@ class Capacity(unittest.TestCase):
                         "rawPath": path, "headers": headers}
 
     def status_event(self):
-        body = json.dumps({"op": "status", "store": "wc", "order": "7", "totalCents": 100, "currency": "MXN"}).encode()
+        body = json.dumps({"op": "status", "store": "wc", "order": "7", "orderKey": "wc_order_cap7", "totalCents": 100, "currency": "MXN"}).encode()
         wid, ts = "msg_cap", str(int(time.time()))
         key = base64.b64decode(STORE_SECRET.removeprefix("whsec_"))
         sig = base64.b64encode(hmac.new(key, f"{wid}.{ts}.".encode() + body, hashlib.sha256).digest()).decode()

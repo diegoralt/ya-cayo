@@ -31,8 +31,10 @@ function yacayo_settings() {
 }
 
 function yacayo_payload($op, $order) {
+	// orderKey: WooCommerce's random per-order key; ids restart if the store is reinstalled, the key does not repeat.
 	return array('op' => $op, 'store' => YACAYO_STORE, 'order' => (string) $order->get_id(),
-		'totalCents' => yacayo_cents($order->get_total()), 'currency' => $order->get_currency());
+		'orderKey' => $order->get_order_key(), 'totalCents' => yacayo_cents($order->get_total()),
+		'currency' => $order->get_currency());
 }
 
 /** Signed POST /api/store. Returns [http code (0 = network error), decoded body or null]. */
@@ -54,9 +56,10 @@ function yacayo_call($payload) {
 	return array((int) wp_remote_retrieve_response_code($r), is_array($data) ? $data : null);
 }
 
-/** True if the backend's answer is about exactly this order: store, order id, total in cents and currency. */
+/** True if the backend's answer is about exactly this order: store, order id and key, total in cents and currency. */
 function yacayo_matches($r, $p) {
 	return is_array($r) && ($r['store'] ?? null) === $p['store'] && ($r['order'] ?? null) === $p['order']
+		&& is_string($p['orderKey']) && $p['orderKey'] !== '' && ($r['orderKey'] ?? null) === $p['orderKey']
 		&& ($r['amountCents'] ?? null) === $p['totalCents'] && ($r['currency'] ?? null) === $p['currency'];
 }
 
@@ -175,8 +178,8 @@ add_action('plugins_loaded', function () {
 // Thank-you page: confirms server-side on every load; while pending, links the QR page and refreshes itself.
 add_action('woocommerce_thankyou_yacayo', function ($order_id) {
 	$order = wc_get_order($order_id);
-	$status = yacayo_sync($order);
-	if ($order->is_paid()) {
+	$status = yacayo_sync($order); // completes on a fresh instance: $order itself may still read unpaid
+	if ($status === 'paid' || $order->is_paid()) {
 		echo '<p><strong>Pago confirmado.</strong></p>';
 		return;
 	}
