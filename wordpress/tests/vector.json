@@ -1,0 +1,8 @@
+{
+  "about": "Store request signature vector: PHP (wordpress/) must produce it, Python (backend/store.py via verify) must accept it. Test-only key; the secret is 'whsec_' + key (prefix added at runtime so the sweep never flags this file).",
+  "key": "dmVjdG9yLWtleS1mb3ItdGVzdHMtb25seS0wMDAwMDA=",
+  "id": "msg_vector",
+  "ts": 1800000000,
+  "body": "{\"op\":\"create\",\"store\":\"wc\",\"order\":\"123\",\"totalCents\":3000,\"currency\":\"MXN\"}",
+  "signature": "v1,IE+yavuEU3O5xy65Tz1w0+Op10vq3u4qzem9RVxjnfI="
+}

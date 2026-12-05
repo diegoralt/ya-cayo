@@ -1,6 +1,6 @@
 #!/bin/sh
 # Python suite of the AWS backend (plan docs/changes/2026-12-01-wordpress-bounty). Run from anywhere. Requires Docker.
-# 1) CDK cost-guard assertions + synth (no AWS account needed). 2) backend/ tests against DynamoDB Local
+# 1) CDK cost-guard assertions + synth (no AWS account needed). 2) WooCommerce plugin on PHP in Docker. 3) backend/ tests against DynamoDB Local
 # (fresh in-memory container on 127.0.0.1 only, removed at exit; never a real AWS endpoint).
 # Uses infra/.venv (Python 3.14), synced with infra/requirements.txt on every run. CDK CLI pinned via npx.
 set -eu
@@ -18,6 +18,10 @@ PYTHONPATH=. "$PY" -m unittest discover -s tests
 npx -y aws-cdk@2.1149.0 synth --quiet >/dev/null
 
 docker info >/dev/null 2>&1 || { echo "ERROR: Docker no está arrancado"; exit 1; }
+# WooCommerce plugin: syntax + its signature vector (shared with backend/tests/test_store.py), on a pinned PHP.
+PHP_IMAGE=php:8.3.14-cli
+docker run --rm -v "$ROOT/wordpress:/w:ro" "$PHP_IMAGE" php -l /w/ya-cayo-woocommerce/ya-cayo-woocommerce.php >/dev/null
+docker run --rm -v "$ROOT/wordpress:/w:ro" "$PHP_IMAGE" php /w/tests/plugin-test.php
 docker rm -f "$NAME" >/dev/null 2>&1 || true
 trap 'docker rm -f "$NAME" >/dev/null 2>&1 || true' EXIT
 docker run -d --rm --name "$NAME" -p "127.0.0.1:$PORT:8000" "$IMAGE" -jar DynamoDBLocal.jar -inMemory -sharedDb >/dev/null

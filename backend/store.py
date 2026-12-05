@@ -1,0 +1,108 @@
+"""WooCommerce store channel (plan H3): the store's SERVER creates and queries charges; the browser never does.
+
+Auth: Standard Webhooks signature (reconciliation.verify) with the store's own secret (/yacayo/store-secret, never
+pey's webhook secret), over a JSON body whose `op` is signed too, so a body never replays across operations.
+Binding: STORE#<store>:<order> / _ = {attempt, amount_cents, currency}; the charge is found through ATTEMPT#<attempt>.
+The amount is the store's exact total (charge_mode does not apply here), so a test $0.01 payment on a real order is
+classified invalid and never marks it paid. One store per instance (single holder); not a multi-merchant platform."""
+import re
+import uuid
+
+from catalog import CAP_CENTS
+from core import MAX_LIVE, RETRIES, Conflict, create_order, now_sec, order_by, order_view, reconcile
+from reconciliation import reconcile_on_read, verify
+
+STORE = "wc"  # ponytail: one store per deployment (§3.8 of pey's terms: each merchant with its own key and instance)
+ORDER = re.compile(r"[0-9]{1,20}", re.ASCII)
+PAID = ("paid", "delivered")
+
+
+def _key(order):
+    return f"STORE#{STORE}:{order}"
+
+
+def _cents(v):
+    return v if isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= CAP_CENTS else None
+
+
+def _out(bind, v, total):
+    """What the plugin compares before marking: store, order, amount and currency must all match its own order."""
+    valid = [t["transaction_id"] for t in v["transactions"] if t["classification"] == "valid"]
+    same = v["amount_cents"] == int(bind["amount_cents"]) == total
+    status = "paid" if v["status"] in PAID and same and valid else "expired" if v["expired"] else "pending"
+    return {"store": STORE, "order": bind["order"], "amountCents": v["amount_cents"], "currency": bind["currency"],
+            "status": status, "transactionId": valid[0] if status == "paid" else None,
+            "payPath": f"/pay/{v['token']}", "expiresAt": v["expires_at"]}
+
+
+def _current(db, pey, bind, now):
+    """The bound charge, reconciled with pey first if it expired unpaid (a payment made in time must not be lost by
+    rotating to a new QR). Returns (order or None, ok); ok=False if that query failed."""
+    o = order_by(db, f"ATTEMPT#{bind['attempt']}") if bind else None
+    if o and o.get("qr_id") and o["status"] == "pending" and now > o["expires_at"]:
+        if not reconcile(db, pey, o["id"])["ok"]:
+            return o, False
+        o = order_by(db, f"ATTEMPT#{bind['attempt']}")
+    return o, True
+
+
+def create(db, pey, order, total, ttl=360, now=None, max_live=MAX_LIVE):
+    """Returns (http code, body). Same total and live (or still being created) charge -> same intent. Expired unpaid ->
+    a new intent. Different total while the bound one is live, or already paid -> 409 (one live charge per order)."""
+    now = now or now_sec()
+    for _ in range(RETRIES):
+        bind = db.get(_key(order))
+        o, ok = _current(db, pey, bind, now)
+        if not ok:
+            return 503, {"error": "no se pudo consultar pey; reintenta"}
+        if o and o["status"] in PAID:
+            if int(bind["amount_cents"]) != total:
+                return 409, {"error": "el pedido ya se pagó con otro total"}
+            return 200, _out(bind, order_view(db, o["id"], now), total)
+        live = o and (not o.get("qr_id") or now <= o["expires_at"])
+        if bind and (live or not o) and int(bind["amount_cents"]) == total:
+            attempt = bind["attempt"]  # reuse: create_order is idempotent per attempt (lost response, double click)
+        elif live:
+            return 409, {"error": "hay un cobro vivo con otro total; espera a que venza"}
+        else:
+            attempt = f"wc-{uuid.uuid4().hex}"
+            cond = "attempt = :prev" if bind else "attribute_not_exists(pk)"
+            vals = {"prev": bind["attempt"]} if bind else {}
+            if not db.update(_key(order), "SET attempt = :a, amount_cents = :c, currency = :m, #order = :o", cond,
+                             a=attempt, c=total, m="MXN", o=order, **vals):
+                continue  # another request rebound it first: re-evaluate
+        r = create_order(db, pey, f"Pedido #{order}", total, ttl, now, attempt, max_live)
+        if r.get("full"):
+            return 409, {"error": f"máximo {max_live} cobros vivos; intenta en un momento"}
+        if r.get("creating"):
+            return 409, {"error": "el cobro se está creando; reintenta en unos segundos"}
+        return 201, _out({"order": order, "amount_cents": total, "currency": "MXN"}, order_view(db, r["id"], now), total)
+    raise Conflict("store.create")
+
+
+def status(db, pey, order, total, now=None):
+    """Read-only plus the same capped, leased reconciliation as the payer page: never creates a charge."""
+    bind = db.get(_key(order))
+    o = order_by(db, f"ATTEMPT#{bind['attempt']}") if bind else None
+    if not o or not o.get("qr_id"):
+        return 404, {"error": "sin cobro para ese pedido"}
+    reconcile_on_read(db, pey, [o], now)
+    return 200, _out(bind, order_view(db, o["id"], now), total)
+
+
+def handle(db, pey, secret, raw, headers, now=None):
+    """POST /api/store. Returns (http code, body)."""
+    if not secret:
+        return 404, None
+    b = verify(secret, raw, headers, now)
+    if not isinstance(b, dict):
+        return 401, {"error": "firma inválida"}
+    order, total = b.get("order"), _cents(b.get("totalCents"))
+    if b.get("store") != STORE or not isinstance(order, str) or not ORDER.fullmatch(order) or total is None \
+            or b.get("currency") != "MXN":
+        return 400, {"error": f"store, order, totalCents (1..{CAP_CENTS}) y currency MXN"}
+    if b.get("op") == "create":
+        return create(db, pey, order, total, now=now)
+    if b.get("op") == "status":
+        return status(db, pey, order, total, now)
+    return 400, {"error": "op: create o status"}

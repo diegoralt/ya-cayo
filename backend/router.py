@@ -16,6 +16,7 @@ from catalog import CAP_CENTS, CATALOG, build_ticket, charge_mode_of, propose_by
 from core import count_failure, create_order, deliver, get_order, metrics, now_sec, order_by, order_view, qr_image, \
     recent_orders, record_other_method, refund_attempt
 from reconciliation import handle_webhook, reconcile_marking, reconcile_on_read, sweep
+import store
 
 MAX_BODY = 64 * 1024
 MAX_LIVE = 3
@@ -118,7 +119,7 @@ def _js_round_cents(amount):
     return math.floor(x + 0.5) if math.isfinite(x) else None
 
 
-def make_handler(db, pey, secret, pin, holder="[titular por declarar]", fee=0.03, charge_mode=None, log=None):
+def make_handler(db, pey, secret, pin, holder="[titular por declarar]", fee=0.03, charge_mode=None, log=None, store_secret=None):
     charge_mode = charge_mode_of(charge_mode)  # unknown = 'test' ($0.01)
     log = log or (lambda m: print(m, file=sys.stderr))
 
@@ -131,6 +132,8 @@ def make_handler(db, pey, secret, pin, holder="[titular por declarar]", fee=0.03
             return r
         if method == "POST" and path == "/webhook":
             return _resp(handle_webhook(db, pey, secret, _raw(event), headers))
+        if method == "POST" and path == "/api/store":  # store server, signed; never behind the cashier PIN
+            return _resp(*store.handle(db, pey, store_secret, _raw(event), headers))
         m = PAYMENT.fullmatch(path)
         if method == "GET" and m:
             o = order_by(db, f"TOKEN#{m[1]}")
@@ -241,7 +244,8 @@ def _load():
         pey = PeyClient(get("pey-api-key"))
         _app = {"db": db, "pey": pey,
                 "http": make_handler(db, pey, get("webhook-secret"), get("pin"), os.environ.get("HOLDER_NAME") or "[titular por declarar]",
-                                     float(os.environ.get("CARD_FEE_RATE", "0.03")), os.environ.get("CHARGE_MODE"))}
+                                     float(os.environ.get("CARD_FEE_RATE", "0.03")), os.environ.get("CHARGE_MODE"),
+                                     store_secret=get("store-secret"))}
     return _app
 
 

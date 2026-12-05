@@ -1,0 +1,135 @@
+"""WooCommerce store channel (plan H3): signed creation and status, exact amount, binding, idempotency.
+The signature vector in wordpress/tests/vector.json is shared with the PHP plugin's own test."""
+import base64
+import hashlib
+import hmac
+import json
+import time
+import unittest
+from pathlib import Path
+
+import store
+from helpers import FakePey, new_db, paid
+from reconciliation import verify
+from router import make_handler
+from test_webhook import SECRET as WEBHOOK_SECRET
+
+STORE_SECRET = "whsec_" + base64.b64encode(b"store-secret-for-tests-only-0000").decode()
+VECTOR = json.loads((Path(__file__).resolve().parents[2] / "wordpress/tests/vector.json").read_text())
+NOW = 1_800_000_000
+PIN = "1234"
+
+
+def sign(payload, ts=NOW, secret=STORE_SECRET, wid="msg_1"):
+    body = json.dumps(payload).encode()
+    key = base64.b64decode(secret.removeprefix("whsec_"))
+    sig = base64.b64encode(hmac.new(key, f"{wid}.{ts}.".encode() + body, hashlib.sha256).digest()).decode()
+    return body, {"webhook-id": wid, "webhook-timestamp": str(ts), "webhook-signature": f"v1,{sig}"}
+
+
+def req(op, order="123", total=3000, **kw):
+    return {"op": op, "store": "wc", "order": order, "totalCents": total, "currency": "MXN", **kw}
+
+
+class Store(unittest.TestCase):
+    def setUp(self):
+        self.db, self.pey = new_db(), FakePey()
+
+    def call(self, payload, now=NOW, **kw):
+        body, h = sign(payload, ts=now, **kw)
+        return store.handle(self.db, self.pey, STORE_SECRET, body, h, now)
+
+    def test_php_vector_verifies(self):
+        h = {"webhook-id": VECTOR["id"], "webhook-timestamp": str(VECTOR["ts"]), "webhook-signature": VECTOR["signature"]}
+        self.assertEqual(verify("whsec_" + VECTOR["key"], VECTOR["body"].encode(), h, VECTOR["ts"])["totalCents"], 3000)
+
+    def test_missing_altered_stale_or_foreign_signature_is_401_and_charges_nothing(self):
+        body, h = sign(req("create"))
+        cases = [(body, {}), (body.replace(b"3000", b"0001"), h),
+                 (body, {**h, "webhook-signature": "v1,AAAA"})]
+        for b, hh in cases:
+            self.assertEqual(store.handle(self.db, self.pey, STORE_SECRET, b, hh, NOW)[0], 401)
+        self.assertEqual(store.handle(self.db, self.pey, STORE_SECRET, body, h, NOW + 301)[0], 401)  # replay after tolerance
+        b, hh = sign(req("create"), secret=WEBHOOK_SECRET)  # pey's webhook secret never authenticates a store
+        self.assertEqual(store.handle(self.db, self.pey, STORE_SECRET, b, hh, NOW)[0], 401)
+        self.assertEqual(self.pey.created, [])
+
+    def test_forged_cashier_headers_do_not_bypass_the_signature(self):
+        h = make_handler(self.db, self.pey, WEBHOOK_SECRET, PIN, store_secret=STORE_SECRET)
+        ev = {"requestContext": {"http": {"method": "POST", "path": "/api/store", "sourceIp": "203.0.113.7"}},
+              "rawPath": "/api/store", "isBase64Encoded": False, "body": json.dumps(req("create")),
+              "headers": {"x-pin": PIN, "x-forwarded-for": "10.0.0.1", "content-type": "application/json"}}
+        self.assertEqual(h(ev)["statusCode"], 401)
+        body, sh = sign(req("create"), ts=int(time.time()))
+        r = h({**ev, "body": body.decode(), "headers": sh})  # signed, no PIN: the store path never needs it
+        self.assertEqual(r["statusCode"], 201)
+        self.assertEqual(make_handler(self.db, self.pey, WEBHOOK_SECRET, PIN)({**ev, "body": body.decode(), "headers": sh})["statusCode"], 404)
+        self.assertEqual(len(self.pey.created), 1)
+
+    def test_charges_the_exact_total_and_replay_reuses_the_intent(self):
+        code, a = self.call(req("create"))
+        self.assertEqual((code, a["amountCents"], a["currency"], a["status"]), (201, 3000, "MXN", "pending"))
+        self.assertEqual(self.pey.created[0]["amount_cents"], 3000)  # charge_mode 'test' ($0.01) never applies here
+        self.assertEqual(self.pey.created[0]["concept"], "Pedido #123")
+        code, b = self.call(req("create"))  # same signed request again (replay inside the window / lost response)
+        self.assertEqual((code, b["payPath"]), (201, a["payPath"]))
+        self.assertEqual(len(self.pey.created), 1)
+
+    def test_a_cent_never_marks_a_30_peso_order_paid(self):
+        self.call(req("create"))
+        self.pey.txs = [paid("T1", 1, NOW + 5)]
+        code, s = self.call(req("status"), now=NOW + 10)
+        self.assertEqual((code, s["status"], s["transactionId"]), (200, "pending", None))
+        self.pey.txs = [paid("T1", 1, NOW + 5), paid("T2", 3000, NOW + 20)]
+        _, s = self.call(req("status"), now=NOW + 30)  # past the 5 s lease of the live order
+        self.assertEqual((s["status"], s["transactionId"], s["amountCents"]), ("paid", "T2", 3000))
+        _, s = self.call(req("status", total=2999), now=NOW + 40)  # store's total changed: not this order's payment
+        self.assertEqual(s["status"], "pending")
+
+    def test_total_change_rules(self):
+        _, a = self.call(req("create"))
+        self.assertEqual(self.call(req("create", total=2500), now=NOW + 10)[0], 409)  # live with another total
+        code, b = self.call(req("create", total=2500), now=NOW + 400)  # expired unpaid: new intent
+        self.assertEqual((code, b["amountCents"]), (201, 2500))
+        self.assertNotEqual(b["payPath"], a["payPath"])
+        code, c = self.call(req("create", total=2500), now=NOW + 800)  # same total but expired: new QR too
+        self.assertNotEqual(c["payPath"], b["payPath"])
+        self.assertEqual([x["amount_cents"] for x in self.pey.created], [3000, 2500, 2500])
+
+    def test_paid_order_is_never_charged_again(self):
+        self.call(req("create"))
+        self.pey.txs = [paid("T1", 3000, NOW + 5)]
+        self.call(req("status"), now=NOW + 10)
+        self.assertEqual(self.call(req("create", total=2500), now=NOW + 400)[0], 409)
+        code, s = self.call(req("create"), now=NOW + 400)
+        self.assertEqual((code, s["status"]), (200, "paid"))
+        self.assertEqual(len(self.pey.created), 1)
+
+    def test_payment_in_time_is_found_before_rotating(self):
+        self.call(req("create"))
+        self.pey.txs = [paid("T1", 3000, NOW + 100)]  # paid, but nobody asked before expiry
+        code, s = self.call(req("create"), now=NOW + 400)
+        self.assertEqual((code, s["status"], s["transactionId"]), (200, "paid", "T1"))
+        self.assertEqual(len(self.pey.created), 1)
+        self.pey.query_fails = True
+        self.call(req("create", order="124"))
+        self.assertEqual(self.call(req("create", order="124"), now=NOW + 400)[0], 503)  # unknown: never rotate blind
+
+    def test_status_polling_is_capped_and_never_creates(self):
+        self.assertEqual(self.call(req("status"))[0], 404)
+        self.assertEqual(self.pey.created, [])
+        self.call(req("create"))
+        for i in range(5):
+            self.assertEqual(self.call(req("status"), now=NOW + 1)[0], 200)
+        self.assertEqual(len(self.pey.queries), 1)  # shared lease: one pey query per interval
+
+    def test_rejects_bad_fields(self):
+        for p in (req("create", total=0), req("create", total=5001), req("create", total=True), req("create", total=30.0),
+                  {**req("create"), "currency": "USD"}, {**req("create"), "store": "other"}, req("create", order="12a"),
+                  req("refund")):
+            self.assertEqual(self.call(p)[0], 400, p)
+        self.assertEqual(self.pey.created, [])
+
+
+if __name__ == "__main__":
+    unittest.main()
