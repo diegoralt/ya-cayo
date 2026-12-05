@@ -2,6 +2,8 @@
 Contracts: test/contracts/http.json. /api/agent is rules only (no AI on AWS). Pages: only /, /pay/<token> and /voice.js (as vercel.json).
 The IP comes only from requestContext.http.sourceIp (API Gateway sets it; client headers are forgeable)."""
 import base64
+import functools
+import gzip
 import hmac
 import json
 import math
@@ -68,9 +70,17 @@ def _static(method, path):
     name = "cashier.html" if path == "/" else "pay.html" if PAY_PAGE.fullmatch(path) else "voice.js" if path == "/voice.js" else None
     if not name:
         return None
-    r = _resp(200, headers={"content-type": PAGES[name]})
-    r["body"] = (PUBLIC / name).read_text(encoding="utf-8")
+    r = _resp(200, headers={"content-type": PAGES[name], "content-encoding": "gzip"})
+    r["body"], r["isBase64Encoded"] = _page(name), True
     return r
+
+
+@functools.cache
+def _page(name):
+    """Gzipped once per instance: caps the transfer of a public GET (cashier page 35 KB -> 12 KB) that abuse at the
+    stage throttle would multiply (infra/README.md). ponytail: always gzip, whatever Accept-Encoding says (every
+    browser accepts it, and a header the client controls must not lift the cost bound)."""
+    return base64.b64encode(gzip.compress((PUBLIC / name).read_bytes(), 9, mtime=0)).decode()
 
 
 def _raw(event):

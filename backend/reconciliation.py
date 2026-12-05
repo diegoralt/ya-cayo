@@ -9,12 +9,16 @@ import sys
 import time
 
 from core import (ONE, add_tx, adjust, get_order, is_event_processed, mark_processed, now_sec, order_by, order_sk,
-                  recent_orders, reconcile, record_event, reserve)
+                  orders_since, reconcile, record_event, reserve)
 from pey import cents, unix
 
 POST_WINDOW = 1800  # 30 min after expiry to discover late payments or second payments
 MAX_PER_QUERY = 5  # orders a single read may reconcile; the rest wait for the next one
 SWEEP_CAP = 5  # orders per scheduled sweep run (EventBridge, every 5 min)
+# Orders the sweep scans (it reconciles only those in their window). A window ends 360 s + POST_WINDOW after the
+# QR was created, so a day covers it with room. ponytail: scans a day of orders every run (~7 RCU per 50); index
+# orders by expires_at if the volume grows.
+SWEEP_LOOKBACK = 86_400
 LEASE = 30  # reservation while the attempt runs: covers pey's worst case so another read does not overlap
 RETRY = 5  # after a failure the reservation is shortened to this; a cut process keeps the full lease
 BUDGET_S = 8  # wait cap per read; worst case is this plus one pey query (12 s), inside the 29 s HTTP API limit
@@ -147,7 +151,7 @@ def sweep(db, pey, now=None, cap=SWEEP_CAP, budget_s=BUDGET_S, log=None):
     Least recently reconciled first (the lease's expires_at is set after every attempt), so with more orders in the
     window than `cap` the runs rotate through all of them instead of retrying the newest ones forever."""
     now = now or now_sec()
-    os_ = [o for o in recent_orders(db) if in_window(o, now)]
+    os_ = [o for o in orders_since(db, now - SWEEP_LOOKBACK) if in_window(o, now)]
     last = {o["id"]: int((db.get(f"LIMIT#recon:{o['id']}", consistent=False) or {}).get("expires_at", 0)) for o in os_}
-    os_.sort(key=lambda o: last[o["id"]])  # never reconciled = 0 = first
+    os_.sort(key=lambda o: (last[o["id"]], o["id"]))  # never reconciled = 0 = first; ties: oldest first
     return reconcile_on_read(db, pey, os_, now, budget_s, cap, log)

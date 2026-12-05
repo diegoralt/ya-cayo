@@ -25,10 +25,31 @@ check(!yacayo_matches(array_merge($p, array('order' => '124', 'amountCents' => 3
 check(yacayo_matches(array_merge($p, array('amountCents' => 3000)), $p), 'same order and total');
 
 // yacayo_complete: two syncs that both saw the order unpaid and got the same confirmed answer complete it once.
-$OPTIONS = array();
-function add_option($k, $v) { global $OPTIONS; if (array_key_exists($k, $OPTIONS)) { return false; } $OPTIONS[$k] = $v; return true; }
-function get_option($k, $d = false) { global $OPTIONS; return $OPTIONS[$k] ?? $d; }
-function delete_option($k) { global $OPTIONS; unset($OPTIONS[$k]); return true; }
+// FakeDb models MySQL named locks: GET_LOCK(name, 0) fails while another connection owns the name; RELEASE_LOCK only
+// frees a lock this connection owns (MySQL returns 0 otherwise); a dead connection's locks are freed by the server.
+class FakeDb {
+	public static $owners = array();
+	public $conn;
+	public $on_lock = null; // runs right after this connection gets a lock (to interleave another request)
+	public function __construct($conn) { $this->conn = $conn; }
+	public function prepare($sql, $arg) { return array($sql, $arg); }
+	public function get_var($q) {
+		list($sql, $name) = $q;
+		if (strpos($sql, 'GET_LOCK') !== false) {
+			if (isset(self::$owners[$name]) && self::$owners[$name] !== $this->conn) {
+				return '0';
+			}
+			self::$owners[$name] = $this->conn;
+			if ($this->on_lock) { $f = $this->on_lock; $this->on_lock = null; $f(); }
+			return '1';
+		}
+		if ((self::$owners[$name] ?? null) !== $this->conn) {
+			return '0';
+		}
+		unset(self::$owners[$name]);
+		return '1';
+	}
+}
 class FakeOrder {
 	public static $paid = false, $completions = 0, $total = '30.00';
 	public function is_paid() { return self::$paid; }
@@ -37,14 +58,30 @@ class FakeOrder {
 	public function payment_complete($tx) { self::$completions++; self::$paid = true; }
 }
 function wc_get_order($id) { return new FakeOrder(); } // a fresh read of the shared state, like a new request
+$a = new FakeDb('A');
+$b = new FakeDb('B');
+$wpdb = $a;
 check(yacayo_complete(123, $p, 'T1') === true, 'first sync completes');
-check(yacayo_complete(123, $p, 'T1') === false, 'second sync (stale view) does not');
-check(FakeOrder::$completions === 1 && !array_key_exists('yacayo_lock_123', $OPTIONS), 'one completion, lock released');
+check(yacayo_complete(123, $p, 'T1') === false, 'second sync (fresh read: already paid) does not');
+check(FakeOrder::$completions === 1 && !FakeDb::$owners, 'one completion, lock released');
+// Concurrent: B tries while A holds the lock (A has not read the order yet). B must not enter nor free A's lock.
 FakeOrder::$paid = false;
-$OPTIONS['yacayo_lock_123'] = time();
-check(yacayo_complete(123, $p, 'T1') === false && FakeOrder::$completions === 1, 'a held lock defers to its owner');
-$OPTIONS['yacayo_lock_123'] = time() - 61;
-check(yacayo_complete(123, $p, 'T1') === true && FakeOrder::$completions === 2, 'a stale lock is recovered');
+$b_result = null;
+$a->on_lock = function () use ($b, &$b_result, $p) {
+	global $wpdb;
+	$wpdb = $b;
+	$b_result = yacayo_complete(123, $p, 'T1');
+	check(FakeDb::$owners === array('yacayo_order_123' => 'A'), 'B never frees the lock A owns');
+	$wpdb = $GLOBALS['a'];
+};
+check(yacayo_complete(123, $p, 'T1') === true && $b_result === false, 'A completes, B defers to the owner');
+check(FakeOrder::$completions === 2 && !FakeDb::$owners, 'exactly one completion for the race, lock released');
+// A request that died holding the lock: MySQL frees it with its connection, so the next sync proceeds.
+FakeOrder::$paid = false;
+FakeDb::$owners['yacayo_order_123'] = 'dead';
+check(yacayo_complete(123, $p, 'T1') === false && FakeOrder::$completions === 2, 'a held lock defers to its owner');
+unset(FakeDb::$owners['yacayo_order_123']); // the dead connection closed
+check(yacayo_complete(123, $p, 'T1') === true && FakeOrder::$completions === 3, 'the next sync completes it');
 FakeOrder::$paid = false;
 FakeOrder::$total = '25.00';
 check(yacayo_complete(123, $p, 'T1') === false, 'the order total changed meanwhile: not completed');

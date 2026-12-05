@@ -287,6 +287,17 @@ class Guarantees(unittest.TestCase):
         self.assertEqual(get_order(self.db, old["id"])["status"], "paid")
         self.assertIn(old["qr"]["id"], pey.queries)
 
+    # con 50 órdenes más nuevas ya pagadas, la pendiente más vieja sigue entrando al barrido
+    def test_sweep_sees_an_order_behind_fifty_newer_ones(self):
+        old = self.order(attempt="attempt-old", max_live=None)
+        pey = FakePey({old["qr"]["id"]: [paid("T-old", 100, NOW + 2)]})
+        for i in range(50):
+            x = self.order(attempt=f"attempt-n{i:02}", now=NOW + 1, max_live=None)
+            apply_transactions(self.db, x["id"], [paid(f"T{i}", 100, NOW + 3)])
+        sweep(self.db, pey, now=NOW + 300)
+        self.assertEqual(get_order(self.db, old["id"])["status"], "paid")
+        self.assertIn(old["qr"]["id"], pey.queries)
+
     def test_read_reconcile_failure_shortens_lease(self):
         r = self.order()
         logs = []

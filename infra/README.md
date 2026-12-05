@@ -24,7 +24,9 @@ Cuenta en plan PAID sin créditos: solo cuentan los límites siempre gratuitos. 
 | AWS Budgets `yacayo-stack-monthly` | 1 presupuesto sin acciones | gratis | $0 |
 | Bucket S3 y rol del bootstrap de CDK | KB de assets | sin capa siempre gratuita | < $0.01 |
 
-**Peor caso por abuso:** el throttling acota la API a 2 req/s ≈ 5.2 M llamadas/mes ≈ $5.2 de API Gateway más Lambda por encima del millón gratuito. Los presupuestos de la cuenta (`yacayo-zero-spend`, `yacayo-monthly-1usd`) y el del stack avisan mucho antes.
+| Transferencia saliente (respuestas de la API) | < 1 GB | 100 GB/mes compartidos por toda la cuenta (siempre) | $0 |
+
+**Peor caso por abuso:** el throttling acota la API a 2 req/s ≈ 5.2 M llamadas/mes ≈ $5.2 de API Gateway más Lambda por encima del millón gratuito. Transferencia: la respuesta pública más grande es `GET /` (la caja, 34,917 B sin comprimir); la Lambda sirve las tres páginas siempre en gzip (12,187 B la caja, 4,498 B `pay`, 1,106 B `voice.js`; `backend/router.py`, sin depender del `Accept-Encoding` del cliente), así que 5.2 M × ~12.7 KB con cabeceras ≈ 66 GB/mes, dentro de los 100 GB gratuitos si la cuenta no transfiere nada más (sin gzip serían ≈ 184 GB, ≈ $7.50 de excedente a $0.09/GB). Si esos 100 GB ya estuvieran consumidos, el tope sería ≈ $5.90 adicionales. Proyección, no facturación observada. Los presupuestos de la cuenta (`yacayo-zero-spend`, `yacayo-monthly-1usd`) y el del stack avisan mucho antes.
 
 Excluido a propósito (cobra): NAT Gateway, Lambda en VPC, Secrets Manager, llaves KMS propias, réplicas de DynamoDB, concurrencia reservada (la cuenta solo admite 10 ejecuciones simultáneas). `infra/tests/test_stack.py` falla si aparecen o si falta un candado.
 

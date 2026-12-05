@@ -63,14 +63,20 @@ def create(db, pey, order, total, ttl=360, now=None, max_live=MAX_LIVE):
         # A binding without its order yet is a creation in flight (its request may still call create_order): it counts
         # as live until no Lambda can still be running it (timeout < 30 s, locked in infra/tests/test_stack.py).
         live = live or (bind and not o and now <= int(bind["since"]) + CREATING_TIMEOUT_S)
+        # Every write is a compare-and-swap on (attempt, since): a request that read an older binding never overwrites
+        # one that another request just claimed or renewed.
+        cond = "attempt = :prev AND since = :ps" if bind else "attribute_not_exists(pk)"
+        vals = {"prev": bind["attempt"], "ps": bind["since"]} if bind else {}
         if bind and (live or not o) and int(bind["amount_cents"]) == total:
             attempt = bind["attempt"]  # reuse: create_order is idempotent per attempt (lost response, double click)
+            # Without its order (a failed or in-flight creation) this request may call create_order now: renew the
+            # claim so another total cannot rebind the order while it runs.
+            if not o and not db.update(_key(order), "SET since = :s", cond, s=now, **vals):
+                continue
         elif live:
             return 409, {"error": "hay un cobro vivo con otro total; espera a que venza"}
         else:
             attempt = f"wc-{uuid.uuid4().hex}"
-            cond = "attempt = :prev" if bind else "attribute_not_exists(pk)"
-            vals = {"prev": bind["attempt"]} if bind else {}
             if not db.update(_key(order), "SET attempt = :a, amount_cents = :c, currency = :m, #order = :o, since = :s", cond,
                              a=attempt, c=total, m="MXN", o=order, s=now, **vals):
                 continue  # another request rebound it first: re-evaluate

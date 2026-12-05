@@ -1,6 +1,7 @@
 """Runs test/contracts/http.json against the Python router in process (HTTP API v2 events), as test/contracts.test.js
 does against Node. Semantics of steps and matching: the file's "about" field."""
 import base64
+import gzip
 import json
 import sys
 import threading
@@ -200,7 +201,8 @@ class Pages(unittest.TestCase):
             self.assertEqual(r["statusCode"], 200, path)
             self.assertIn(ctype, r["headers"]["content-type"])
             self.assertIn("content-security-policy", r["headers"])
-            self.assertIn(marker, r["body"])
+            self.assertEqual((r["headers"]["content-encoding"], r["isBase64Encoded"]), ("gzip", True))
+            self.assertIn(marker, gzip.decompress(base64.b64decode(r["body"])).decode())
         self.assertIsNone(router._app)  # no SSM read for pages
         h = make_handler(new_db(), FakePey(), SECRET, "1234", log=lambda m: None)
         for p in ("/pagar/abc", "/mockup.html", "/public/mockup.html", "/cashier.html", "/pay.html", "/pay/a/b", "/.env",

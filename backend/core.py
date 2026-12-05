@@ -15,6 +15,7 @@ import math
 import re
 import time
 import uuid
+from itertools import takewhile
 
 from botocore.exceptions import ClientError
 
@@ -101,11 +102,12 @@ class Db:
                 return False
             raise
 
-    def query(self, pk, desc=False, limit=None, consistent=True):
+    def query(self, pk, desc=False, limit=None, consistent=True, page=None):
+        """limit: one read of at most that many items. page: every item, read lazily that many at a time."""
         a = {"TableName": self.table, "KeyConditionExpression": "pk = :pk", "ExpressionAttributeValues": {":pk": pk},
              "ConsistentRead": consistent, "ScanIndexForward": not desc}
-        if limit:
-            a["Limit"] = limit
+        if limit or page:
+            a["Limit"] = limit or page
         while True:
             r = self.c.query(**a)
             yield from r["Items"]
@@ -356,6 +358,13 @@ def order_view(db, order_id, now=None, with_image=False, o=None):
 def recent_orders(db, limit=50, consistent=True):
     # ponytail: newest `limit` orders by id; assumes fewer than 50 orders in the last ~36 min (3 live max). Page if it grows.
     return [_plain(o) for o in db.query("ORDER", desc=True, limit=limit, consistent=consistent)]
+
+
+def orders_since(db, since):
+    """Every order created at or after `since`, newest first, read 50 at a time (eventually consistent): unlike
+    recent_orders, no fixed count can leave an order out."""
+    return list(takewhile(lambda o: o["created_at"] >= since,
+                          map(_plain, db.query("ORDER", desc=True, consistent=False, page=50))))
 
 
 # ---- webhook events: «received» vs «processed» ------------------------------------------------------------

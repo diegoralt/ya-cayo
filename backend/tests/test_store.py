@@ -117,6 +117,49 @@ class Store(unittest.TestCase):
         self.assertEqual(self.call(req("create", total=2500), now=NOW + 7)[0], 409)  # now live with a QR
         self.assertEqual(len(self.pey.created), 1)
 
+    def _failed_creation(self):
+        # The first creation failed: its order was deleted, the binding stays (since = NOW) and its claim ran out.
+        self.db.update("STORE#wc:123", "SET attempt = :a, amount_cents = :c, currency = :m, #order = :o, since = :s",
+                       a="wc-a", c=3000, m="MXN", o="123", s=NOW)
+
+    def test_retry_after_failure_renews_the_claim_before_creating(self):
+        # A retries $30 at +40 and pauses right before create_order; B asks for $25 meanwhile.
+        self._failed_creation()
+        real, seen = store.create_order, []
+
+        def paused(*a, **kw):
+            if not seen:  # only A's call; B's (if it got this far) runs plain
+                seen.append(None)
+                seen[0] = self.call(req("create", total=2500), now=NOW + 41)[0]
+            return real(*a, **kw)
+        store.create_order = paused
+        try:
+            code, a = self.call(req("create"), now=NOW + 40)
+        finally:
+            store.create_order = real
+        self.assertEqual((code, a["amountCents"], seen), (201, 3000, [409]))
+        self.assertEqual([x["amount_cents"] for x in self.pey.created], [3000])
+
+    def test_stale_read_never_overwrites_a_renewed_claim(self):
+        # B ($25) read the expired claim; before B writes, A's retry ($30) renews it and creates the charge.
+        self._failed_creation()
+        real, first = store._current, [True]
+
+        def interleaved(*a, **kw):
+            r = real(*a, **kw)
+            if first:
+                first.pop()  # only B's first read; A's own call runs plain
+                self.assertEqual(self.call(req("create"), now=NOW + 40)[0], 201)
+            return r
+        store._current = interleaved
+        try:
+            code, _ = self.call(req("create", total=2500), now=NOW + 41)
+        finally:
+            store._current = real
+        self.assertEqual(code, 409)  # B re-reads after its failed compare-and-swap and finds A's live charge
+        self.assertEqual([x["amount_cents"] for x in self.pey.created], [3000])
+        self.assertEqual(int(self.db.get("STORE#wc:123")["amount_cents"]), 3000)
+
     def test_paid_order_is_never_charged_again(self):
         self.call(req("create"))
         self.pey.txs = [paid("T1", 3000, NOW + 5)]

@@ -251,7 +251,7 @@ function paintMetrics(m) {
 function paintReco() { const c = Math.round(listCents() * fee); $('evitada').textContent = c > 0 ? '≈ ' + pesos(c) : '—'; $('supuesto').textContent = `(supuesto ${(fee * 100).toFixed(1)}%, configurable)`; }
 
 let attempt = null, attemptOf = ''; // one charge = one attempt: if it fails or is cut, the retry reuses the same key and does not duplicate the QR
-const BOTONES = ['cobrar', 'otro', 'cobrarManual'];
+const ACTION_BUTTONS = ['cobrar', 'otro', 'cobrarManual'];
 // Catalog ticket: only {id, qty} travel; the server sets concept and amount. Manual charge: separate, labeled block.
 async function create(method, manual = false) {
   $('err').textContent = '';
@@ -259,7 +259,7 @@ async function create(method, manual = false) {
   if (!manual && !body.lines.length) { $('err').textContent = 'Agrega productos al ticket o usa el cobro manual.'; return; }
   const key = JSON.stringify(body);
   if (!attempt || attemptOf !== key) { attempt = crypto.randomUUID(); attemptOf = key; }
-  for (const b of BOTONES) $(b).disabled = true;
+  for (const b of ACTION_BUTTONS) $(b).disabled = true;
   try {
     const o = await api('/orders', { method: 'POST', body: JSON.stringify({ ...body, attempt }) });
     attempt = null;
@@ -267,7 +267,7 @@ async function create(method, manual = false) {
     if (!o.recorded) selId = o.id;
     await refresh();
     if (!o.recorded) $('detalle').scrollIntoView({ block: 'start' }); // el QR es lo siguiente que el cajero necesita
-  } catch (e) { $('err').textContent = e.message; } finally { for (const b of BOTONES) $(b).disabled = false; gate(); }
+  } catch (e) { $('err').textContent = e.message; } finally { for (const b of ACTION_BUTTONS) $(b).disabled = false; gate(); }
 }
 $('cobrar').onclick = () => create('codi');
 $('otro').onclick = () => create('other');
@@ -295,7 +295,7 @@ let qty = {};
 let agentInfo = { ai: false }, notice = '', edited = false, ver = 0; // ver: a response for an older ticket is discarded
 const touch = () => { ver++; };
 const edit = () => { ver++; edited = true; };
-function paintRotulo() {
+function paintLabel() {
   const base = notice || (agentInfo.ai ? `IA: OpenRouter · ${agentInfo.model} (con respaldo por reglas)` : 'por reglas, sin IA');
   $('agrot').textContent = base + (edited ? ' · editado por el cajero' : '');
 }
@@ -307,7 +307,7 @@ function paintAgent() {
   $('menu').innerHTML = '';
   for (const i of catalog) { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', 'Agregar ' + i.name); const a = document.createElement('span'); a.textContent = (qty[i.id] ? qty[i.id] + '× ' : '') + i.name; const c = document.createElement('b'); c.textContent = pesos(i.priceCents); b.append(a, c); b.onclick = () => { edit(); qty[i.id] = Math.min((qty[i.id] || 0) + 1, 20); paintAgent(); }; $('menu').append(b); }
   $('modo').textContent = chargeMode === 'live' ? 'Se cobra el total de lista (máx. $50; si pasa, el servidor lo rechaza).' : 'Cobro de prueba: se cobra $0.01 y el total de lista es ilustrativo (lo fija el servidor).';
-  const r = $('agres'); r.innerHTML = ''; paintReco(); paintRotulo(); gate();
+  const r = $('agres'); r.innerHTML = ''; paintReco(); paintLabel(); gate();
   if (blocked) {
     const box = document.createElement('div'); box.className = 'doubts';
     const h = document.createElement('b'); h.textContent = 'Revisa antes de cobrar:'; box.append(h);

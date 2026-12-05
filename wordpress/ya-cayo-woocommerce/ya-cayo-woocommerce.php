@@ -84,20 +84,15 @@ function yacayo_sync($order) {
 
 /**
  * Completes the payment once even if two requests (two thank-you tabs, or a tab and the cron) got the same confirmed
- * answer: an atomic per-order lock (add_option inserts a unique option_name), then a fresh read of the order, which
- * must still be unpaid and have the same total and currency. A lock left by a killed request expires after 60 s.
- * Returns true if this call completed the payment.
+ * answer: a per-order MySQL named lock (GET_LOCK, owned by this DB connection: only its owner releases it, and the
+ * server frees it if the request dies, so there is no stale lock to recover), then a fresh read of the order inside
+ * the lock, which must still be unpaid and have the same total and currency. Returns true if this call completed it.
  */
 function yacayo_complete($order_id, $p, $transaction_id) {
-	$lock = 'yacayo_lock_' . $order_id;
-	if (!add_option($lock, time(), '', 'no')) {
-		if ((int) get_option($lock) > time() - 60) {
-			return false; // another request is completing it; it re-reads too, so nothing is lost
-		}
-		delete_option($lock); // stale: its request died
-		if (!add_option($lock, time(), '', 'no')) {
-			return false;
-		}
+	global $wpdb;
+	$lock = 'yacayo_order_' . (int) $order_id;
+	if ((string) $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 0)', $lock)) !== '1') {
+		return false; // another request is completing it; it re-reads too, so nothing is lost
 	}
 	try {
 		$fresh = wc_get_order($order_id);
@@ -108,7 +103,7 @@ function yacayo_complete($order_id, $p, $transaction_id) {
 		$fresh->payment_complete($transaction_id);
 		return true;
 	} finally {
-		delete_option($lock);
+		$wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock));
 	}
 }
 
