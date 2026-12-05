@@ -11,9 +11,11 @@ test('spokenTotal: pesos, singular, centavos', () => {
   assert.equal(spokenTotal(5), 'Son 5 centavos');
 });
 
-test('order step: text passes through (capped), cancel and noise are told apart', () => {
+test('order step: text passes through (over the cap: «long»), cancel and noise are told apart', () => {
   assert.deepEqual(parseIntent('  dos panes y un café ', 'order'), { kind: 'text', text: 'dos panes y un café' });
-  assert.equal(parseIntent('x'.repeat(500), 'order').text.length, 300);
+  // Over the cap it is rejected, never cut: a cut could drop «y una pizza» and look complete (Codex, PR #19).
+  assert.deepEqual(parseIntent('un café ' + 'por favor '.repeat(29) + 'y una pizza', 'order'), { kind: 'long' });
+  assert.equal(parseIntent('x'.repeat(300), 'order').text.length, 300);
   assert.equal(k('cancela', 'order'), 'cancel');
   assert.equal(k('', 'order'), 'noise');
   assert.equal(k('...', 'order'), 'noise');
@@ -47,21 +49,21 @@ test('voice flow: if the total or the question cannot be spoken, nothing is char
   const vm = (await import('node:vm')).default;
   const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
   const code = html.slice(html.indexOf('let recog = null'), html.indexOf('const SIMULATED'));
-  const run = async (speaks) => {
-    const said = [], heard = ['un café', 'CoDi', 'sí cobra'], charges = [];
+  const run = async (speaks, heard = ['un café', 'CoDi', 'sí cobra']) => {
+    const said = [], charges = [], proposed = [];
     const els = {}, $ = (id) => (els[id] ??= { textContent: '', hidden: false });
     const ctx = vm.createContext({
       $, parseIntent, spokenTotal, setTimeout, clearTimeout, Date,
       SR: class { start() { const t = heard.shift() ?? ''; setTimeout(() => { this.onresult?.({ results: [[{ transcript: t }]] }); this.onend(); }); } abort() {} },
       SpeechSynthesisUtterance: class { constructor(t) { this.text = t; } },
       speechSynthesis: { cancel() {}, speak(u) { said.push(u.text); setTimeout(() => (speaks ? u.onend() : u.onerror({ error: 'synthesis-failed' }))); } },
-      proposeText: async () => ({ lines: [{ id: 'cafe', qty: 1 }], incomplete: false, doubts: [] }),
+      proposeText: async (t) => (proposed.push(t), { lines: [{ id: 'cafe', qty: 1 }], incomplete: false, doubts: [] }),
       listCents: () => 3000, create: async (m) => { charges.push(m); }, ver: 0, blocked: false, chargeMode: 'test',
     });
     vm.runInContext('var ver = 0, blocked = false, chargeMode = "test";' + code + ';globalThis.flow = voiceFlow;', ctx);
     let error = null;
     try { await ctx.flow(); } catch (e) { error = e.message; }
-    return { said, charges, error };
+    return { said, charges, error, proposed };
   };
   const ok = await run(true);
   assert.deepEqual(ok.charges, ['codi']); // the control: with speech, the same script charges
@@ -69,4 +71,11 @@ test('voice flow: if the total or the question cannot be spoken, nothing is char
   assert.deepEqual(mute.charges, []);
   assert.match(mute.error, /No se cobró nada/);
   assert.equal(mute.said.length, 1); // it stopped at the first prompt it could not speak
+  // Dictation over 300 characters: asked again shorter, never cut and sent (Codex, PR #19).
+  const long = 'un café ' + 'por favor '.repeat(29) + 'y una pizza';
+  const tooLong = await run(true, [long, long]);
+  assert.deepEqual([tooLong.charges, tooLong.proposed], [[], []]);
+  assert.deepEqual(tooLong.said.slice(1), ['El pedido es muy largo. Dilo más corto.', 'El pedido es muy largo. Escríbelo con el teclado.']);
+  const shorter = await run(true, [long, 'un café', 'CoDi', 'sí cobra']);
+  assert.deepEqual([shorter.charges, shorter.proposed], [['codi'], ['un café']]);
 });

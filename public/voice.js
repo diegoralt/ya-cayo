@@ -4,14 +4,17 @@ const fold = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[̀-
 const NO = /\b(no|nel|cancela\w*|cancelar|espera|detente|alto|para|olvidalo)\b/;
 const MAX_TEXT = 300; // same cap as the server's capture text
 
-// step: 'order' | 'method' | 'confirm'. Returns { kind, ... }; kinds: text | method | confirm | cancel | noise | unknown.
+// step: 'order' | 'method' | 'confirm'. Returns { kind, ... }; kinds: text | long | method | confirm | cancel | noise | unknown.
 export function parseIntent(raw, step) {
   const t = fold(raw);
   if (t.length < 2) return { kind: 'noise' };
   if (NO.test(t) && step !== 'order') return { kind: 'cancel' }; // any «no» ends it: a doubtful phrase never confirms
   if (step === 'order') {
     if (/^(cancela\w*|olvidalo|nada|no)$/.test(t)) return { kind: 'cancel' };
-    return t.length < 3 ? { kind: 'noise' } : { kind: 'text', text: String(raw).trim().slice(0, MAX_TEXT) };
+    if (t.length < 3) return { kind: 'noise' };
+    const text = String(raw).trim();
+    // Never truncated: a cut could drop products and the server would see a complete-looking order (Codex, PR #19).
+    return text.length > MAX_TEXT ? { kind: 'long' } : { kind: 'text', text };
   }
   if (step === 'method') {
     const codi = /\b(codi|cody|kodi|cobi|qr)\b/.test(t), other = /\b(efectivo|tarjeta|debito|credito|otro|otra|transferencia)\b/.test(t);
