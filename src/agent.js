@@ -61,7 +61,7 @@ export function createAgent({ db, config = agentConfigFromEnv(), fetchFn = fetch
           headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json' },
           body: JSON.stringify({ model, max_tokens: MAX_TOKENS, temperature: 0, response_format: { type: 'json_object' },
             messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: JSON.stringify({ catalog: CATALOG.map(({ id, name }) => ({ id, name })), text }) }] }),
-          signal: signalFor(Math.min(FETCH_MAX_MS, left * 1000)),
+          signal: signalFor(Math.floor(Math.min(FETCH_MAX_MS, left * 1000))), // AbortSignal.timeout needs whole ms
         });
         if (!res.ok) throw new Error(`openrouter ${res.status}`); // no body: never leak response data
         const j = await res.json();

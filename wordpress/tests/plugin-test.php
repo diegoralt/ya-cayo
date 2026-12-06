@@ -58,21 +58,33 @@ class FakeDb {
 // FakeOrder's statics are the database; an instance is a snapshot taken when it was read. Like WooCommerce, each request
 // (one per connection here) keeps a runtime cache: wc_get_order() returns the copy it read before unless it is flushed.
 class FakeOrder {
-	public static $paid = false, $completions = 0, $total = '30.00';
-	private $paid_seen, $total_seen;
-	public function __construct() { $this->paid_seen = self::$paid; $this->total_seen = self::$total; }
+	// $tx: the transaction id payment_complete() stores; WooCommerce keeps it if the order is cancelled afterwards.
+	public static $paid = false, $completions = 0, $total = '30.00', $tx = '', $complete_ok = true, $persist = true;
+	private $paid_seen, $total_seen, $tx_seen;
+	public function __construct() { $this->paid_seen = self::$paid; $this->total_seen = self::$total; $this->tx_seen = self::$tx; }
 	public function is_paid() { return $this->paid_seen; }
 	public function get_total() { return $this->total_seen; }
 	public function get_currency() { return 'MXN'; }
-	public function payment_complete($tx) { self::$completions++; self::$paid = $this->paid_seen = true; }
+	public function get_transaction_id() { return $this->tx_seen; }
+	public function get_id() { return 123; }
+	public function get_payment_method() { return 'yacayo'; }
+	public function get_order_key() { return 'wc_order_A123'; }
+	public function payment_complete($tx) {
+		if (!self::$complete_ok) { return false; }
+		self::$completions++; $this->paid_seen = true; $this->tx_seen = $tx;
+		if (self::$persist) { self::$paid = true; self::$tx = $tx; } // false: WooCommerce swallowed a save() error
+		return true;
+	}
 }
 $CACHE = array();
 function wc_get_order($id) {
 	global $CACHE, $wpdb;
 	return $CACHE[$wpdb->conn][$id] ??= new FakeOrder();
 }
+$FLUSH_OK = true;
 function wp_cache_flush_runtime() {
-	global $CACHE, $wpdb;
+	global $CACHE, $wpdb, $FLUSH_OK;
+	if (!$FLUSH_OK) { return false; } // an object cache that cannot flush: the cached copy stays
 	unset($CACHE[$wpdb->conn]);
 	return true;
 }
@@ -84,7 +96,7 @@ check(yacayo_complete(123, $p, 'T1') === true, 'first sync completes');
 check(yacayo_complete(123, $p, 'T1') === false, 'second sync (fresh read: already paid) does not');
 check(FakeOrder::$completions === 1 && !FakeDb::$owners, 'one completion, lock released');
 // Concurrent: B tries while A holds the lock (A has not read the order yet). B must not enter nor free A's lock.
-FakeOrder::$paid = false;
+FakeOrder::$paid = false; FakeOrder::$tx = '';
 $b_result = null;
 $a->on_lock = function () use ($b, &$b_result, $p) {
 	global $wpdb;
@@ -96,12 +108,12 @@ $a->on_lock = function () use ($b, &$b_result, $p) {
 check(yacayo_complete(123, $p, 'T1') === true && $b_result === false, 'A completes, B defers to the owner');
 check(FakeOrder::$completions === 2 && !FakeDb::$owners, 'exactly one completion for the race, lock released');
 // A request that died holding the lock: MySQL frees it with its connection, so the next sync proceeds.
-FakeOrder::$paid = false;
+FakeOrder::$paid = false; FakeOrder::$tx = '';
 FakeDb::$owners[$LOCK] = 'dead';
 check(yacayo_complete(123, $p, 'T1') === false && FakeOrder::$completions === 2, 'a held lock defers to its owner');
 unset(FakeDb::$owners[$LOCK]); // the dead connection closed
 check(yacayo_complete(123, $p, 'T1') === true && FakeOrder::$completions === 3, 'the next sync completes it');
-FakeOrder::$paid = false;
+FakeOrder::$paid = false; FakeOrder::$tx = '';
 FakeOrder::$total = '25.00';
 check(yacayo_complete(123, $p, 'T1') === false, 'the order total changed meanwhile: not completed');
 // Regression (Codex review of aa3481e): the request cached the order at $30 before asking AWS; meanwhile the total
@@ -122,4 +134,51 @@ $wpdb = $a; $first = yacayo_complete(123, $p, 'T1');
 $wpdb = $b; $second = yacayo_complete(123, $p, 'T1');
 check($first === true && $second === false && FakeOrder::$completions === $before + 1,
 	'two requests with a cached unpaid order complete it once');
+
+// Regression (Codex review of 3f044af, issue #22): an order paid and then cancelled is not paid any more for
+// is_paid(), but it keeps the transaction id: the same confirmed payment must not reopen it. One never paid still completes.
+FakeOrder::$paid = false; FakeOrder::$tx = 'T1';
+$wpdb = $a; $CACHE = array(); $before = FakeOrder::$completions;
+check(yacayo_complete(123, $p, 'T1') === false && FakeOrder::$completions === $before, 'paid then cancelled: not completed again');
+FakeOrder::$tx = '';
+check(yacayo_complete(123, $p, 'T1') === true && FakeOrder::$completions === $before + 1, 'cancelled and never paid: the late payment is recorded');
+
+// Regression (issue #23): yacayo_sync and the thank-you page report «paid» only if the stored order shows it.
+// A fake backend answer that matches the order; the stubs below stand in for WordPress' HTTP and option functions.
+function get_option($k, $d = null) { return array('api_base' => 'https://x.test', 'secret' => 'whsec_' . base64_encode('k')); }
+function wp_json_encode($v) { return json_encode($v); }
+function wp_generate_uuid4() { return 'u'; }
+function is_wp_error($r) { return false; }
+function wp_remote_post($url, $args) {
+	return array('code' => 200, 'body' => json_encode(array('status' => 'paid', 'transactionId' => 'T1', 'store' => 'wc', 'order' => '123',
+		'orderKey' => 'wc_order_A123', 'amountCents' => 3000, 'currency' => 'MXN')));
+}
+function wp_remote_retrieve_body($r) { return $r['body']; }
+function wp_remote_retrieve_response_code($r) { return $r['code']; }
+function wc_get_order_fresh() { global $CACHE, $wpdb; $CACHE = array(); return wc_get_order(123); }
+function esc_url($u) { return $u; }
+function thankyou_html() { ob_start(); yacayo_thankyou(123); return ob_get_clean(); }
+$reset = function () { global $wpdb, $a, $CACHE, $FLUSH_OK; FakeOrder::$paid = false; FakeOrder::$tx = ''; FakeOrder::$total = '30.00';
+	FakeOrder::$complete_ok = true; FakeOrder::$persist = true; $FLUSH_OK = true; $wpdb = $a; $CACHE = array(); };
+$reset();
+check(yacayo_sync(wc_get_order_fresh()) === 'paid' && FakeOrder::$paid, 'sync: confirmed payment is applied and reported');
+$reset(); $GLOBALS['FLUSH_OK'] = false; $o = wc_get_order_fresh();
+check(yacayo_sync($o) === 'applying' && !FakeOrder::$paid, 'sync: the cache cannot flush: not applied, not reported as paid');
+$html = thankyou_html();
+check(strpos($html, 'Pago confirmado') === false && strpos($html, 'refresh') !== false, 'thank-you: transient failure keeps polling and does not say «Pago confirmado»');
+$reset(); FakeOrder::$complete_ok = false;
+check(yacayo_sync(wc_get_order_fresh()) === 'applying' && strpos(thankyou_html(), 'Pago confirmado') === false, 'sync: payment_complete() returned false: not reported as paid');
+$reset(); FakeOrder::$persist = false; // payment_complete() returns true but nothing was saved (Codex, pre-push of f04bb5d)
+check(yacayo_sync(wc_get_order_fresh()) === 'applying' && strpos(thankyou_html(), 'Pago confirmado') === false, 'sync: a true from payment_complete() that was not persisted is not reported as paid');
+$reset(); $o = wc_get_order_fresh(); FakeOrder::$total = '40.00'; // the total changed after the charge was matched
+check(yacayo_sync($o) === 'mismatch' && !FakeOrder::$paid, 'sync: total changed meanwhile: mismatch, not paid');
+$reset(); $o = wc_get_order_fresh(); FakeOrder::$total = '40.00';
+$html = thankyou_html();
+check(strpos($html, 'Pago confirmado') === false && strpos($html, 'cambió') !== false && strpos($html, 'refresh') === false,
+	'thank-you: total changed shows the discrepancy, does not confirm and stops refreshing');
+$reset(); FakeOrder::$tx = 'T1'; // paid, then cancelled by the shop: confirmed page, no second completion
+$before = FakeOrder::$completions;
+check(yacayo_sync(wc_get_order_fresh()) === 'paid' && FakeOrder::$completions === $before, 'sync: paid then cancelled is reported paid and left alone');
+$reset();
+check(strpos(thankyou_html(), 'Pago confirmado') !== false && FakeOrder::$paid, 'thank-you: success says «Pago confirmado»');
 echo "php plugin: ok\n";
