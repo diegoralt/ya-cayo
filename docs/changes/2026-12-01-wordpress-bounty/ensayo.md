@@ -16,6 +16,38 @@ Estado: **parcial**. Las verificaciones del lado de AWS quedan pendientes (la se
 | Logs | sin errores ni `AccessDenied` en la primera hora | CloudWatch Logs |
 | Modo de cobro | la Lambda no define `CHARGE_MODE`: todo cobro manual sale de $0,01 | configuración de la función |
 
+## Salidas saneadas (6-dic-2026, observadas en la sesión; sin cuenta, correo ni valores)
+
+`cdk deploy --parameters AlertEmail=<correo>` (CDK 2.1149.0, perfil `yacayo`):
+```
+✅  YaCayo
+✨  Deployment time: 59.61s
+Outputs: YaCayo.ApiUrl = https://<api-id>.execute-api.us-east-1.amazonaws.com/
+```
+
+`cdk diff` (stack nuevo, solo altas): `AWS::DynamoDB::Table`, `Logs::LogGroup`, `IAM::Role` ×2, `IAM::Policy` ×2, `Lambda::Function`, `Lambda::EventInvokeConfig`, `Lambda::Permission`, `ApiGatewayV2::Api/Integration/Route/Stage`, `Scheduler::Schedule`, `Budgets::Budget` (15). Permisos del rol de la Lambda: DynamoDB sobre la tabla y `ssm:GetParameter(s)` sobre `parameter/yacayo/*`; API Gateway y Scheduler pueden invocarla (el primero con `SourceArn` de la API, el segundo con `SourceAccount` y `SourceArn`).
+
+Presupuestos (`describe-budgets` y `describe-notifications-for-budget`):
+```
+yacayo-monthly-1usd   1.0 USD MONTHLY   ACTUAL >50 %, FORECASTED >100 %
+yacayo-stack-monthly  1.0 USD MONTHLY   ACTUAL >50 %, FORECASTED >100 %
+yacayo-zero-spend     1.0 USD MONTHLY   ACTUAL >0.01 ABSOLUTE_VALUE
+suscriptores: un EMAIL en cada uno (dirección omitida)
+```
+
+Humo HTTP (`curl`):
+```
+/health      -> 200 {"ok": true, "app": "ya-cayo"}
+/            -> 200
+/api/orders  -> 401 (sin PIN)
+```
+
+Función: `Environment.Variables` solo trae `TABLE_NAME` y `SSM_PREFIX=/yacayo/` (sin `CHARGE_MODE`). Logs de la primera hora: solo líneas `REPORT` (2–340 ms; arranque en frío 2,9 s), sin `ERROR`, `Traceback` ni `AccessDenied`.
+
+Reporte de Banxico del intento 1 (campos): estado `Devuelto`, emisor BBVA México, receptor Santander, monto 0,01, liquidación 00:23:12–14, devolución 00:28:29–30. El PDF y la clave de rastreo no se versionan.
+
+Lo observado sin salida conservada: `cdk bootstrap` en `CREATE_COMPLETE`; `describe-parameters` de los 4 SSM; el estado de la orden 1 en DynamoDB (`pending`, `txs` vacío, 1 centavo) y la consulta a pey con 0 transacciones para su QR.
+
 ## Intento 1 (orden 1): devuelto por el banco receptor
 
 - Orden 1 creada 00:21:26, QR vence 00:27:26.
