@@ -64,14 +64,26 @@ function yacayo_matches($r, $p) {
 }
 
 /**
- * Asks the backend (signed) and marks the order paid only on a matching, confirmed payment. Idempotent: an already paid
- * order is never touched, and a lost response is recovered by asking again (status is a read). Returns the status seen.
+ * True if a payment was already applied to this order: paid now, or carrying the transaction id that payment_complete()
+ * stores and WooCommerce keeps after a later cancellation. A cancelled order that was never paid has none, so its late
+ * payment is still recorded (the cron includes those), but a paid-then-cancelled one is never reopened.
+ */
+function yacayo_applied($order) {
+	return $order->is_paid() || (string) $order->get_transaction_id() !== '';
+}
+
+/**
+ * Asks the backend (signed) and marks the order paid only on a matching, confirmed payment. Idempotent: an already
+ * applied order is never touched, and a lost response is recovered by asking again (status is a read). Returns the
+ * status seen; «paid» only if the stored order shows the payment. A confirmed payment that could not be applied
+ * returns «applying» (transient: ask again) or «mismatch» (the total or currency changed after the charge: the shop
+ * must resolve it by hand).
  */
 function yacayo_sync($order) {
 	if (!$order || $order->get_payment_method() !== 'yacayo') {
 		return null;
 	}
-	if ($order->is_paid()) {
+	if (yacayo_applied($order)) {
 		return 'paid';
 	}
 	$p = yacayo_payload('status', $order);
@@ -81,6 +93,17 @@ function yacayo_sync($order) {
 	}
 	if ($r['status'] === 'paid' && is_string($r['transactionId'] ?? null) && $r['transactionId'] !== '') {
 		yacayo_complete($order->get_id(), $p, $r['transactionId']);
+		// Judge by a fresh read, whatever it returned: WooCommerce swallows save() errors, so even a `true` from
+		// payment_complete() may not be persisted, and another request may have completed it instead.
+		wp_cache_flush_runtime();
+		$fresh = wc_get_order($order->get_id());
+		if ($fresh && yacayo_applied($fresh)) {
+			return 'paid';
+		}
+		if ($fresh && (yacayo_cents($fresh->get_total()) !== $p['totalCents'] || $fresh->get_currency() !== $p['currency'])) {
+			return 'mismatch';
+		}
+		return 'applying';
 	}
 	return $r['status'];
 }
@@ -90,7 +113,7 @@ function yacayo_sync($order) {
  * answer: a per-order MySQL named lock (GET_LOCK, owned by this DB connection: only its owner releases it, and the
  * server frees it if the request dies, so there is no stale lock to recover), then a fresh read of the order inside
  * the lock, which must still be unpaid and have the same total and currency. Needs MySQL or MariaDB (what WordPress
- * runs on; a SQLite drop-in would never complete a payment). Returns true if this call completed it.
+ * runs on; a SQLite drop-in would never complete a payment). Returns true only if this call completed it.
  */
 function yacayo_complete($order_id, $p, $transaction_id) {
 	global $wpdb;
@@ -109,12 +132,11 @@ function yacayo_complete($order_id, $p, $transaction_id) {
 			return false;
 		}
 		$fresh = wc_get_order($order_id);
-		if (!$fresh || $fresh->is_paid() || yacayo_cents($fresh->get_total()) !== $p['totalCents']
+		if (!$fresh || yacayo_applied($fresh) || yacayo_cents($fresh->get_total()) !== $p['totalCents']
 			|| $fresh->get_currency() !== $p['currency']) {
 			return false;
 		}
-		$fresh->payment_complete($transaction_id);
-		return true;
+		return (bool) $fresh->payment_complete($transaction_id); // false = WooCommerce could not apply it
 	} finally {
 		$wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock));
 	}
@@ -184,7 +206,8 @@ add_action('plugins_loaded', function () {
 });
 
 // Thank-you page: confirms server-side on every load; while pending, links the QR page and refreshes itself.
-add_action('woocommerce_thankyou_yacayo', function ($order_id) {
+add_action('woocommerce_thankyou_yacayo', 'yacayo_thankyou');
+function yacayo_thankyou($order_id) {
 	$order = wc_get_order($order_id);
 	$status = yacayo_sync($order); // completes on a fresh instance: $order itself may still read unpaid
 	if ($status === 'paid' || $order->is_paid()) {
@@ -195,11 +218,20 @@ add_action('woocommerce_thankyou_yacayo', function ($order_id) {
 		echo '<p>El cobro venció sin pago. Puedes volver a pagar desde tu cuenta, en el pedido.</p>';
 		return;
 	}
+	if ($status === 'mismatch') { // no refresh: it will not fix itself
+		echo '<p><strong>Recibimos tu pago, pero el total del pedido cambió después del cobro.</strong> Contacta a la tienda para resolverlo; no vuelvas a pagar.</p>';
+		return;
+	}
+	if ($status === 'applying') {
+		echo '<p><strong>Recibimos tu pago.</strong> Estamos confirmando el pedido; esta página se actualiza sola. No vuelvas a pagar.</p>'
+			. '<meta http-equiv="refresh" content="10">';
+		return;
+	}
 	$url = rtrim(yacayo_settings()['api_base'] ?? '', '/') . $order->get_meta('_yacayo_pay_path');
 	echo '<p><a class="button" target="_blank" rel="noopener" href="' . esc_url($url) . '">Pagar con CoDi</a></p>'
 		. '<p>Esta página se actualiza sola. El pedido se marca pagado solo cuando el servidor confirma el pago.</p>'
 		. '<meta http-equiv="refresh" content="10">';
-});
+}
 
 // Backup for customers who close the tab: hourly signed sync of recent pending orders (capped).
 register_activation_hook(__FILE__, function () {

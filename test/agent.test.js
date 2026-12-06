@@ -160,13 +160,17 @@ test('two simultaneous calls from two connections: one reaches the AI, the other
 
 test('DB delay before the fetch leaves < 5 s of deadline: rules, no fetch; with enough time it goes out with a timeout signal', async () => {
   const T = 1_000_000_000_000;
-  for (const [late, expectFetch] of [[20_000, false], [12_000, true]]) {
+  // 12_345 ms is not a whole number of seconds: the timeout must still reach AbortSignal.timeout as whole ms (issue #24).
+  for (const [late, expectFetch] of [[20_000, false], [12_000, true], [12_345, true]]) {
     const { db } = await newDb();
     let n = 0; const nowMs = () => (n++ === 0 ? T : T + late); // 1st read fixes the lock; later reads are after the DB wait
     const f = spy(async () => okRes(cafe1)), ms = [];
     const r = await createAgent({ db, config: CFG, fetchFn: f, nowMs, signalFor: (x) => (ms.push(x), AbortSignal.timeout(x)) })('un café');
     assert.equal(f.calls.length, expectFetch ? 1 : 0, 'late=' + late);
-    if (expectFetch) assert.deepEqual(ms, [10_000]); // min(15 s, 25 − 12 − 3 s): the fetch cannot outlive the lock
+    if (expectFetch) { // min(15 s, 25 − late − 3 s): the fetch cannot outlive the lock
+      assert.ok(ms.length === 1 && Number.isInteger(ms[0]), 'whole ms: ' + ms);
+      assert.ok(Math.abs(ms[0] - (22_000 - late)) <= 1, `${ms[0]} for late=${late}`);
+    }
     assert.equal(r.source, expectFetch ? 'ai' : 'rules');
     if (!expectFetch) assert.match(r.notice, /no hubo tiempo/);
   }
