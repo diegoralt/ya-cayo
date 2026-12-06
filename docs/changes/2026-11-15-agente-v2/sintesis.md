@@ -21,3 +21,15 @@
 | Inyección/XSS | corpus + nombre `<img onerror>` |
 | Datos a OpenRouter | prueba con valores centinela |
 | Compatibilidad real | corrida real acotada (manual, con presupuesto) |
+
+## 2026-12-01 · reescritura sobre Postgres
+- **Manda:** `intent.md` (con la actualización del 2026-12-01) y, tras aprobarse, el nuevo `plan.md`. Antecedentes: el `plan.md` del 15-nov (sobre SQLite) y `review-options-codex.md`.
+- **Fase 1 sobre la actualización:** no se repite como revisión a ciegas aparte. La actualización solo añade el encuadre de valor y la elección de Diego, y ambas salen de la refutación de Codex del mismo día (`review-options-codex.md`, 0/2/5, aceptada completa). Los criterios de «terminado» no cambian. La fase 2 relee el intent completo.
+- **Huecos nuevos de la refutación → plan:**
+
+| Hueco | Paso del plan | Verificación |
+|---|---|---|
+| El navegador fija el monto (`cashier.html` trunca a $50; `server.js` acepta `amount`) | H1 | POST con monto manipulado no cambia el QR de líneas |
+| Presupuesto y mutex en serverless (sin SQLite ni memoria) | H3 sobre `limits` | reserva atómica y liberación condicionada con dos conexiones |
+| Promesa universal de cobro | H6 (README y entrega) | texto con alcance condicionado |
+| Esfuerzo de A subestimado | Hitos con línea de corte (H1 se entrega aunque no llegue la IA) | calendario en el plan |

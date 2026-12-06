@@ -1,0 +1,81 @@
+# Cost guards required by plan H1: the synth fails these if a guard is removed.
+import unittest
+
+import aws_cdk as cdk
+from aws_cdk.assertions import Match, Template
+
+from stack import YaCayoStack
+
+
+class CostGuards(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.t = Template.from_stack(YaCayoStack(cdk.App(), "T"))
+
+    def test_budget_with_email_alerts(self):
+        self.t.has_resource_properties("AWS::Budgets::Budget", {
+            "Budget": Match.object_like({"BudgetLimit": {"Amount": 1, "Unit": "USD"}, "TimeUnit": "MONTHLY"}),
+            "NotificationsWithSubscribers": Match.array_with([Match.object_like({"Notification": Match.object_like({"NotificationType": "ACTUAL"})})]),
+        })
+
+    def test_http_api_throttled(self):
+        self.t.has_resource_properties("AWS::ApiGatewayV2::Stage", {
+            "DefaultRouteSettings": {"ThrottlingRateLimit": Match.any_value(), "ThrottlingBurstLimit": Match.any_value()},
+        })
+
+    def test_every_lambda_log_group_has_7_day_retention(self):
+        self.t.has_resource_properties("AWS::Logs::LogGroup", {"RetentionInDays": 7})
+        for fn in self.t.find_resources("AWS::Lambda::Function").values():
+            self.assertIn("LoggingConfig", fn["Properties"])  # explicit log group, never the default (infinite retention)
+
+    def test_no_paid_extras(self):
+        for kind in ("AWS::EC2::NatGateway", "AWS::EC2::VPC", "AWS::SecretsManager::Secret", "AWS::KMS::Key", "AWS::DynamoDB::GlobalTable", "AWS::ApplicationAutoScaling::ScalableTarget"):
+            self.assertEqual(self.t.find_resources(kind), {}, kind)
+
+    def test_dynamodb_within_always_free_capacity(self):  # 25 RCU / 25 WCU per account, all tables and indexes together
+        rcu = wcu = 0
+        for t in self.t.find_resources("AWS::DynamoDB::Table").values():
+            p = t["Properties"]
+            self.assertEqual(p.get("BillingMode", "PROVISIONED"), "PROVISIONED")
+            for th in [p["ProvisionedThroughput"]] + [g["ProvisionedThroughput"] for g in p.get("GlobalSecondaryIndexes", [])]:
+                rcu += th["ReadCapacityUnits"]; wcu += th["WriteCapacityUnits"]
+        self.assertLessEqual(rcu, 25); self.assertLessEqual(wcu, 25)
+
+    def test_no_reserved_concurrency(self):  # the account allows 10 concurrent; reserving any fails at deploy (plan H1, 2026-12-03)
+        for fn in self.t.find_resources("AWS::Lambda::Function").values():
+            self.assertNotIn("ReservedConcurrentExecutions", fn["Properties"])
+
+
+class Package(unittest.TestCase):
+    def test_only_backend_modules_and_the_three_pages(self):
+        from pathlib import Path
+        from stack import lambda_package
+        root = Path(lambda_package())
+        files = {str(p.relative_to(root)) for p in root.rglob("*") if p.is_file()}
+        self.assertEqual({f for f in files if f.startswith("public/")}, {"public/cashier.html", "public/pay.html", "public/voice.js"})
+        self.assertTrue({"router.py", "core.py", "catalog.py", "pey.py", "reconciliation.py"} <= files)
+        self.assertTrue(all(f.endswith(".py") and "/" not in f for f in files if not f.startswith("public/")), files)
+
+
+class Wiring(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.t = Template.from_stack(YaCayoStack(cdk.App(), "T"))
+
+    def test_router_owns_the_default_route(self):
+        self.t.resource_count_is("AWS::Lambda::Function", 1)
+        self.t.has_resource_properties("AWS::Lambda::Function", {"Handler": "router.handler", "Timeout": Match.any_value()})
+        for fn in self.t.find_resources("AWS::Lambda::Function").values():
+            self.assertLess(fn["Properties"]["Timeout"], 30)  # HTTP API integrations time out at 30 s
+        self.t.has_resource_properties("AWS::ApiGatewayV2::Route", {"RouteKey": "$default"})
+
+    def test_sweep_every_5_minutes_without_retries(self):
+        self.t.has_resource_properties("AWS::Scheduler::Schedule", {
+            "ScheduleExpression": "rate(5 minutes)",
+            "Target": Match.object_like({"Input": '{"action":"sweep"}', "RetryPolicy": Match.object_like({"MaximumRetryAttempts": 0})}),
+        })
+        self.t.has_resource_properties("AWS::Lambda::EventInvokeConfig", {"MaximumRetryAttempts": 0})  # async retries too
+
+
+if __name__ == "__main__":
+    unittest.main()

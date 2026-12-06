@@ -1,0 +1,300 @@
+"""HTTP API v2 router for the cashier/payer API (port of src/server.js over core.py).
+Contracts: test/contracts/http.json. /api/agent is rules only (no AI on AWS). Pages: only /, /pay/<token> and /voice.js (as vercel.json).
+The IP comes only from requestContext.http.sourceIp (API Gateway sets it; client headers are forgeable)."""
+import base64
+import functools
+import gzip
+import hmac
+import json
+import math
+import os
+import re
+import sys
+import uuid
+from decimal import Decimal
+from pathlib import Path
+
+from catalog import CAP_CENTS, CATALOG, build_ticket, charge_mode_of, propose_by_rules, shape_proposal, text_too_long
+from core import count_failure, create_order, deliver, get_order, metrics, now_sec, order_by, order_view, qr_image, \
+    recent_orders, record_other_method, refund_attempt
+from reconciliation import handle_webhook, reconcile_marking, reconcile_on_read, sweep
+import store
+
+MAX_BODY = 64 * 1024
+MAX_LIVE = 3
+MAX_FAILURES, WINDOW_S = 10, 60  # PIN: 10 failures per minute per IP
+LISTED = 20  # orders the cashier shows
+METRICS_TTL_S = 30  # /api/metrics reads both whole partitions; the cashier asks every 2 s
+GRACE_S = 60  # the cashier also reconciles charges expired this recently; older ones in the window go to the sweep
+SECURITY = {
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "DENY",
+    "referrer-policy": "no-referrer",
+    "cache-control": "no-store",
+    "content-security-policy": "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+                               "img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+}
+ATTEMPT = re.compile(r"[\w-]{8,64}", re.ASCII)
+PAYMENT = re.compile(r"/api/payment/([\w-]+)", re.ASCII)
+ORDER = re.compile(r"/api/orders/(\d+)(?:/(deliver|reconcile))?", re.ASCII)
+PAY_PAGE = re.compile(r"/pay/[\w-]+", re.ASCII)
+# In the Lambda package the pages sit next to this file (infra/stack.py copies them); in the repo, in ../public.
+_HERE = Path(__file__).resolve().parent
+PUBLIC = _HERE / "public" if (_HERE / "public").is_dir() else _HERE.parent / "public"
+HTML, JS = "text/html; charset=utf-8", "text/javascript; charset=utf-8"
+PAGES = {"cashier.html": HTML, "pay.html": HTML, "voice.js": JS}  # the only files ever served
+
+
+class BadRequest(Exception):
+    pass
+
+
+class TooLarge(Exception):
+    pass
+
+
+def _resp(code, obj=None, headers=None):
+    h = {**SECURITY, **(headers or {})}
+    if obj is None:
+        return {"statusCode": code, "headers": h, "body": ""}
+    h["content-type"] = "application/json"
+    return {"statusCode": code, "headers": h, "body": json.dumps(obj, default=lambda d: int(d) if isinstance(d, Decimal) else str(d))}
+
+
+def _static(method, path):
+    """Pages and /health: no SSM or table needed, so they answer before the app is built."""
+    if method != "GET":
+        return None
+    if path == "/health":
+        return _resp(200, {"ok": True, "app": "ya-cayo"})
+    name = "cashier.html" if path == "/" else "pay.html" if PAY_PAGE.fullmatch(path) else "voice.js" if path == "/voice.js" else None
+    if not name:
+        return None
+    r = _resp(200, headers={"content-type": PAGES[name], "content-encoding": "gzip"})
+    r["body"], r["isBase64Encoded"] = _page(name), True
+    return r
+
+
+@functools.cache
+def _page(name):
+    """Gzipped once per instance: caps the transfer of a public GET (cashier page 35 KB -> 12 KB) that abuse at the
+    stage throttle would multiply (infra/README.md). ponytail: always gzip, whatever Accept-Encoding says (every
+    browser accepts it, and a header the client controls must not lift the cost bound)."""
+    return base64.b64encode(gzip.compress((PUBLIC / name).read_bytes(), 9, mtime=0)).decode()
+
+
+def _raw(event):
+    b = event.get("body") or ""
+    raw = base64.b64decode(b) if event.get("isBase64Encoded") else b.encode()
+    if len(raw) > MAX_BODY:
+        raise TooLarge()
+    return raw
+
+
+def _json(event):
+    try:
+        v = json.loads(_raw(event) or b"{}")
+    except (ValueError, UnicodeDecodeError):
+        raise BadRequest() from None
+    if not isinstance(v, dict):
+        raise BadRequest()
+    return v
+
+
+def _live(v, now):
+    return v["status"] == "pending" and now <= v["expires_at"]
+
+
+def _cashier(db, order_id, o=None):
+    """Cashier view: transactions as a count; the QR PNG only while the charge is live (listing stays cheap).
+    o: the order as already read (listing item), to skip re-reading it."""
+    now = now_sec()
+    v = order_view(db, order_id, now, o=o)
+    if v and _live(v, now):
+        v["qr_image"] = qr_image(db, v.get("qr_id"))
+    return v and {**v, "transactions": len(v["transactions"])}
+
+
+def _public(v, holder):
+    """What the payer sees: no transactions or internal ids."""
+    return {"holder": holder, "concept": v["concept"], "amountCents": v["amount_cents"], "expiresAt": v["expires_at"],
+            "status": v["status"], "expired": v["expired"], "late": v["late"], "qrImage": v.get("qr_image"),
+            "qrString": v.get("qr_string")}
+
+
+def _js_round_cents(amount):
+    """Math.round(Number(amount) * 100); None for what Number() would not make finite."""
+    if isinstance(amount, bool) or not isinstance(amount, (int, float, str)) or amount == "":
+        return None
+    try:
+        x = float(amount) * 100
+    except ValueError:
+        return None
+    return math.floor(x + 0.5) if math.isfinite(x) else None
+
+
+def make_handler(db, pey, secret, pin, holder="[titular por declarar]", fee=0.03, charge_mode=None, log=None, store_secret=None):
+    charge_mode = charge_mode_of(charge_mode)  # unknown = 'test' ($0.01)
+    log = log or (lambda m: print(m, file=sys.stderr))
+    # ponytail: per-instance metrics cache, dropped on every state change this instance makes; changes made by another
+    # instance or by the sweep show up within METRICS_TTL_S. A shared cache item if that lag ever matters.
+    cached = {"at": None, "v": None}
+
+    def stale():
+        cached["at"] = None
+
+    def route(event):
+        http = event["requestContext"]["http"]
+        method, path = http["method"], event.get("rawPath") or http["path"]
+        headers = {k.lower(): v for k, v in (event.get("headers") or {}).items()}
+        r = _static(method, path)
+        if r:
+            return r
+        if method == "POST" and path == "/webhook":
+            stale()
+            return _resp(handle_webhook(db, pey, secret, _raw(event), headers))
+        if method == "POST" and path == "/api/store":  # store server, signed; never behind the cashier PIN
+            stale()
+            return _resp(*store.handle(db, pey, store_secret, _raw(event), headers))
+        m = PAYMENT.fullmatch(path)
+        if method == "GET" and m:
+            o = order_by(db, f"TOKEN#{m[1]}")
+            if not o:
+                return _resp(404, {"error": "no existe"})
+            done = reconcile_on_read(db, pey, [o])  # webhook backup without a background process
+            if done:
+                stale()
+            return _resp(200, _public(order_view(db, o["id"], with_image=True, o=None if done else o), holder))
+        if not path.startswith("/api/"):
+            return _resp(404)
+
+        # Cashier: everything else requires the PIN. Reserve the attempt before checking it.
+        ip, now = http["sourceIp"], now_sec()
+        n, until = count_failure(db, ip, WINDOW_S, now)
+        if n > MAX_FAILURES:
+            refund_attempt(db, ip, until)  # the rejected one verifies nothing and releases its reservation
+            return _resp(429, {"error": "demasiados intentos; espera un minuto"}, {"retry-after": str(max(1, until - now))})
+        if not hmac.compare_digest(headers.get("x-pin", "").encode(), pin.encode()):
+            return _resp(401, {"error": "PIN incorrecto"})
+        refund_attempt(db, ip, until)  # good PIN: not a failure
+
+        if method == "GET" and path == "/api/metrics":
+            if cached["at"] is None or now - cached["at"] >= METRICS_TTL_S:
+                cached.update(at=now, v={**metrics(db, fee), "fee": fee})
+            return _resp(200, cached["v"])
+        if method == "GET" and path == "/api/catalog":
+            return _resp(200, {"items": CATALOG, "chargeMode": charge_mode, "capCents": CAP_CENTS, "agent": {"ai": False, "model": None}})
+        if method == "POST" and path == "/api/agent":
+            # Proposes ticket lines only; the cashier confirms and /api/orders prices them again.
+            text = _json(event).get("text")
+            if text_too_long(text):
+                return _resp(400, {"error": "texto de hasta 300 caracteres"})  # never truncated: it could drop products
+            return _resp(200, shape_proposal(propose_by_rules(text), charge_mode))
+        if method == "GET" and path == "/api/orders":
+            # Capacity (10 RCU/WCU provisioned, polled every 2 s; budget in backend/tests/test_capacity.py): an eventually
+            # consistent listing of what is shown, and reconciliation only of pending charges live or just expired (each
+            # candidate costs a lease write even when taken). Older ones inside the 30-min window go to the sweep.
+            now = now_sec()
+            os_ = [o for o in recent_orders(db, LISTED, consistent=False) if o.get("qr_id")]
+            done = reconcile_on_read(db, pey, [o for o in os_ if o["status"] == "pending" and now <= o["expires_at"] + GRACE_S])
+            if done:
+                stale()
+            return _resp(200, [_cashier(db, o["id"], None if o["id"] in done else o) for o in os_])
+        if method == "POST":
+            stale()  # every cashier POST may change what the metrics count
+        if method == "POST" and path == "/api/orders":
+            b = _json(event)
+            if "lines" in b:
+                # Catalog ticket: amount and concept come only from the server catalog; invalid lines are rejected,
+                # never downgraded to a manual charge.
+                t = build_ticket(b["lines"], charge_mode)
+                if "error" in t:
+                    return _resp(400, {"error": t["error"]})
+                if b.get("method") == "other":
+                    record_other_method(db, t["concept"], t["listCents"])
+                    return _resp(201, {"recorded": True})
+                concept, cents = t["concept"], t["chargeCents"]
+            else:
+                # Manual charge (labeled in the UI): free concept and amount, same cap; in 'test' it charges $0.01.
+                cents = _js_round_cents(b.get("amount"))
+                concept = ("" if b.get("concept") is None else str(b["concept"])).strip()[:100]
+                if not concept or cents is None or cents < 1:
+                    return _resp(400, {"error": "concepto y monto > 0"})
+                if cents > CAP_CENTS:
+                    return _resp(400, {"error": "tope de la demo: $50"})
+                if b.get("method") == "other":
+                    record_other_method(db, concept, cents)
+                    return _resp(201, {"recorded": True})
+                if charge_mode != "live":
+                    cents = 1
+            a = b.get("attempt")
+            attempt = a if isinstance(a, str) and ATTEMPT.fullmatch(a) else str(uuid.uuid4())
+            r = create_order(db, pey, concept, cents, attempt=attempt, max_live=MAX_LIVE)
+            if r.get("full"):
+                return _resp(409, {"error": f"máximo {MAX_LIVE} cobros vivos"})
+            if r.get("creating"):
+                return _resp(409, {"error": "el cobro se está creando; vuelve a pulsar Cobrar en unos segundos"})
+            return _resp(201, _cashier(db, r["id"]))
+        m = ORDER.fullmatch(path)
+        if m:
+            oid = int(m[1])
+            if not get_order(db, oid):
+                return _resp(404, {"error": "no existe"})
+            if method == "GET" and not m[2]:
+                return _resp(200, _cashier(db, oid))
+            if method == "POST" and m[2] == "deliver":
+                return _resp(200, {**deliver(db, oid), "order": _cashier(db, oid)})
+            if method == "POST" and m[2] == "reconcile":
+                r = reconcile_marking(db, pey, oid)
+                return _resp(200, {"ok": r["ok"], "order": _cashier(db, oid)})
+        return _resp(404)
+
+    def handle(event, context=None):
+        try:
+            return route(event)
+        except TooLarge:
+            return _resp(413)
+        except BadRequest:
+            return _resp(400, {"error": "JSON inválido"})
+        except Exception as e:  # never the body or credentials
+            log(f"error: {type(e).__name__}: {e}")
+            return _resp(502, {"error": "error al hablar con pey"})
+    return handle
+
+
+_app = None  # {"db", "pey", "http"}; built once per Lambda instance
+
+
+def _load():
+    global _app
+    if _app is None:
+        import boto3
+        from core import Db
+        from pey import PeyClient
+        p = os.environ["SSM_PREFIX"]
+        ssm = boto3.client("ssm")
+        get = lambda n: ssm.get_parameter(Name=p + n, WithDecryption=True)["Parameter"]["Value"]  # noqa: E731
+        db = Db(boto3.resource("dynamodb").meta.client, os.environ["TABLE_NAME"])  # resource client: native types, as Db expects
+        pey = PeyClient(get("pey-api-key"))
+        try:
+            store_secret = get("store-secret")
+        except ssm.exceptions.ParameterNotFound:
+            store_secret = None  # optional: without it only /api/store answers 404; cashier, payer and sweep keep working
+        _app = {"db": db, "pey": pey,
+                "http": make_handler(db, pey, get("webhook-secret"), get("pin"), os.environ.get("HOLDER_NAME") or "[titular por declarar]",
+                                     float(os.environ.get("CARD_FEE_RATE", "0.03")), os.environ.get("CHARGE_MODE"),
+                                     store_secret=store_secret)}
+    return _app
+
+
+def handler(event, context):
+    """Lambda entry for the HTTP API ($default route) and for EventBridge Scheduler ({"action": "sweep"}).
+    Only API Gateway events carry requestContext, so an HTTP request can never trigger the sweep."""
+    if "requestContext" not in event:
+        if event.get("action") != "sweep":
+            raise ValueError("unknown invocation")
+        a = _load()
+        sweep(a["db"], a["pey"])
+        return {"ok": True}
+    r = _static(event["requestContext"]["http"]["method"], event.get("rawPath") or "")
+    return r or _load()["http"](event, context)  # pages and /health answer even before the SSM parameters exist

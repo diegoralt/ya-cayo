@@ -1,3 +1,4 @@
+import vm from 'node:vm';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { newDb } from './helpers/pg.js';
@@ -11,7 +12,7 @@ async function start(txs = [], { db: dada, ...opc } = {}) {
   const db = dada ?? (await newDb()).db;
   let n = 0;
   const pey = { createQr: async () => ({ id: `QR${++n}`, qrString: 'cadena', qrImage: 'AAAA' }), listQrTransactions: async (qrId) => (typeof txs === 'function' ? txs(qrId) : txs) };
-  const srv = createAppServer({ db, pey, secret: 'x', pin: PIN, holder: 'Titular de prueba', ...opc });
+  const srv = createAppServer({ db, pey, secret: 'x', pin: PIN, holder: 'Titular de prueba', chargeMode: 'live', ...opc });
   await new Promise((r) => srv.listen(0, r));
   const base = `http://127.0.0.1:${srv.address().port}`;
   const f = async (route, { pin = PIN, headers = {}, ...init } = {}) => {
@@ -105,6 +106,8 @@ test('cashier and payer pages are served; files outside the two routes are not',
   const b = `http://127.0.0.1:${s.srv.address().port}`;
   assert.equal((await fetch(b + '/')).status, 200);
   assert.equal((await fetch(b + '/pay/abc')).status, 200);
+  const vj = await fetch(b + '/voice.js');
+  assert.equal(vj.status, 200); assert.match(vj.headers.get('content-type'), /javascript/); // the voice logic is a static module
   assert.equal((await fetch(b + '/pagar/abc')).status, 404); // the Spanish route is gone
   for (const r of ['/mockup.html', '/public/mockup.html', '/maqueta.html', '/cashier.html', '/pay.html']) assert.equal((await fetch(b + r)).status, 404, r);
   for (const r of ['/.env', '/package.json', '/ya-cayo.sqlite', '/../.env']) assert.equal((await fetch(b + r)).status, 404);
@@ -292,11 +295,11 @@ test('body already consumed by the runtime (Vercel helpers): explicit 500, never
   srv.close();
 });
 
-test('cashier.html: the propose button reads the English result fields (regression: qty/notUnderstood)', () => {
+test('cashier.html: proposals come from POST /api/agent; no rules engine left in the browser', () => {
   const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
-  assert.match(html, /p\.notUnderstood/);
-  assert.match(html, /qty = p\.qty;/);
-  assert.doesNotMatch(html, /p\.noEntendido|p\.cant\b/);
+  assert.match(html, /api\('\/agent'/);
+  assert.doesNotMatch(html, /function propose\(|const NUM|new RegExp/);
+  assert.match(html, /blocked = p\.incomplete/); // doubts block «Cobrar» until confirmed
 });
 
 test('cashier.html issues /pay/ links (not the old /pagar/ ones)', () => {
@@ -304,4 +307,123 @@ test('cashier.html issues /pay/ links (not the old /pagar/ ones)', () => {
   assert.match(html, /\.href = '\/pay\/' \+ o\.token/);
   assert.match(html, /location\.origin \+ '\/pay\/' \+ o\.token/);
   assert.doesNotMatch(html, /\/pagar\//);
+});
+
+// H1 (agente v2): catalog tickets by lines; the amount never comes from the client.
+const lines = (l, extra = {}) => ({ method: 'POST', body: JSON.stringify({ lines: l, ...extra }) });
+
+test('GET /api/catalog: requires the PIN and reports items, mode and cap', async () => {
+  const s = await start();
+  assert.equal((await s.f('/api/catalog', { pin: '' })).status, 401);
+  const { status, body } = await s.f('/api/catalog');
+  assert.equal(status, 200);
+  assert.equal(body.chargeMode, 'live');
+  assert.equal(body.capCents, 5000);
+  assert.ok(body.items.some((i) => i.id === 'cafe' && i.priceCents === 3000));
+  s.close();
+});
+
+test('lines: tampered amount, concept or price do not change the QR; it charges the catalog amount', async () => {
+  let sent;
+  const pey = { createQr: async (q) => { sent = q; return { id: 'QRL', qrString: 's', qrImage: 'A' }; }, listQrTransactions: async () => [] };
+  const s = await start([], { pey });
+  const r = await s.f('/api/orders', lines([{ id: 'cafe', qty: 1, priceCents: 1 }], { amount: 999, concept: 'regalo' }));
+  assert.equal(r.status, 201);
+  assert.equal(r.body.amount_cents, 3000);
+  assert.equal(r.body.concept, '1 café');
+  assert.deepEqual([sent.amountCents, sent.concept], [3000, '1 café']); // what pey receives
+  s.close();
+});
+
+test('lines over the cap in «live»: 400 without creating anything (never truncated)', async () => {
+  const s = await start();
+  const r = await s.f('/api/orders', lines([{ id: 'cafe', qty: 2 }, { id: 'pan', qty: 1 }]));
+  assert.equal(r.status, 400);
+  assert.equal((await s.db`SELECT count(*) n FROM orders`)[0].n, 0);
+  s.close();
+});
+
+test('«test» mode (and no mode at all): the demo phrase charges $0.01 with the catalog concept; manual too', async () => {
+  for (const chargeMode of ['test', undefined]) {
+    const s = await start([], { chargeMode });
+    const r = await s.f('/api/orders', lines([{ id: 'cafe', qty: 2 }, { id: 'pan', qty: 1 }]));
+    assert.equal(r.status, 201);
+    assert.equal(r.body.amount_cents, 1);
+    assert.equal(r.body.concept, '2 cafés, 1 pan dulce');
+    assert.equal((await s.f('/api/catalog')).body.chargeMode, 'test');
+    const m = await s.create(40);
+    assert.equal(m.body.amount_cents, 1);
+    assert.equal((await s.create(50.01)).status, 400); // the manual cap still applies to what is typed
+    s.close();
+  }
+});
+
+test('invalid lines: 400 and never downgraded to a manual charge, even with concept and amount present', async () => {
+  const s = await start();
+  for (const l of [[], [{ id: 'pizza', qty: 1 }], [{ id: 'cafe', qty: 1 }, { id: 'cafe', qty: 1 }], [{ id: 'cafe', qty: 0 }], [{ id: 'cafe', qty: 21 }], 'cafe', null]) {
+    const r = await s.f('/api/orders', lines(l, { concept: 'manual', amount: 1 }));
+    assert.equal(r.status, 400, JSON.stringify(l));
+  }
+  assert.equal((await s.db`SELECT count(*) n FROM orders`)[0].n, 0);
+  assert.equal((await s.db`SELECT count(*) n FROM records`)[0].n, 0);
+  s.close();
+});
+
+test('lines with method «other»: records the list total without creating a charge', async () => {
+  const s = await start();
+  const r = await s.f('/api/orders', lines([{ id: 'cafe', qty: 1 }], { method: 'other', amount: 999 }));
+  assert.equal(r.status, 201);
+  assert.equal(r.body.recorded, true);
+  assert.equal((await s.db`SELECT count(*) n FROM orders`)[0].n, 0);
+  const [rec] = await s.db`SELECT concept, amount_cents FROM records`;
+  assert.deepEqual({ ...rec }, { concept: '1 café', amount_cents: 3000 });
+  s.close();
+});
+
+test('cashier.html: no menu, prices or amount math in the browser; it sends lines', () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  assert.doesNotMatch(html, /const MENU/);
+  assert.doesNotMatch(html, /Math\.min\(total/);
+  assert.doesNotMatch(html, /id="demo"/);
+  assert.match(html, /api\('\/catalog'\)/);
+  assert.match(html, /lines: ticketLines\(\)/);
+});
+
+// H4: the cashier says honestly where the ticket came from; a late response never overwrites an edited ticket.
+test('GET /api/catalog tells the UI whether the agent has AI (and which model), never the key or the budget', async () => {
+  const s = await start([], { agentOpts: { config: { apiKey: 'k-for-test-only', model: 'm/x', dailyBudget: 5, maxCall: 1 } } });
+  const { body } = await s.f('/api/catalog');
+  assert.deepEqual(body.agent, { ai: true, model: 'm/x' });
+  assert.doesNotMatch(JSON.stringify(body), /k-for-test-only|dailyBudget|maxCall/);
+  s.close();
+  const s2 = await start([], { agentOpts: { config: {} } });
+  assert.deepEqual((await s2.f('/api/catalog')).body.agent, { ai: false, model: null });
+  s2.close();
+});
+
+test('cashier.html: label from the server notice, OpenRouter warning, version token, text-only rendering', () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  assert.match(html, /notice = p\.notice/);
+  assert.match(html, /OpenRouter recibe el texto/);
+  assert.match(html, /mine !== ver/);
+  assert.match(html, /edit\(\); qty\[i\.id\]/); // editing a line invalidates the pending proposal
+  assert.doesNotMatch(html, /innerHTML\s*=\s*[^'\s]|insertAdjacentHTML|outerHTML/); // only `innerHTML = ''` (clearing) is allowed
+});
+
+test('cashier.html: editing a complete proposal blocks «Cobrar» until it is confirmed again (Codex in PR #19)', () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  // Runs the page's own ticket state and gate in a sandbox with stub buttons.
+  const code = html.slice(html.indexOf('let agentInfo'), html.indexOf('function paintAgent'));
+  const els = {}, $ = (id) => (els[id] ??= { disabled: false, textContent: '' });
+  const run = (src) => vm.runInContext(src, ctx), ctx = vm.createContext({ $ });
+  run(code + ';globalThis.s = { edit, gate, set: (v) => { proposed = v.proposed; blocked = v.blocked; doubts = v.doubts; }, get blocked() { return blocked; }, get doubts() { return doubts; } };');
+  run('s.set({ proposed: true, blocked: false, doubts: [] }); s.gate();');
+  assert.equal($('cobrar').disabled, false); // a complete proposal can be charged
+  run('s.edit(); s.gate();');
+  assert.equal(run('s.blocked'), true);
+  assert.equal($('cobrar').disabled, true);
+  assert.equal($('otro').disabled, true);
+  assert.equal(run('s.doubts.length'), 1); // the box with «Confirmar ticket» says why
+  run('s.set({ proposed: false, blocked: false, doubts: [] }); s.edit(); s.gate();'); // a ticket built by hand needs no confirmation
+  assert.equal($('cobrar').disabled, false);
 });

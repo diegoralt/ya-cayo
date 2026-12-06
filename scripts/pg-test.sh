@@ -13,7 +13,7 @@ docker info >/dev/null 2>&1 || { echo "ERROR: Docker no está arrancado"; exit 1
 docker rm -f "$NOMBRE" >/dev/null 2>&1 || true
 sleep 1; docker volume rm -f "$NOMBRE-data" >/dev/null
 docker run -d --rm -v "$NOMBRE-data:/var/lib/postgresql/data" --name "$NOMBRE" \
-  -e POSTGRES_PASSWORD="$PW" -p "127.0.0.1:$PUERTO:5432" postgres:16 >/dev/null
+  -e POSTGRES_PASSWORD="$PW" -p "127.0.0.1:$PUERTO:5432" postgres:16 -c max_connections=300 >/dev/null # cada prueba abre su propia base y pool
 
 # Readiness real: el contenedor reinicia una vez tras el init, así que se exige una consulta que responda.
 i=0

@@ -117,7 +117,7 @@ async function load() {
   try { const r = await fetch('/api/payment/' + encodeURIComponent(token)); if (r.status === 404) { notFound = true; return paint(); } if (!r.ok) throw 0; v = await r.json(); failed = false; } catch { failed = true; }
   busy = false; paint();
 }
-load(); setInterval(load, 2000); setInterval(paint, 1000);
+load(); setInterval(load, 4000); setInterval(paint, 1000); // 4 s: cashier + 3 payers + thank-you page ≈ 1.85 req/s, under the 2 req/s stage throttle
 </script>
 </body>
 </html>

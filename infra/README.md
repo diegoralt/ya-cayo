@@ -1,0 +1,38 @@
+# Infraestructura AWS (bounty WordPress)
+
+CDK en Python. Plan: `docs/changes/2026-12-01-wordpress-bounty/plan.md`. Nada de esto se despliega sin aprobación de Diego.
+
+## Comandos (desde la raíz)
+- `sh scripts/py-test.sh`: pruebas de los candados de costo (`infra/tests/`) y `cdk synth`. No necesita cuenta de AWS.
+- `node --test` sigue cubriendo el servicio actual (Vercel/Postgres) y los contratos HTTP de `test/contracts/http.json`.
+- Despliegue (H4, con aprobación en cada paso): `cd infra && npx aws-cdk@2.1149.0 bootstrap --profile yacayo` y `npx aws-cdk@2.1149.0 deploy --profile yacayo --parameters AlertEmail=<correo>`. El correo no se guarda en el repo.
+
+## Parámetros (los crea Diego antes del deploy, fuera del repo)
+SecureString con la clave `aws/ssm`, uno por valor: `pey-api-key`, `webhook-secret` (mismo valor que en Vercel; el webhook sigue en Vercel hasta H6), `pin` y `store-secret` (secreto propio de la tienda WooCommerce, `whsec_` + 32 bytes en base64; nunca el del webhook de pey; el mismo valor va en los ajustes del plugin, ver `wordpress/README.md`). Ejemplo, sin dejar el valor en el historial: `read -rs v && aws ssm put-parameter --profile yacayo --type SecureString --name /yacayo/pin --value "$v"; unset v`. `store-secret` es opcional (sin él solo `/api/store` da 404). Sin los otros tres `/health` responde, el resto da 500 y el barrido falla (se ve en sus logs). `CHARGE_MODE` no se define: la Lambda cobra $0.01 (modo `test`).
+
+## Inventario y costo estimado
+Cuenta en plan PAID sin créditos: solo cuentan los límites siempre gratuitos. Uso esperado del hackatón: cientos a pocos miles de llamadas al mes.
+
+| Recurso | Uso esperado | Límite gratuito | Estimado/mes |
+|---|---|---|---|
+| Lambda `Router` (256 MB, arm64, 28 s; API y barrido) | < 10 mil llamadas + 8,640 barridos | 1 M invocaciones y 400 mil GB-s (siempre) | $0 |
+| EventBridge Scheduler `Sweep` (cada 5 min, sin reintentos: ni del Scheduler ni de la invocación asíncrona de Lambda) | 8,640 invocaciones | 14 M invocaciones (siempre) | $0 |
+| HTTP API (stage `$default`, 2 req/s, ráfaga 10) | < 10 mil llamadas | sin capa siempre gratuita: $1 por millón | < $0.01 |
+| DynamoDB `Table` (aprovisionada 10 RCU/10 WCU fijas, TTL) | < 10 mil lecturas/escrituras | 25 RCU, 25 WCU y 25 GB por cuenta (siempre; bajo demanda no tendría capa gratuita) | $0 |
+| CloudWatch Logs (7 días) | MB | 5 GB (siempre) | $0 |
+| KMS, clave administrada `aws/ssm` (un `Decrypt` por parámetro leído en cada arranque en frío) | peor caso ≈ 35 mil (un arranque en frío por barrido × 4 parámetros) | 20 mil solicitudes/mes (siempre) | < $0.05 ($0.03 por 10 mil) |
+| SSM Parameter Store estándar (`/yacayo/pey-api-key`, `/yacayo/webhook-secret`, `/yacayo/pin`, `/yacayo/store-secret`) | 4 SecureString, clave `aws/ssm` | gratis | $0 |
+| AWS Budgets `yacayo-stack-monthly` | 1 presupuesto sin acciones | gratis | $0 |
+| Bucket S3 y rol del bootstrap de CDK | KB de assets | sin capa siempre gratuita | < $0.01 |
+
+| Transferencia saliente (respuestas de la API) | < 1 GB | 100 GB/mes compartidos por toda la cuenta (siempre) | $0 |
+
+**Peor caso por abuso:** el throttling acota la API a 2 req/s ≈ 5.2 M llamadas/mes. HTTP API cobra cada llamada en bloques de 512 KB de cuerpo y acepta hasta 10 MB, y el tope de 64 KiB (`MAX_BODY` en `backend/router.py`) lo aplica la Lambda, **después** de que API Gateway ya contó la llamada: un anónimo que mande cuerpos de 10 MB a `POST /webhook` suma 20 bloques por llamada, 2 × 2,592,000 s × 20 ≈ 104 M bloques ≈ $104/mes de API Gateway (con cuerpos de 4 MiB, ≈ $41; con cuerpos pequeños, ≈ $5.2), más ≈ $0.84 de invocaciones de Lambda por encima del millón gratuito. HTTP API no permite rechazar un cuerpo grande antes del punto facturable (solo WAF delante, con CloudFront o una REST API, ≥ $6/mes fijos): **riesgo residual aceptado por Diego el 2026-12-05**, acotado por las alertas de presupuesto y el corte manual de abajo (`backend/tests/test_capacity.py` recalcula esta cifra desde `infra/stack.py`). Transferencia: la respuesta pública más grande es `GET /` (la caja, 34,917 B sin comprimir); la Lambda sirve las tres páginas siempre en gzip (12,187 B la caja, 4,498 B `pay`, 1,106 B `voice.js`; `backend/router.py`, sin depender del `Accept-Encoding` del cliente), así que 5.2 M × ~12.7 KB con cabeceras ≈ 66 GB/mes, dentro de los 100 GB gratuitos si la cuenta no transfiere nada más (sin gzip serían ≈ 184 GB, ≈ $7.50 de excedente a $0.09/GB). Si esos 100 GB ya estuvieran consumidos, el tope sería ≈ $5.90 adicionales. Proyección, no facturación observada. Los presupuestos de la cuenta (`yacayo-zero-spend`, `yacayo-monthly-1usd`) y el del stack avisan mucho antes.
+
+Excluido a propósito (cobra): NAT Gateway, Lambda en VPC, Secrets Manager, llaves KMS propias, réplicas de DynamoDB, concurrencia reservada (la cuenta solo admite 10 ejecuciones simultáneas). `infra/tests/test_stack.py` falla si aparecen o si falta un candado.
+
+## Si llega una alerta de presupuesto
+1. Revisa en Billing → Cost Explorer qué servicio cobra. Si es API Gateway con pocas llamadas y mucho cobro, son cuerpos grandes (abuso del peor caso): corta de inmediato (paso 2).
+2. Corta el tráfico sin perder datos: pon el throttling del stage en 0 (`THROTTLE` en `stack.py` y `deploy`) o desde consola, API Gateway → la API → Throttling. El barrido no pasa por la API: desactívalo en EventBridge Scheduler → `Sweep` → Disable.
+3. Si el cobro sigue: `cd infra && npx aws-cdk@2.1149.0 destroy --profile yacayo`. La tabla DynamoDB se conserva (`RETAIN`). Su capacidad aprovisionada (10/10) se cobra por hora aunque no tenga tráfico; sale en $0 solo mientras la cuenta no pase de 25 RCU/25 WCU. Cada `deploy` tras un `destroy` crea **otra** tabla de 10/10: la tercera ya se cobra. Antes de volver a desplegar, borra la conservada (`aws dynamodb delete-table --profile yacayo --table-name <nombre>`, tras respaldar lo que haga falta) o bájala a 1/1; bórrala también cuando sus datos ya no hagan falta.
+4. Al terminar el bounty: `destroy`, borrar la tabla y el stack `CDKToolkit` del bootstrap (y su bucket S3).

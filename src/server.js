@@ -4,9 +4,11 @@ import { timingSafeEqual, randomUUID } from 'node:crypto';
 import { openDb, createOrder, deliver, orderView, countFailure, refundAttempt, nowSec, recordOtherMethod, metrics } from './core.js';
 import { handleWebhook, reconcileOnRead, reconcileMarking, POST_WINDOW } from './reconciliation.js';
 import { createPeyClient } from './pey.js';
+import { CATALOG, CAP_CENTS, buildTicket, chargeModeOf, textTooLong } from './catalog.js';
+import { createAgent } from './agent.js';
 
 const MAX_BODY = 64 * 1024;
-export const CAP_CENTS = 5000; // demo: max $50
+export { CAP_CENTS };
 export const MAX_LIVE = 3;
 const MAX_FAILURES = 10, WINDOW_S = 60; // PIN: 10 failures per minute per IP (counter in the DB, shared across instances)
 // Dev/tests only: on Vercel the pages are static (vercel.json). Only these two; never the repo directory.
@@ -49,7 +51,10 @@ const cashierView = ({ transactions, ...v }) => ({ ...v, transactions: transacti
 const applyHeaders = (res) => { for (const [k, v] of Object.entries(SECURITY)) res.setHeader(k, v); };
 
 // handler(req, res) without its own server: used by api/index.js on Vercel and by createAppServer in dev/tests.
-export function createHandler({ db, pey, secret, pin, holder = '[titular por declarar]', fee = 0.03, onVercel = !!process.env.VERCEL }) {
+// chargeMode: 'test' (default, charges $0.01) or 'live' (charges the amount); see src/catalog.js.
+export function createHandler({ db, pey, secret, pin, holder = '[titular por declarar]', fee = 0.03, onVercel = !!process.env.VERCEL, chargeMode: mode, agentOpts }) {
+  const chargeMode = chargeModeOf(mode);
+  const propose = createAgent({ db, ...agentOpts }); // AI only with its env config; otherwise rules
   return async (req, res) => {
     applyHeaders(res);
     try {
@@ -78,6 +83,13 @@ export function createHandler({ db, pey, secret, pin, holder = '[titular por dec
       if (!equal(req.headers['x-pin'], pin)) return json(res, 401, { error: 'PIN incorrecto' });
       await refundAttempt(db, ip, f.until); // good PIN: it does not count as a failure
       if (req.method === 'GET' && path === '/api/metrics') return json(res, 200, { ...(await metrics(db, fee)), fee });
+      if (req.method === 'GET' && path === '/api/catalog') return json(res, 200, { items: CATALOG, chargeMode, capCents: CAP_CENTS, agent: propose.info });
+      if (req.method === 'POST' && path === '/api/agent') {
+        // Proposes ticket lines only (AI if configured, else rules); the cashier confirms and /api/orders prices them again.
+        const text = JSON.parse((await readBody(req)) || '{}')?.text;
+        if (textTooLong(text)) return json(res, 400, { error: 'texto de hasta 300 caracteres' }); // never truncated: it could drop products
+        return json(res, 200, await propose(text, { chargeMode }));
+      }
       if (req.method === 'GET' && path === '/api/orders') {
         // Candidates to reconcile: every order inside the window, not only the 20 shown.
         const candidates = await db`SELECT id, qr_id, status, expires_at FROM orders WHERE qr_id IS NOT NULL AND expires_at + ${POST_WINDOW} >= ${nowSec()} ORDER BY id DESC`;
@@ -90,11 +102,23 @@ export function createHandler({ db, pey, secret, pin, holder = '[titular por dec
       }
       if (req.method === 'POST' && path === '/api/orders') {
         const b = JSON.parse((await readBody(req)) || '{}');
-        const cents = Math.round(Number(b.amount) * 100);
-        const concept = String(b.concept ?? '').trim().slice(0, 100);
-        if (!concept || !Number.isFinite(cents) || cents < 1) return json(res, 400, { error: 'concepto y monto > 0' });
-        if (cents > CAP_CENTS) return json(res, 400, { error: 'tope de la demo: $50' });
-        if (b.method === 'other') { await recordOtherMethod(db, concept, cents); return json(res, 201, { recorded: true }); }
+        let concept, cents;
+        if (b.lines !== undefined) {
+          // Catalog ticket: amount and concept come only from the server catalog; the client's are ignored.
+          // Invalid lines are rejected, never downgraded to a manual charge.
+          const t = buildTicket(b.lines, { chargeMode });
+          if (t.error) return json(res, 400, { error: t.error });
+          if (b.method === 'other') { await recordOtherMethod(db, t.concept, t.listCents); return json(res, 201, { recorded: true }); }
+          ({ concept, chargeCents: cents } = t);
+        } else {
+          // Manual charge (labeled in the UI): free concept and amount, same cap; in 'test' it charges $0.01.
+          cents = Math.round(Number(b.amount) * 100);
+          concept = String(b.concept ?? '').trim().slice(0, 100);
+          if (!concept || !Number.isFinite(cents) || cents < 1) return json(res, 400, { error: 'concepto y monto > 0' });
+          if (cents > CAP_CENTS) return json(res, 400, { error: 'tope de la demo: $50' });
+          if (b.method === 'other') { await recordOtherMethod(db, concept, cents); return json(res, 201, { recorded: true }); }
+          if (chargeMode !== 'live') cents = 1;
+        }
         const attempt = /^[\w-]{8,64}$/.test(b.attempt ?? '') ? b.attempt : randomUUID(); // stable key of the charge: a retry does not duplicate the QR
         const r = await createOrder(db, pey, { concept, amountCents: cents, attempt, maxLive: MAX_LIVE }); // the server fixes the amount in the QR
         if (r.full) return json(res, 409, { error: `máximo ${MAX_LIVE} cobros vivos` });
@@ -127,6 +151,7 @@ export function createAppServer(opts) {
     const path = req.url.split('?')[0];
     if (req.method === 'GET' && path === '/') return html(res, 'cashier.html');
     if (req.method === 'GET' && /^\/pay\/[\w-]+$/.test(path)) return html(res, 'pay.html');
+    if (req.method === 'GET' && path === '/voice.js') { applyHeaders(res); return res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8' }).end(page('voice.js')); }
     return handler(req, res);
   });
   srv.headersTimeout = 10_000; srv.requestTimeout = 15_000; // ponytail: cuts slow connections (slowloris) if something arrives without a proxy
@@ -143,5 +168,5 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const port = Number(process.env.PORT ?? 8787);
   const host = process.env.HOST ?? '127.0.0.1'; // only the local tunnel; never 0.0.0.0 unless explicitly decided
   const fee = Number(process.env.CARD_FEE_RATE ?? 0.03);
-  createAppServer({ db, pey, secret, pin, holder: process.env.HOLDER_NAME || undefined, fee }).listen(port, host, () => console.log(`ya-cayo listening on ${host}:${port}`));
+  createAppServer({ db, pey, secret, pin, holder: process.env.HOLDER_NAME || undefined, fee, chargeMode: process.env.CHARGE_MODE }).listen(port, host, () => console.log(`ya-cayo listening on ${host}:${port}`));
 }
