@@ -53,7 +53,7 @@ class Package(unittest.TestCase):
         root = Path(lambda_package())
         files = {str(p.relative_to(root)) for p in root.rglob("*") if p.is_file()}
         self.assertEqual({f for f in files if f.startswith("public/")}, {"public/cashier.html", "public/pay.html", "public/voice.js"})
-        self.assertTrue({"router.py", "core.py", "catalog.py", "pey.py", "reconciliation.py"} <= files)
+        self.assertTrue({"router.py", "core.py", "catalog.py", "pey.py", "reconciliation.py", "agent.py"} <= files)
         self.assertTrue(all(f.endswith(".py") and "/" not in f for f in files if not f.startswith("public/")), files)
 
 
@@ -68,6 +68,12 @@ class Wiring(unittest.TestCase):
         for fn in self.t.find_resources("AWS::Lambda::Function").values():
             self.assertLess(fn["Properties"]["Timeout"], 30)  # HTTP API integrations time out at 30 s
         self.t.has_resource_properties("AWS::ApiGatewayV2::Route", {"RouteKey": "$default"})
+
+    def test_agent_settings_and_no_key_in_the_environment(self):
+        env = next(iter(self.t.find_resources("AWS::Lambda::Function").values()))["Properties"]["Environment"]["Variables"]
+        self.assertEqual({k: v for k, v in env.items() if k.startswith("AGENT_")}, {
+            "AGENT_MODEL": "mistralai/mistral-nemo", "AGENT_DAILY_BUDGET_MICROUSD": "100000", "AGENT_MAX_CALL_MICROUSD": "50"})
+        self.assertFalse([k for k in env if "KEY" in k or "OPENROUTER" in k])
 
     def test_sweep_every_5_minutes_without_retries(self):
         self.t.has_resource_properties("AWS::Scheduler::Schedule", {

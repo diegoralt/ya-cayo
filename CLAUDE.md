@@ -11,7 +11,7 @@ Proyecto del Cursor Hackatón México (CDMX, 14-nov-2026) con la API de pey. Tra
 Pruebas con Postgres real: `sh scripts/pg-test.sh` (requiere Docker) antes de `node --test`. Barrido antes de cada push: `sh scripts/secrets-sweep.sh`.
 
 ## Fechas (CDMX)
-- **1.er corte: domingo 15-nov-2026, 1:00 PM**. **2.º corte: sábado 12-dic-2026, 23:59** (el 14-dic son los resultados).
+- **1.er corte: domingo 15-nov-2026, 1:00 PM**. **2.º corte: martes 15-dic-2026** (resultados el 19-dic; anuncio de AI Builders México del 7-dic, que no dice la hora: antes era 23:59).
 - CLABE propia verificada, pero producción sigue con la CLABE de prueba: sin otra cuenta CoDi no hay con qué probar.
 
 ## 🔓 Repo PÚBLICO obligatorio

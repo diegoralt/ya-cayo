@@ -61,10 +61,13 @@ class YaCayoStack(cdk.Stack):
             timeout=cdk.Duration.seconds(28),
             log_group=log_group,
             # CHARGE_MODE unset = 'test' ($0.01): the misconfiguration that moves the least money.
-            environment={"TABLE_NAME": table.table_name, "SSM_PREFIX": SSM_PREFIX},
+            # AGENT_*: not secrets (the key is /yacayo/openrouter-api-key in SSM; without it the agent uses rules).
+            # Amounts in micro-USD: 50 reserved per call, 100000 (US$0.10) per 24 h.
+            environment={"TABLE_NAME": table.table_name, "SSM_PREFIX": SSM_PREFIX, "AGENT_MODEL": "mistralai/mistral-nemo",
+                         "AGENT_DAILY_BUDGET_MICROUSD": "100000", "AGENT_MAX_CALL_MICROUSD": "50"},
         )
         table.grant_read_write_data(fn)
-        # SecureString with the AWS managed key aws/ssm: no kms:Decrypt grant needed. Names: pey-api-key, webhook-secret, pin.
+        # SecureString with the AWS managed key aws/ssm: no kms:Decrypt grant needed. Names: pey-api-key, webhook-secret, pin; optional: store-secret, openrouter-api-key.
         fn.add_to_role_policy(iam.PolicyStatement(
             actions=["ssm:GetParameter", "ssm:GetParameters"],
             resources=[self.format_arn(service="ssm", resource="parameter", resource_name=SSM_PREFIX.strip("/") + "/*")],

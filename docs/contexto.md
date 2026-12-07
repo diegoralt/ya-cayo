@@ -13,6 +13,7 @@
 ## ⚠️ Fechas contradictorias (preguntar mañana a los organizadores)
 - Correo: entrega por formulario a más tardar **domingo 15-nov 1:00 PM CDMX**.
 - Reglas del sitio: postulación 10-dic 23:59, entrega **12-dic 23:59**, resultados 14-dic. Bounties publicados a más tardar 30-nov.
+- **Nuevas fechas (anuncio de AI Builders México, 7-dic):** entrega de proyectos **15-dic** y ganadores **19-dic**; sustituyen al 12 y 14-dic. El anuncio no dice la hora ni si cambió la postulación.
 - Tratar la del correo como la vigente hasta confirmar.
 
 ## Reto

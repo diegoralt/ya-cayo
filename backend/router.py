@@ -1,5 +1,5 @@
 """HTTP API v2 router for the cashier/payer API (port of src/server.js over core.py).
-Contracts: test/contracts/http.json. /api/agent is rules only (no AI on AWS). Pages: only /, /pay/<token> and /voice.js (as vercel.json).
+Contracts: test/contracts/http.json. /api/agent: agent.py (rules without configuration or key). Pages: only /, /pay/<token> and /voice.js (as vercel.json).
 The IP comes only from requestContext.http.sourceIp (API Gateway sets it; client headers are forgeable)."""
 import base64
 import functools
@@ -14,7 +14,8 @@ import uuid
 from decimal import Decimal
 from pathlib import Path
 
-from catalog import CAP_CENTS, CATALOG, build_ticket, charge_mode_of, propose_by_rules, shape_proposal, text_too_long
+from agent import Agent, config_from_env
+from catalog import CAP_CENTS, CATALOG, build_ticket, charge_mode_of, text_too_long
 from core import count_failure, create_order, deliver, get_order, metrics, now_sec, order_by, order_view, qr_image, \
     recent_orders, record_other_method, refund_attempt
 from reconciliation import handle_webhook, reconcile_marking, reconcile_on_read, sweep
@@ -133,9 +134,10 @@ def _js_round_cents(amount):
     return math.floor(x + 0.5) if math.isfinite(x) else None
 
 
-def make_handler(db, pey, secret, pin, holder="[titular por declarar]", fee=0.03, charge_mode=None, log=None, store_secret=None):
+def make_handler(db, pey, secret, pin, holder="[titular por declarar]", fee=0.03, charge_mode=None, log=None, store_secret=None, agent=None):
     charge_mode = charge_mode_of(charge_mode)  # unknown = 'test' ($0.01)
     log = log or (lambda m: print(m, file=sys.stderr))
+    agent = agent or Agent(db)  # no key: rules
     # ponytail: per-instance metrics cache, dropped on every state change this instance makes; changes made by another
     # instance or by the sweep show up within METRICS_TTL_S. A shared cache item if that lag ever matters.
     cached = {"at": None, "v": None}
@@ -143,7 +145,7 @@ def make_handler(db, pey, secret, pin, holder="[titular por declarar]", fee=0.03
     def stale():
         cached["at"] = None
 
-    def route(event):
+    def route(event, context):
         http = event["requestContext"]["http"]
         method, path = http["method"], event.get("rawPath") or http["path"]
         headers = {k.lower(): v for k, v in (event.get("headers") or {}).items()}
@@ -183,13 +185,14 @@ def make_handler(db, pey, secret, pin, holder="[titular por declarar]", fee=0.03
                 cached.update(at=now, v={**metrics(db, fee), "fee": fee})
             return _resp(200, cached["v"])
         if method == "GET" and path == "/api/catalog":
-            return _resp(200, {"items": CATALOG, "chargeMode": charge_mode, "capCents": CAP_CENTS, "agent": {"ai": False, "model": None}})
+            return _resp(200, {"items": CATALOG, "chargeMode": charge_mode, "capCents": CAP_CENTS, "agent": agent.info()})
         if method == "POST" and path == "/api/agent":
             # Proposes ticket lines only; the cashier confirms and /api/orders prices them again.
             text = _json(event).get("text")
             if text_too_long(text):
                 return _resp(400, {"error": "texto de hasta 300 caracteres"})  # never truncated: it could drop products
-            return _resp(200, shape_proposal(propose_by_rules(text), charge_mode))
+            remaining = context and (lambda: context.get_remaining_time_in_millis() / 1000)
+            return _resp(200, agent.propose(text, charge_mode, remaining))
         if method == "GET" and path == "/api/orders":
             # Capacity (10 RCU/WCU provisioned, polled every 2 s; budget in backend/tests/test_capacity.py): an eventually
             # consistent listing of what is shown, and reconciliation only of pending charges live or just expired (each
@@ -251,7 +254,7 @@ def make_handler(db, pey, secret, pin, holder="[titular por declarar]", fee=0.03
 
     def handle(event, context=None):
         try:
-            return route(event)
+            return route(event, context)
         except TooLarge:
             return _resp(413)
         except BadRequest:
@@ -262,6 +265,16 @@ def make_handler(db, pey, secret, pin, holder="[titular por declarar]", fee=0.03
     return handle
 
 
+def _key_loader(ssm, name):
+    """load_key for Agent: None only if the parameter does not exist; anything else raises (unknown, not absent)."""
+    def load():
+        try:
+            return ssm.get_parameter(Name=name, WithDecryption=True)["Parameter"]["Value"]
+        except ssm.exceptions.ParameterNotFound:
+            return None
+    return load
+
+
 _app = None  # {"db", "pey", "http"}; built once per Lambda instance
 
 
@@ -269,6 +282,7 @@ def _load():
     global _app
     if _app is None:
         import boto3
+        from botocore.config import Config
         from core import Db
         from pey import PeyClient
         p = os.environ["SSM_PREFIX"]
@@ -280,10 +294,13 @@ def _load():
             store_secret = get("store-secret")
         except ssm.exceptions.ParameterNotFound:
             store_secret = None  # optional: without it only /api/store answers 404; cashier, payer and sweep keep working
+        # The AI key is optional and read lazily by the agent with a client of its own that gives up fast: a missing or
+        # slow parameter never delays webhook, store, payer or sweep.
+        quick = boto3.client("ssm", config=Config(connect_timeout=2, read_timeout=2, retries={"total_max_attempts": 1}))
         _app = {"db": db, "pey": pey,
                 "http": make_handler(db, pey, get("webhook-secret"), get("pin"), os.environ.get("HOLDER_NAME") or "[titular por declarar]",
                                      float(os.environ.get("CARD_FEE_RATE", "0.03")), os.environ.get("CHARGE_MODE"),
-                                     store_secret=store_secret)}
+                                     store_secret=store_secret, agent=Agent(db, config_from_env(os.environ), _key_loader(quick, p + "openrouter-api-key")))}
     return _app
 
 
