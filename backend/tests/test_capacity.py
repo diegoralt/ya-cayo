@@ -3,7 +3,7 @@ Measured on DynamoDB Local with ReturnConsumedCapacity (it bills eventual reads 
 write still costs 1 WCU in AWS, so the meter counts it. Real pey sizes: qrImage ~4.7 KB, qrString ~0.5 KB.
 Load modeled: the cashier polls /api/orders and /api/metrics every 2 s (public/cashier.html; metrics are cached per
 instance for METRICS_TTL_S, so they add their full cost once per TTL), up to 3 payer pages every 4 s (public/pay.html, one per
-live charge) and one WooCommerce thank-you page every 10 s."""
+live charge), one WooCommerce thank-you page every 10 s and one AI capture every 10 s."""
 import base64
 import hashlib
 import hmac
@@ -17,6 +17,7 @@ from pathlib import Path
 import core
 import store
 from helpers import FakePey, new_db, paid
+from agent import Agent
 from router import METRICS_TTL_S, make_handler
 from test_store import STORE_SECRET
 
@@ -66,6 +67,7 @@ PIN = "1234"
 CASHIER = (8, 6)
 PAYER = (3, 1)
 STATUS = (4, 1)
+AGENT = (0, 6)  # PIN count and refund, lock, spend (two writes inside a live window), release
 METRICS = (12, 2)  # one uncached /api/metrics with 50 orders (whole ORDER and RECORD partitions) plus the PIN
 PROVISIONED = 10
 
@@ -111,7 +113,9 @@ class Capacity(unittest.TestCase):
         store.create(self.db, self.pey, "7", "wc_order_cap7", 100, now=now - 30, max_live=None)  # a WooCommerce order, live
         self.m = Meter(self.db.c)
         self.db.c = self.m
-        self.h = make_handler(self.db, self.pey, "whsec_AAAA", PIN, store_secret=STORE_SECRET)
+        reply = 200, json.dumps({"choices": [{"message": {"content": '{"lines":[{"id":"cafe","qty":1}]}'}}]}).encode()
+        ai = Agent(self.db, {"model": "m", "daily": 100_000, "max_call": 50}, lambda: "k", send=lambda *a: reply)
+        self.h = make_handler(self.db, self.pey, "whsec_AAAA", PIN, store_secret=STORE_SECRET, agent=ai)
 
     def cost(self, event_fn, n=5):
         assert self.h(event_fn())["statusCode"] == 200  # warm: the first call takes the leases
@@ -141,6 +145,8 @@ class Capacity(unittest.TestCase):
                 token = core.recent_orders(self.db, 1)[0]["token"]
                 payer = self.cost(self.get(f"/api/payment/{token}", {}))
                 status = self.cost(self.status_event)
+                capture = self.cost(lambda: {"requestContext": {"http": {"method": "POST", "path": "/api/agent", "sourceIp": "203.0.113.7"}},
+                                             "rawPath": "/api/agent", "headers": {"x-pin": PIN}, "body": '{"text":"un caf\\u00e9"}'})
                 self.m.r = self.m.w = 0
                 self.h(self.get("/api/orders/1/reconcile", {"x-pin": PIN})() | {"requestContext": {"http": {
                     "method": "POST", "path": "/api/orders/1/reconcile", "sourceIp": "203.0.113.7"}}})  # drops the cache
@@ -151,14 +157,14 @@ class Capacity(unittest.TestCase):
                 self.assertLessEqual(metrics[1], METRICS[1], "metrics WCU uncached")
                 cached = self.cost(self.get("/api/metrics", {"x-pin": PIN}))
                 self.assertEqual(cached[0], 0, "a cached /api/metrics reads nothing")
-                for got, cap, what in ((cashier, CASHIER, "cashier"), (payer, PAYER, "payer"), (status, STATUS, "status")):
+                for got, cap, what in ((cashier, CASHIER, "cashier"), (payer, PAYER, "payer"), (status, STATUS, "status"), (capture, AGENT, "agent")):
                     self.assertLessEqual(got[0], cap[0], f"{what} RCU per call")
                     self.assertLessEqual(got[1], cap[1], f"{what} WCU per call")
                 for i, unit in ((0, "RCU"), (1, "WCU")):
-                    per_s = (cashier[i] + cached[i]) / 2 + metrics[i] / METRICS_TTL_S + 3 * payer[i] / 4 + status[i] / 10
+                    per_s = (cashier[i] + cached[i]) / 2 + metrics[i] / METRICS_TTL_S + 3 * payer[i] / 4 + status[i] / 10 + capture[i] / 10
                     self.assertLess(per_s, PROVISIONED, f"{unit}/s with {n} orders: {per_s:.1f}")
                 print(f"capacity {n} orders: cashier {cashier}, metrics {metrics} uncached / {cached} cached, payer {payer}, "
-                      f"status {status} (RCU, WCU per call)")
+                      f"status {status}, agent {capture} (RCU, WCU per call)")
 
 
 if __name__ == "__main__":

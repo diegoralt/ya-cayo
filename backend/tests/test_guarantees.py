@@ -306,6 +306,15 @@ class Guarantees(unittest.TestCase):
         self.assertIsNone(reserve(self.db, f"recon:{r['id']}", 30, now=NOW + 4))
         self.assertTrue(reserve(self.db, f"recon:{r['id']}", 30, now=NOW + 5))
 
+    # sin rid el ítem del presupuesto no crece (cada escritura costaría más WCU que las aprovisionadas)
+    def test_spend_item_stays_small_without_rid(self):
+        reserve_spend(self.db, "spend", 1, 100, 3600, now=NOW, rid="r1")
+        for _ in range(3):
+            self.assertTrue(reserve_spend(self.db, "spend", 1, 100, 3600, now=NOW + 1))
+        self.assertEqual(self.db.get("LIMIT#spend")["rids"], {"r1"})
+        self.assertTrue(reserve_spend(self.db, "spend", 1, 100, 3600, now=NOW + 3600))
+        self.assertNotIn("rids", self.db.get("LIMIT#spend"))
+
     # reserva de gasto concurrente en el límite
     def test_concurrent_spend_reservation_at_cap(self):
         oks = burst(8, lambda _: reserve_spend(self.db, "spend", 30, 100, 3600, now=NOW))

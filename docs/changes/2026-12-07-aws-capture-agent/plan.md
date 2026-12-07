@@ -41,8 +41,8 @@
 El PR #32 se cierra sin mergear (2026-12-07); sus textos se rehacen sobre AWS en H5.
 
 ## Hitos
-- [ ] H1 agente y `reserve_spend` probados en local · valida: `sh scripts/py-test.sh`
-- [ ] H2 rutas, stack, capacidad y docs · valida: `node --test && sh scripts/py-test.sh`
+- [x] H1 agente y `reserve_spend` probados en local · valida: `sh scripts/py-test.sh`
+- [x] H2 rutas, stack, capacidad y docs · valida: `node --test && sh scripts/py-test.sh`
 - [ ] H3 revisión previa del diff, PR · valida: `sh scripts/secrets-sweep.sh` y revisión sin P0/P1
 - [ ] H4 desplegado y comprobado en el stage (manual: respuesta `source: 'ai'` en la caja)
 - [ ] H5 textos de entrega actualizados · valida: `node --test && sh scripts/py-test.sh`

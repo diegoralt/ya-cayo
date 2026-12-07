@@ -1,4 +1,4 @@
-"""Server-side catalog and rules-based capture (port of src/catalog.js; no AI on AWS).
+"""Server-side catalog and rules-based capture (port of src/catalog.js; the AI capture is in agent.py).
 The only source of prices: the cashier edits quantities, never prices. backend/tests/test_catalog.py runs the JS
 original through node and fails on any drift (catalog, tickets, proposals, text limit)."""
 import re
@@ -126,4 +126,4 @@ def shape_proposal(p, charge_mode="test", source="rules", notice="por reglas, si
 
 
 def text_too_long(t):
-    return not isinstance(t, str) or len(t.encode("utf-16-le")) // 2 > MAX_TEXT  # JS length counts UTF-16 units
+    return not isinstance(t, str) or len(t.encode("utf-16-le", "surrogatepass")) // 2 > MAX_TEXT  # JS length counts UTF-16 units

@@ -428,21 +428,23 @@ def release(db, key, owner):
 
 def reserve_spend(db, key, amount, cap, window, now=None, rid=None):
     """Spend budget in a fixed window from the first reservation. True if `amount` fit under `cap`; never given back.
-    `rid` identifies the reservation: retrying the same rid after an uncertain response never charges twice."""
+    `rid` identifies the reservation: retrying the same rid after an uncertain response never charges twice. Without it
+    nothing accumulates in the item (a set of rids grows past the 10 WCU of the table after a few hundred calls)."""
     if not isinstance(amount, int) or isinstance(amount, bool) or amount < 1 or amount > cap:
         return False
     now = now or now_sec()
-    rid = rid or str(uuid.uuid4())
     k = f"LIMIT#{key}"
+    mine = {"rs": {rid}} if rid else {}
     for _ in range(RETRIES):
-        if db.update(k, "SET #value = :a, expires_at = :e, rids = :rs, #ttl = :t", "attribute_not_exists(pk) OR expires_at <= :now",
-                     a=amount, e=now + window, rs={rid}, t=now + window + GC_AFTER, now=now):
+        if db.update(k, "SET #value = :a, expires_at = :e, #ttl = :t" + (", rids = :rs" if rid else " REMOVE rids"),
+                     "attribute_not_exists(pk) OR expires_at <= :now", a=amount, e=now + window, t=now + window + GC_AFTER, now=now, **mine):
             return True
-        if db.update(k, "SET #value = #value + :a ADD rids :rs", "expires_at > :now AND #value <= :lim AND NOT contains(rids, :rid)",
-                     a=amount, rs={rid}, rid=rid, lim=cap - amount, now=now):
+        if db.update(k, "SET #value = #value + :a" + (" ADD rids :rs" if rid else ""),
+                     "expires_at > :now AND #value <= :lim" + (" AND NOT contains(rids, :rid)" if rid else ""),
+                     a=amount, lim=cap - amount, now=now, **mine, **({"rid": rid} if rid else {})):
             return True
         cur = db.get(k)
-        if cur and rid in cur.get("rids", set()):
+        if rid and cur and rid in cur.get("rids", set()):
             return True  # an earlier try of this same reservation landed
         if cur and int(cur["expires_at"]) > now:
             return False  # over the cap in the live window
