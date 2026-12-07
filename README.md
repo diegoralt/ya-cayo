@@ -3,7 +3,7 @@
 Caja de mostrador que cobra con CoDi mediante la API de pey y solo da por pagado lo que el servidor confirma (webhook firmado + conciliación de respaldo contra pey al consultar). Una entrega por cobro; ninguna captura de pantalla cuenta como pago.
 
 - **Demo en vivo:** https://pey.drkingsia.com · **PIN de la caja: `147369`** (PIN de demo, solo para evaluar; se rota al terminar la evaluación).
-- **Prueba en 1 minuto:** abre la URL → escribe el PIN → en el asistente escribe «dos cafés y un pan» → **Proponer cobro** → **Cobrar con CoDi** (con «Cobro de prueba» marcado se cobra $0.01). Pasos completos y casos a revisar: [Cómo probar](#cómo-probar-para-el-jurado).
+- **Prueba en 1 minuto:** abre la URL → escribe el PIN → en «Agente de captura» escribe «dos cafés y un pan» → **Proponer cobro** → **Cobrar con CoDi** (la demo cobra $0.01; el total de lista es ilustrativo). Pasos completos y casos a revisar: [Cómo probar](#cómo-probar-para-el-jurado).
 - **Si la URL no responde:** la demo corre en Vercel (plan Hobby) con Postgres en Supabase (plan gratuito, que pausa proyectos inactivos); vuelve a intentar en unos minutos, o corre tu propia instancia con [Ejecutar en local](#ejecutar-en-local).
 - **Descripción e instrucciones de prueba:** `docs/entrega/`. Pruebas automáticas: `node --test`.
 
@@ -11,7 +11,7 @@ Caja de mostrador que cobra con CoDi mediante la API de pey y solo da por pagado
 **Demo pública:** https://pey.drkingsia.com · PIN de la caja: `147369`. Sin celular con CoDi puedes recorrer los pasos 1 a 3 y ver el video; el pago real cuesta $0.01 MXN.
 
 1. Abre la URL en un celular o tablet y escribe el PIN: verás la **caja**.
-2. En el asistente escribe «dos cafés y un pan» y pulsa **Proponer cobro** (por reglas, sin IA). Con «Cobro de prueba» marcado, el total de lista es ilustrativo y se cobra $0.01. Pulsa **Cobrar con CoDi**.
+2. En «Agente de captura» escribe «dos cafés y un pan» y pulsa **Proponer cobro** (lo arma el agente con IA; el rótulo dice «IA: OpenRouter · modelo» o, si la IA no responde, «por reglas, sin IA»). Ajusta cantidades si quieres; si hay dudas, **Cobrar** queda bloqueado hasta **Confirmar ticket**. El total de lista es ilustrativo y se cobra $0.01. Pulsa **Cobrar con CoDi**.
 3. Aparece el QR con cuenta regresiva de 6 minutos y el estado «Esperando confirmación». **Entregar** sigue desactivado: una captura de pantalla no cuenta como pago.
 4. Abre el **enlace del pagador** (bajo el QR) o escanea el QR con la app de tu banco con CoDi activo y paga $0.01.
 5. En unos segundos la caja muestra el sello **«Ya cayó»**, suena una alerta de voz y se habilita **Entregar**. La página del pagador dice «Pagaste».
@@ -36,6 +36,8 @@ Requiere Node ≥ 24 y un Postgres (por ejemplo, un proyecto de Supabase). `cp .
 | `DATABASE_URL` | sí | Conexión a Postgres con un rol **no administrador** (en Supabase, el pooler de **sesión**, puerto 5432; el transaccional 6543 cuelga a postgres.js). TLS obligatorio salvo en localhost. |
 | `PORT` | no | Puerto del servidor local (default `8787`; no aplica en Vercel). |
 | `CARD_FEE_RATE` | no | Supuesto de comisión de tarjeta para la recomendación de bono (default `0.03`). |
+| `CHARGE_MODE` | no | `test` (default: cobra $0.01 y el total de lista es ilustrativo) o `live` (cobra el total, máx. $50). |
+| `OPENROUTER_API_KEY`, `AGENT_MODEL`, `AGENT_DAILY_BUDGET_MICROUSD`, `AGENT_MAX_CALL_MICROUSD` | no | Agente con IA. Sin las cuatro, la captura es por reglas, sin IA. Pon también un límite de gasto en la propia key. |
 
 Nunca subas `.env`: está ignorado por git. Cada comercio usa su propia cuenta y API key.
 
@@ -52,11 +54,19 @@ Detalle verificado de la API y de los términos de pey: `docs/contexto.md`.
 ### Despliegue (Vercel + Supabase)
 La función `api/index.js` y los estáticos de `public/` se sirven desde Vercel (`vercel.json`); las variables de la tabla van en Vercel (Production) y la base es un proyecto de Supabase con RLS activo y el rol de la app sin privilegios de administrador. El dominio apunta con un CNAME **sin proxy** (DNS only). Hobby limita el uso a personal/no comercial: detalle y decisión en `docs/contexto.md`; evidencia del despliegue en `docs/changes/2026-11-15-hosting-vercel/despliegue.md`.
 
-## Versión 1 (este repositorio)
-Cobro con QR de monto fijo, confirmación por el servidor, entrega única, métricas medidas por el servidor y un asistente de captura **por reglas, sin IA** que propone concepto y total a partir de un texto como «dos cafés y un pan».
+## Agente de captura con IA
+La IA hace la captura del mostrador (autonomía del comercio: menos tecleo y menos montos a mano); el cajero y el servidor conservan cada decisión de dinero (control: precios del catálogo del servidor, confirmación humana, topes, pago solo confirmado por el servidor). Cubre solo los cobros CoDi iniciados en Ya Cayó; efectivo, tarjeta y transferencia siguen como hoy. La IA nunca cobra ni marca pagado o entregado.
 
-## Versión 2 (planeada, no implementada)
-Un agente con IA recibirá la lista de productos y piezas a cobrar, calculará el total y generará el cobro de pago para CoDi con la API de pey. Regla de diseño: el agente propone, el cajero confirma y el servidor decide; el agente no tiene herramientas para marcar pagado ni entregar, y el texto de los productos se trata como dato, nunca como instrucción.
+- **Qué hace:** de un texto como «dos cafés y un pan» propone productos y cantidades del catálogo del servidor. Modelo: `mistralai/mistral-nemo` vía OpenRouter.
+- **Qué no puede hacer:** poner precios, crear el cobro, marcar pagado ni entregar. El servidor valida la propuesta y calcula el monto desde el catálogo; el texto y los nombres se tratan como datos, nunca como instrucciones.
+- **Qué sale hacia terceros:** OpenRouter (y el proveedor que sirva el modelo) recibe el texto de captura y el `id` y nombre de los productos. Nunca PIN, credenciales, CLABE ni datos de pagos. No escribas datos personales.
+- **Respaldo:** sin key, sin presupuesto o si la IA falla, la caja propone por reglas y lo dice en pantalla.
+- **Medido:** corrida real de 10 frases (7-dic-2026, una pasada): el modelo elegido acertó 7 y las reglas 9, en frases parecidas a aquellas para las que se escribieron las reglas; la IA entendió la coloquial que las reglas no. En las 30 llamadas (3 modelos) ningún ticket equivocado salió como completo. Detalle: `docs/changes/2026-11-15-agente-v2/corrida-real.md`.
+- **Voz (opcional):** botón «🎙 Hablar» para dictar y confirmar el cobro hablando. El reconocimiento lo procesa el navegador (Chrome usa un servicio de Google). Probado solo con voz simulada, no con micrófono real.
+
+## WooCommerce y AWS
+- Plugin de pasarela para WooCommerce: `wordpress/README.md`.
+- Backend en Python sobre AWS (Lambda, HTTP API, DynamoDB, CDK): `backend/` e `infra/README.md`. Ensayado en AWS real el 6-dic-2026 con dos pagos de $0.01 confirmados por consulta a pey (`docs/changes/2026-12-01-wordpress-bounty/ensayo.md`). Ahí la captura es **por reglas, sin IA**; la IA corre solo en la demo de Vercel.
 
 ## Alcance
 Una instancia por comercio, con su propia cuenta y API key de pey. No es una plataforma multi-comercio ni cobra a nombre de terceros. Sin reembolso por API (la devolución es un registro manual). No es un producto oficial de pey ni de Banxico.
