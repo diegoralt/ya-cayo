@@ -62,17 +62,33 @@ Lo observado sin salida conservada: `cdk bootstrap` en `CREATE_COMPLETE`; `descr
 - Pey, cuenta de prueba de Adrian, «Ver Transacciones» (solo pagos exitosos): 06/12/26 14:53 y 14:55, $0,01 cada uno.
 - Caja de «Ya Cayó»: mostró «pagado» las dos veces (mensaje del servidor).
 
-## Pendiente (requiere sesión de AWS)
+## Verificación con sesión de AWS renovada (6-dic-2026, tarde; solo lectura)
 
-- [ ] `store-secret` legible por la Lambda (comprobación separada, sin publicar el valor; sin él solo `/api/store` responde 404).
-- [ ] Órdenes 2 y 3 en DynamoDB en `paid`, con una sola transacción cada una y sin duplicados.
-- [ ] `GET /transaction/codi/qr/<qr_id>` de ambas con el mismo resultado.
-- [ ] Qué ruta confirmó cada pago (barrido, lectura de la caja o página del pagador). El plan pide confirmación por polling.
-- [ ] Logs de la Lambda sin errores tras los pagos.
-- [ ] Evento repetido y entrega única (H4 del plan) y rollback del despliegue aislado.
-- [ ] Billing «después» (captura de Diego; no va al repo).
-- [ ] Ráfaga de creaciones con 10 WCU: sin throttling en AWS real.
-- [ ] Prueba de humo del plan (`py-test.sh --smoke`): el script **no existe**; los 3 `curl` de arriba lo sustituyen o hay que crearlo.
+Salidas saneadas (sin cuenta, correo, claves ni identificadores de transacción):
+```
+orden 1  pending  1 centavo  creada 00:21:26  vence 00:27:26  txs 0
+orden 2  paid     1 centavo  creada 14:52:45  vence 14:58:45  txs 1 (valid)
+orden 3  paid     1 centavo  creada 14:54:35  vence 15:00:35  txs 1 (valid)
+guardas: TX# = 2, DELIVERY# = 0
+pey GET /transaction/codi/qr/<qr_id> (órdenes 2 y 3): 1 item cada una, status PAID, amount 0.01
+orden 2: pago en pey 14:53:32, paid_at 14:53:32, confirmed_at 14:53:35 (3 s)
+orden 3: pago en pey 14:55:07, paid_at 14:55:07, confirmed_at 14:55:08 (1 s)
+POST /api/store sin firma -> 401 (con store-secret ausente sería 404)
+Logs 14:00-16:00 CDMX: sin ERROR, Traceback ni AccessDenied
+Billing después (captura de Diego, fuera del repo): costo acumulado 0,00 US$, 3 presupuestos OK, sin anomalías
+```
+
+- Cada pago se contó una sola vez: 2 pagos, 2 guardas `TX#`, 1 transacción por orden.
+- La confirmación se registró 1–3 s después del pago, por polling y sin webhook. **La ruta concreta (lectura de la caja o del pagador, o una ejecución del barrido que coincidió) NO está verificada**: ambas usan la misma conciliación y `confirmed_at` no registra el origen. Para acreditar el barrido hace falta el pendiente «barrido sin página abierta».
+- `store-secret` está cargado y legible por la Lambda.
+
+## Pendiente
+
+- [ ] Entrega única y evento repetido: marcar entrega de una orden pagada en la caja (con el PIN) y repetirla. `DELIVERY#` sigue en 0.
+- [ ] Barrido programado: que un pago se confirme sin ninguna página abierta.
+- [ ] Rollback del despliegue aislado.
+- [ ] Ráfaga de creaciones con 10 WCU sin throttling en AWS real (puede generar cobros reales: requiere confirmación de Diego).
+- [ ] Prueba de humo del plan (`py-test.sh --smoke`): el script **no existe**; decidir entre crearlo o aceptar los `curl` de arriba.
 
 ## Notas
 
