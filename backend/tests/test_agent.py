@@ -2,12 +2,17 @@
 secrets and isolation. OpenRouter is a fake `send` or a local socket server; never the network."""
 import http.client
 import json
+import os
 import socket
 import subprocess
 import threading
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
+
+import boto3
+from botocore.stub import Stubber
 
 import agent
 import router
@@ -231,6 +236,44 @@ class Routes(unittest.TestCase):
         self.assertEqual(json.loads(call("POST", "/api/agent", body=text)["body"])["source"], "ai")
         self.assertEqual((len(loads), len(sent)), (1, 1))
         self.assertEqual(call("POST", "/api/agent", body=b'{"text":"\\ud800"}')["statusCode"], 200)
+
+
+class LambdaWiring(unittest.TestCase):
+    def client(self):
+        return boto3.client("ssm", region_name="us-east-1", aws_access_key_id="local", aws_secret_access_key="local")
+
+    def test_missing_parameter_is_not_a_failed_read(self):
+        ssm = self.client()
+        load = router._key_loader(ssm, "/yacayo/openrouter-api-key")
+        with Stubber(ssm) as s:
+            s.add_client_error("get_parameter", "ParameterNotFound")
+            self.assertIsNone(load())
+            s.add_client_error("get_parameter", "AccessDeniedException")
+            with self.assertRaises(ssm.exceptions.ClientError):
+                load()
+
+    def test_cold_start_does_not_read_the_ai_key(self):
+        read, configs = [], []
+
+        class Ssm:
+            exceptions = self.client().exceptions
+
+            def get_parameter(self, Name, **kw):
+                read.append(Name)
+                return {"Parameter": {"Value": "whsec_AAAA"}}
+
+        def client(service, config=None):
+            configs.append(config)
+            return Ssm()
+        env = {"SSM_PREFIX": "/y/", "TABLE_NAME": "t", "AGENT_MODEL": "m", "AGENT_DAILY_BUDGET_MICROUSD": "100",
+               "AGENT_MAX_CALL_MICROUSD": "50"}
+        self.addCleanup(setattr, router, "_app", None)
+        router._app = None
+        with mock.patch.dict(os.environ, env), mock.patch("boto3.client", client), mock.patch("boto3.resource"):
+            router._load()
+        self.assertNotIn("/y/openrouter-api-key", read)
+        quick = configs[-1]  # the agent's own client gives up fast
+        self.assertEqual((quick.connect_timeout, quick.read_timeout, quick.retries["total_max_attempts"]), (2, 2, 1))
 
 
 if __name__ == "__main__":

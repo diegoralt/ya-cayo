@@ -265,6 +265,16 @@ def make_handler(db, pey, secret, pin, holder="[titular por declarar]", fee=0.03
     return handle
 
 
+def _key_loader(ssm, name):
+    """load_key for Agent: None only if the parameter does not exist; anything else raises (unknown, not absent)."""
+    def load():
+        try:
+            return ssm.get_parameter(Name=name, WithDecryption=True)["Parameter"]["Value"]
+        except ssm.exceptions.ParameterNotFound:
+            return None
+    return load
+
+
 _app = None  # {"db", "pey", "http"}; built once per Lambda instance
 
 
@@ -287,16 +297,10 @@ def _load():
         # The AI key is optional and read lazily by the agent with a client of its own that gives up fast: a missing or
         # slow parameter never delays webhook, store, payer or sweep.
         quick = boto3.client("ssm", config=Config(connect_timeout=2, read_timeout=2, retries={"total_max_attempts": 1}))
-
-        def agent_key():
-            try:
-                return quick.get_parameter(Name=p + "openrouter-api-key", WithDecryption=True)["Parameter"]["Value"]
-            except quick.exceptions.ParameterNotFound:
-                return None
         _app = {"db": db, "pey": pey,
                 "http": make_handler(db, pey, get("webhook-secret"), get("pin"), os.environ.get("HOLDER_NAME") or "[titular por declarar]",
                                      float(os.environ.get("CARD_FEE_RATE", "0.03")), os.environ.get("CHARGE_MODE"),
-                                     store_secret=store_secret, agent=Agent(db, config_from_env(os.environ), agent_key))}
+                                     store_secret=store_secret, agent=Agent(db, config_from_env(os.environ), _key_loader(quick, p + "openrouter-api-key")))}
     return _app
 
 
