@@ -2,8 +2,20 @@
 # Python suite of the AWS backend (plan docs/changes/2026-12-01-wordpress-bounty). Run from anywhere. Requires Docker.
 # 1) CDK cost-guard assertions + synth (no AWS account needed). 2) WooCommerce plugin on PHP in Docker. 3) backend/ tests against DynamoDB Local
 # (fresh in-memory container on 127.0.0.1 only, removed at exit; never a real AWS endpoint).
+# --smoke <url>: read-only HTTP check of a deployed stage instead of the suite (no Docker, no PIN).
 # Uses infra/.venv (Python 3.14), synced with infra/requirements.txt on every run. CDK CLI pinned via npx.
 set -eu
+if [ "${1:-}" = "--smoke" ]; then
+  URL="${2:?uso: sh scripts/py-test.sh --smoke <url>}"
+  for check in /health=200 /=200 /api/orders=401; do
+    path=${check%=*}
+    got=$(curl -s -o /dev/null -w '%{http_code}' --max-time 35 "${URL%/}$path") || got="error de curl $?"
+    echo "$path -> $got"
+    [ "$got" = "${check#*=}" ] || { echo "smoke: FALLÓ (esperado ${check#*=})"; exit 1; }
+  done
+  echo "smoke: ok"
+  exit 0
+fi
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 NAME=ya-cayo-ddb-test
 PORT=${DDB_TEST_PORT:-8001}

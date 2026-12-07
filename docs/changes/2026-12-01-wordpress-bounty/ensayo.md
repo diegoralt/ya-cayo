@@ -1,6 +1,6 @@
-# Ensayo H4 en AWS real (6-dic-2026)
+# Ensayo H4 en AWS real (6 y 7-dic-2026)
 
-Estado: **parcial**. Las verificaciones del lado de AWS quedan pendientes (la sesión del perfil expiró y no hay acceso a la máquina local). Nada de lo marcado «comprobado» depende de ellas. Sin ID de cuenta, correo ni valores de SSM. Horas en CDMX.
+Estado: **completo**, con una salvedad: el webhook repetido no se probó en AWS (no recibe webhooks hasta el cambio de autoridad, H6). Sin ID de cuenta, correo ni valores de SSM. Horas en CDMX.
 
 ## Comprobado
 
@@ -90,7 +90,7 @@ cada repetición -> {"ok": false, "order": {...}}   (salida truncada por Diego; 
 orden 2: delivered, 1 transacción; guardas DELIVERY# = 1 (solo DELIVERY#2), TX# = 2
 orden 3: paid (intacta). Logs sin ERROR, Traceback ni AccessDenied
 ```
-No probado: entrega concurrente en AWS real (solo en pruebas locales); el webhook repetido no aplica hasta el cambio de autoridad.
+La entrega concurrente se probó el 7-dic (abajo); el webhook repetido no aplica hasta el cambio de autoridad.
 
 Barrido sin página abierta (orden 4; Diego cerró la caja antes de pagar):
 ```
@@ -102,12 +102,65 @@ orden 4: paid, 1 transacción; TX# = 3 (un guarda por pago), DELIVERY# = 1
 - Acreditado: el barrido confirma solo, 4 min 27 s después del pago, sin ninguna lectura de por medio.
 - Observación: la notificación del banco llegó a las 21:37 aunque pey registró el pago a las 21:33:45 (retraso de la app del banco).
 
+## Prueba de humo, entrega concurrente, ráfaga y rollback (7-dic-2026)
+
+Los scripts de entrega y ráfaga los corrió Diego con su PIN (capturas fuera del repo); las lecturas de AWS son de Claude.
+
+Humo contra el stage (`sh scripts/py-test.sh --smoke <url>`):
+```
+/health -> 200
+/ -> 200
+/api/orders -> 401
+smoke: ok
+```
+
+Entrega concurrente (dos `POST /api/orders/3/deliver` simultáneos):
+```
+HTTP 200 ok= True  status= delivered
+HTTP 200 ok= False status= delivered
+DynamoDB: orden 3 delivered; guarda DELIVERY#3 única; TX# = 3 sin cambios; orden 4 sigue paid
+```
+
+Ráfaga (4 creaciones manuales simultáneas de $0,01, caja y páginas de pago cerradas):
+```
+inicio 09:58:08 · fin 09:58:17
+HTTP 201 id=5 pending · HTTP 201 id=6 pending · HTTP 201 id=8 pending
+HTTP 409 máximo 3 cobros vivos
+WriteThrottleEvents / ReadThrottleEvents: sin datos (cero eventos); series ThrottledRequests: 0
+ConsumedWriteCapacityUnits del minuto 09:58: 85 · lecturas: 24,5 (primera lectura, puede estar incompleta)
+Logs de los 30 min previos: sin ERROR, Traceback, AccessDenied, Throttl, ProvisionedThroughput ni timeouts
+```
+- La orden 7 no se guardó (probablemente el contador lo consumió la petición rechazada; no verificado).
+- Latencia: hubo invocaciones de hasta 8,7 s (límite de la Lambda: 28 s). Causa no verificada.
+- Acredita una ráfaga de 4, no cargas mayores. Los 3 QR no se pagan y vencen solos.
+
+Rollback del despliegue aislado (aprobado por Diego, dos `cdk deploy`):
+```
+cdk diff previo: There were no differences
+cdk diff con la sonda: [~] AWS::Lambda::Function Router · Environment.Variables [+] ROLLBACK_PROBE (nada más)
+deploy 1 (sonda): ✅ 17,84 s · variables ROLLBACK_PROBE, TABLE_NAME, SSM_PREFIX · smoke: ok (10:01)
+deploy 2 (código restaurado): ✅ 17,93 s · variables TABLE_NAME, SSM_PREFIX · UPDATE_COMPLETE · smoke: ok (10:02)
+cdk diff final: There were no differences
+órdenes y guardas DELIVERY# antes y después: idénticas
+```
+- Reversa de configuración y código del stack, no de datos (eso es H6).
+
 ## Pendiente
 
-- [ ] Rollback del despliegue aislado.
-- [ ] Ráfaga de creaciones con 10 WCU sin throttling en AWS real (puede generar cobros reales: requiere confirmación de Diego).
-- [ ] Entrega concurrente en AWS real (opcional; la orden 3 está `paid`).
-- [ ] Prueba de humo del plan (`py-test.sh --smoke`): el script **no existe**; decidir entre crearlo o aceptar los `curl` de arriba.
+- [x] Rollback del despliegue aislado.
+- [x] Ráfaga de creaciones sin throttling en AWS real.
+- [x] Entrega concurrente en AWS real.
+- [x] Prueba de humo del plan (`py-test.sh --smoke`).
+- [x] Billing posterior a la ráfaga y al rollback (abajo).
+
+## Billing al cierre (7-dic-2026, capturas de Diego fuera del repo, recibidas antes de las 10:17)
+
+```
+costo acumulado mensual 0,00 US$ · previsto: datos no disponibles
+yacayo-monthly-1usd, yacayo-stack-monthly, yacayo-zero-spend: 1,00 US$ de presupuesto, 0,00 US$ de importe, en buen estado
+anomalías de costos: ninguna detectada (1 monitor)
+```
+- Billing puede tardar hasta 24 h en reflejar el uso: esto no es el costo definitivo de la ráfaga ni de los deploys.
 
 ## Notas
 
