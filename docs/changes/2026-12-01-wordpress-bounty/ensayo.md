@@ -1,6 +1,6 @@
 # Ensayo H4 en AWS real (6 y 7-dic-2026)
 
-Estado: **pasos técnicos hechos; falta la captura de Billing posterior a la ráfaga y al rollback**. Sin ID de cuenta, correo ni valores de SSM. Horas en CDMX.
+Estado: **completo**, con una salvedad: el webhook repetido no se probó en AWS (no recibe webhooks hasta el cambio de autoridad, H6). Sin ID de cuenta, correo ni valores de SSM. Horas en CDMX.
 
 ## Comprobado
 
@@ -151,7 +151,16 @@ cdk diff final: There were no differences
 - [x] Ráfaga de creaciones sin throttling en AWS real.
 - [x] Entrega concurrente en AWS real.
 - [x] Prueba de humo del plan (`py-test.sh --smoke`).
-- [ ] Captura de Billing posterior a la ráfaga y al rollback (Billing puede tardar hasta 24 h en reflejar el uso).
+- [x] Billing posterior a la ráfaga y al rollback (abajo).
+
+## Billing al cierre (7-dic-2026, capturas de Diego fuera del repo, recibidas antes de las 10:17)
+
+```
+costo acumulado mensual 0,00 US$ · previsto: datos no disponibles
+yacayo-monthly-1usd, yacayo-stack-monthly, yacayo-zero-spend: 1,00 US$ de presupuesto, 0,00 US$ de importe, en buen estado
+anomalías de costos: ninguna detectada (1 monitor)
+```
+- Billing puede tardar hasta 24 h en reflejar el uso: esto no es el costo definitivo de la ráfaga ni de los deploys.
 
 ## Notas
 
