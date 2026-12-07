@@ -22,7 +22,7 @@ Uso de CoDi y API de pey 30 · Impacto 25 · Ejecución técnica 15 · Experienc
 6. **Pagador del jurado:** probar el pago desde un banco distinto al de la cuenta que cobra, y dejar el **link de pago con tarjeta** como respaldo por si el jurado no tiene CoDi en su app.
 
 ## Abierto
-- Si Cursor es requisito (el 2.º corte cierra el **12-dic 23:59**, confirmado por Diego; resultados el 14-dic); Documento de Premios sin leer (bounties a más tardar 30-nov); consulta a legal@pey.mx (sin enviar).
+- Si Cursor es requisito (el 2.º corte cierra el **15-dic** y los resultados son el 19-dic, anuncio del 7-dic; antes 12 y 14-dic); Documento de Premios sin leer (bounties a más tardar 30-nov); consulta a legal@pey.mx (sin enviar).
 - Créditos de IA solo para asistentes al kickoff: confirmar si cubren el agente.
 
 ## Mapa de `docs/`
