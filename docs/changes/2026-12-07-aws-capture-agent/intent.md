@@ -25,3 +25,8 @@ Respuestas del 2026-12-07 a dos preguntas de alcance: «Primero el agente» (IA 
 - Webhook de pey, dominio `pey.drkingsia.com`, copia de datos y retiro de Vercel/Supabase.
 - Cambiar el prompt, el modelo o el catálogo (iterar viene después de tener la paridad).
 - Voz y UI.
+
+## Añadido 2026-12-07 (respuesta de Diego a la pregunta de la key)
+> La misma de Vercel, el trabajo que teníamos iniciado ya no ira y en su lugar haremos las pruebas con lo que te tendremos en aws
+
+Topes aprobados: 50 µUSD por llamada y 100000 µUSD al día. Lectura del implementador, por confirmar: las pruebas con IA pasan a AWS y la entrega con IA en Vercel (PR #32, variables de Production) deja de hacerse; webhook, dominio y datos no se mueven en este cambio. El PR #32 no se cierra ni se toca sin su aprobación.
