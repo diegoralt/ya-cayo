@@ -82,12 +82,31 @@ Billing después (captura de Diego, fuera del repo): costo acumulado 0,00 US$, 3
 - La confirmación se registró 1–3 s después del pago, por polling y sin webhook. **La ruta concreta (lectura de la caja o del pagador, o una ejecución del barrido que coincidió) NO está verificada**: ambas usan la misma conciliación y `confirmed_at` no registra el origen. Para acreditar el barrido hace falta el pendiente «barrido sin página abierta».
 - `store-secret` está cargado y legible por la Lambda.
 
+## Entrega única y barrido sin página abierta (6-dic-2026, noche; solo lectura de Claude)
+
+Entrega única (la primera entrega la hizo Diego en la caja; luego 3 repeticiones secuenciales de `POST /api/orders/2/deliver` con su PIN):
+```
+cada repetición -> {"ok": false, "order": {...}}   (salida truncada por Diego; el motivo no se vio)
+orden 2: delivered, 1 transacción; guardas DELIVERY# = 1 (solo DELIVERY#2), TX# = 2
+orden 3: paid (intacta). Logs sin ERROR, Traceback ni AccessDenied
+```
+No probado: entrega concurrente en AWS real (solo en pruebas locales); el webhook repetido no aplica hasta el cambio de autoridad.
+
+Barrido sin página abierta (orden 4; Diego cerró la caja antes de pagar):
+```
+21:32:53 orden 4 creada · 21:33:31 última invocación HTTP · 21:33:45 pago en pey (date_paid)
+21:33:45-21:38:12 cero invocaciones de la Lambda
+21:38:12-13 única invocación (barrido programado, rate(5 minutes)) · confirmed_at 21:38:12
+orden 4: paid, 1 transacción; TX# = 3 (un guarda por pago), DELIVERY# = 1
+```
+- Acreditado: el barrido confirma solo, 4 min 27 s después del pago, sin ninguna lectura de por medio.
+- Observación: la notificación del banco llegó a las 21:37 aunque pey registró el pago a las 21:33:45 (retraso de la app del banco).
+
 ## Pendiente
 
-- [ ] Entrega única y evento repetido: marcar entrega de una orden pagada en la caja (con el PIN) y repetirla. `DELIVERY#` sigue en 0.
-- [ ] Barrido programado: que un pago se confirme sin ninguna página abierta.
 - [ ] Rollback del despliegue aislado.
 - [ ] Ráfaga de creaciones con 10 WCU sin throttling en AWS real (puede generar cobros reales: requiere confirmación de Diego).
+- [ ] Entrega concurrente en AWS real (opcional; la orden 3 está `paid`).
 - [ ] Prueba de humo del plan (`py-test.sh --smoke`): el script **no existe**; decidir entre crearlo o aceptar los `curl` de arriba.
 
 ## Notas
