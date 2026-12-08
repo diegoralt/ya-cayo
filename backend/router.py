@@ -1,5 +1,5 @@
 """HTTP API v2 router for the cashier/payer API (port of src/server.js over core.py).
-Contracts: test/contracts/http.json. /api/agent: agent.py (rules without configuration or key). Pages: only /, /pay/<token> and /voice.js (as vercel.json).
+Contracts: test/contracts/http.json. /api/agent: agent.py (rules without configuration or key). Pages: only /, /pay/<token> and /voice.js.
 The IP comes only from requestContext.http.sourceIp (API Gateway sets it; client headers are forgeable)."""
 import base64
 import functools

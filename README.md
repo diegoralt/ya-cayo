@@ -4,8 +4,8 @@ Caja de mostrador que cobra con CoDi mediante la API de pey y solo da por pagado
 
 - **En vivo:** https://pey.drkingsia.com (AWS, con agente de captura con IA). El PIN de la caja va en el formulario de entrega.
 - **Prueba en 1 minuto:** abre la URL → escribe el PIN → en «Agente de captura» escribe «dos cafés y un pan» → **Proponer cobro** → **Cobrar con CoDi** (cobra $0.01; el total de lista es ilustrativo). Pasos completos y casos a revisar: [Cómo probar](#cómo-probar-para-el-jurado).
-- **Si la URL no responde:** vuelve a intentar en unos minutos, o corre una instancia local con [Ejecutar en local](#ejecutar-en-local).
-- **Descripción e instrucciones de prueba:** `docs/entrega/`. Pruebas automáticas: `node --test`.
+- **Si la URL no responde:** vuelve a intentar en unos minutos.
+- **Descripción e instrucciones de prueba:** `docs/entrega/`. Pruebas automáticas: `node --test && sh scripts/py-test.sh`.
 
 ## Cómo probar (para el jurado)
 Una sola instancia, en AWS: https://pey.drkingsia.com, con el PIN del formulario de entrega. Confirma con el webhook firmado de pey y, de respaldo, consultando a pey (al consultar y con un barrido cada 5 min).
@@ -22,31 +22,17 @@ Sin celular con CoDi puedes recorrer los pasos 1 a 3 y ver el video; el pago rea
 
 **Casos que puedes revisar:** un QR sin pagar pasa a «Vencido» a los 6 minutos, sin entrega; «Paga con tarjeta o efectivo» solo registra la elección y no cobra; un monto mayor a $50 o un 4.º cobro vivo se rechazan con mensaje.
 
-**Probado con pago real:** $0.01 confirmado por el webhook firmado en la instancia anterior en Vercel, con entrega única y reenvío del mismo `webhook-id` sin duplicar (18-nov-2026), y confirmado por consulta a pey en AWS (6-dic-2026). **No se probó con pago real:** el webhook en AWS (pendiente tras mover el dominio), pago tardío, duplicado y consulta fallida; estos tres están cubiertos por pruebas automáticas con un pey simulado. Si el webhook no llega, confirman la consulta a pey y el barrido (ventana de 30 min).
+**Probado con pago real:** $0.01 confirmado por el webhook firmado en la instancia anterior en Vercel, con entrega única y reenvío del mismo `webhook-id` sin duplicar (18-nov-2026), confirmado por consulta a pey en AWS (6-dic-2026) y por el webhook firmado en AWS (7-dic-2026). **No se probó con pago real:** pago tardío, duplicado y consulta fallida; están cubiertos por pruebas automáticas con un pey simulado. Si el webhook no llega, confirman la consulta a pey y el barrido (ventana de 30 min).
 
-**Si algo falla:** recarga la caja; si el PIN se rechaza con «Demasiados intentos», espera un minuto. Para correrlo en local: `.env.example` → `.env`, `npm install && npm start`.
+**Si algo falla:** recarga la caja; si el PIN se rechaza con «Demasiados intentos», espera un minuto.
 
-## Ejecutar en local
-Requiere Node ≥ 24 y un Postgres (por ejemplo, un proyecto de Supabase). `cp .env.example .env`, completa las variables, aplica `supabase/migrations/` y corre `npm install && npm start` (escucha en `http://localhost:8787`). Pruebas: `sh scripts/pg-test.sh` (Postgres desechable en Docker) y luego `node --test` (usan un pey simulado, sin red ni credenciales de pey).
-
-| Variable | Obligatoria | Qué es |
-|---|---|---|
-| `PEY_API_KEY` | sí | API key de **tu** cuenta de pey (portal → Desarrollador). Va como `Bearer` a `https://api.pey.mx`. |
-| `PEY_WEBHOOK_SECRET` | sí | Secreto de firma del webhook que muestra el portal al crear el webhook (rotable). |
-| `DEMO_PIN` | sí | PIN para entrar a la caja; elige el tuyo en tu instancia. |
-| `HOLDER_NAME` | no | Nombre del titular de la cuenta que cobra; se muestra al pagador. |
-| `DATABASE_URL` | sí | Conexión a Postgres con un rol **no administrador** (en Supabase, el pooler de **sesión**, puerto 5432; el transaccional 6543 cuelga a postgres.js). TLS obligatorio salvo en localhost. |
-| `PORT` | no | Puerto del servidor local (default `8787`; no aplica en Vercel). |
-| `CARD_FEE_RATE` | no | Supuesto de comisión de tarjeta para la recomendación de bono (default `0.03`). |
-| `CHARGE_MODE` | no | `test` (default: cobra $0.01 y el total de lista es ilustrativo) o `live` (cobra el total, máx. $50). |
-| `OPENROUTER_API_KEY`, `AGENT_MODEL`, `AGENT_DAILY_BUDGET_MICROUSD`, `AGENT_MAX_CALL_MICROUSD` | no | Agente con IA. Sin las cuatro, la captura es por reglas, sin IA. Pon también un límite de gasto en la propia key. En AWS la key va en SSM (`infra/README.md`). |
-
-Nunca subas `.env`: está ignorado por git. Cada comercio usa su propia cuenta y API key.
+## Instalar tu propia instancia
+Corre en tu cuenta de AWS; no hay servidor local. Pruebas: `node --test` y `sh scripts/py-test.sh` (Node 24, Python 3.14 y Docker; usan un pey simulado, sin red ni credenciales de pey). Despliegue, secretos en SSM y parámetros: `infra/README.md`. Cada comercio usa su propia cuenta y API key; ningún secreto va al repo.
 
 ### Configurar pey y CoDi
 1. **Cuenta y API key:** regístrate en pey.build/signup, entra a portal.mipey.mx → Perfil → Finanzas y da de alta una cuenta de cobro de tipo `codi`; luego Desarrollador → API key.
 2. **CLABE en CoDi:** el alta de una CLABE propia (`POST /bank-account`) pasa por Banxico y puede tardar **hasta 5 días hábiles**; `codiStatus` va de `PENDING` a `ACTIVE`. Empieza antes de necesitarla.
-3. **Webhook:** en Desarrollador registra `https://<tu-dominio>/webhook` (HTTPS público; en local usa un túnel). **Una API key admite un solo webhook.** La firma es Standard Webhooks (`webhook-id`, `webhook-timestamp`, `webhook-signature`) y el evento que usa la app es `codi.qr.payment_received`. Copia el secreto a `PEY_WEBHOOK_SECRET`.
+3. **Webhook:** en Desarrollador registra `https://<tu-dominio>/webhook` (HTTPS público). **Una API key admite un solo webhook.** La firma es Standard Webhooks (`webhook-id`, `webhook-timestamp`, `webhook-signature`) y el evento que usa la app es `codi.qr.payment_received`. Guarda el secreto en SSM (`/yacayo/webhook-secret`).
 4. **Si usas Cloudflare** delante del dominio: Bot Fight Mode (plan gratuito) desafía el POST de pey con un 403 y no se puede excluir con reglas. Deja el registro DNS sin proxy o usa otro host. Mientras el webhook no llegue, la conciliación al consultar confirma igual.
 5. **Probar con dinero real:** paga **$0.01** desde la app de un banco con CoDi activo, distinto del banco que cobra. Las reglas de pey que la app respeta: QR de monto fijo con expiración mínima de 360 s, `amount: 0` solo en QR abiertos (nunca en precio cerrado), un cobro vivo por orden (no hay cancelación) y sin reembolso por API.
 6. **Qué no publicar:** CLABE ni `trackingKey` (vienen en el payload del webhook), API key, secreto del webhook.

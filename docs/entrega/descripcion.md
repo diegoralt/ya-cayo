@@ -15,7 +15,7 @@
 - **WooCommerce:** un plugin cobra pedidos con CoDi contra ese mismo backend.
 
 **Qué está verificado**
-Pagos reales de $0.01 confirmados por consulta a pey en AWS (6-dic), y por consulta y webhook firmado en la instancia anterior en Vercel (15 y 18-nov-2026); el webhook en AWS aún no se ha probado con pago real. Reenvío, pago tardío y duplicado se probaron con pruebas automáticas y un pey simulado. La IA respondió en la instancia de AWS (7-dic). En una corrida previa de 10 frases: acertó 7 y los errores quedaron marcados para revisar (las reglas acertaron 9 en ese corpus). El plugin de WooCommerce no se ha probado con un pago real. En el video el total de lista es ilustrativo y el cobro real es de $0.01.
+Pagos reales de $0.01 confirmados por consulta a pey en AWS (6-dic), por webhook firmado en AWS (7-dic), y por consulta y webhook firmado en la instancia anterior en Vercel (15 y 18-nov-2026). Reenvío, pago tardío y duplicado se probaron con pruebas automáticas y un pey simulado. La IA respondió en la instancia de AWS (7-dic). En una corrida previa de 10 frases: acertó 7 y los errores quedaron marcados para revisar (las reglas acertaron 9 en ese corpus). El plugin de WooCommerce no se ha probado con un pago real. En el video el total de lista es ilustrativo y el cobro real es de $0.01.
 
 **Alcance:** una instancia con un único titular (CLABE de prueba de los organizadores; el titular se muestra en la demo); cada comercio despliega la suya con su propia cuenta y API key. Sin reembolso por API.
 

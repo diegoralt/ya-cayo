@@ -25,6 +25,8 @@
 
 **Reversa:** dejar de crear cobros en AWS, esperar a que venzan y se entreguen, `GRANT INSERT ON public.orders TO ya_cayo_app;` y devolver el CNAME a Vercel. Un cobro de AWS que se pague después lo confirma el barrido.
 
+**Ajuste en el corte (7-dic):** el certificado es `*.drkingsia.com`, no el de `pey` (lo bloqueaba el CAA de Vercel). Resultado de cada paso: [corte.md](corte.md).
+
 ## PR 2 · el retiro (solo tras el paso 7)
 1. Congelar como fixtures las salidas de `src/catalog.js` y `src/agent.js` que usan `backend/tests/test_catalog.py` y `test_agent.py`.
 2. Borrar `src/`, `api/`, `supabase/`, `vercel.json`, `.vercelignore`, `scripts/pg-test.sh`, `scripts/migrate-sqlite-to-pg.js`, `scripts/agent-live-*.js`, dependencias de `package.json` sin uso y solo las pruebas Node que importan `src/`. Se conservan las de `public/` (incluidas las de `cashier.html` que hoy están en archivos que se borran), voz, idioma, humo, barrido de secretos y `test/contracts/http.json`.
@@ -41,7 +43,7 @@ Con el dominio público en AWS aplica el peor caso de cuerpos grandes (≈ $104/
 
 ## Hitos
 - [x] H1 stack con dominio y titular, textos del corte · valida: `node --test && sh scripts/py-test.sh`
-- [ ] H2 revisión previa, PR 1 unido · valida: `sh scripts/secrets-sweep.sh` y revisión sin P0/P1
-- [ ] H3 corte hecho y webhook comprobado (manual: compuerta, pasos 1 a 7)
+- [x] H2 revisión previa, PR 1 unido · valida: `sh scripts/secrets-sweep.sh` y revisión sin P0/P1
+- [x] H3 corte hecho y webhook comprobado (manual: compuerta, pasos 1 a 7)
 - [ ] H4 Node retirado, PR 2 unido · valida: `node --test && sh scripts/py-test.sh`
 - [ ] H5 Vercel y Supabase pausados, textos finales (manual, antes del 15-dic)

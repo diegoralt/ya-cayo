@@ -1,5 +1,4 @@
-"""Runs test/contracts/http.json against the Python router in process (HTTP API v2 events), as test/contracts.test.js
-does against Node. Semantics of steps and matching: the file's "about" field."""
+"""Runs test/contracts/http.json against the Python router in process (HTTP API v2 events). Semantics of steps and matching: the file's "about" field."""
 import base64
 import gzip
 import json
@@ -190,7 +189,7 @@ class RouterEdges(unittest.TestCase):
 
 
 class Pages(unittest.TestCase):
-    """As test/server.test.js: only the two pages and voice.js are served, with the security headers, and before SSM."""
+    """Only the two pages and voice.js are served, with the security headers, and before SSM."""
 
     def test_pages(self):
         router._app = None

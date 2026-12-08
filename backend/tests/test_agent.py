@@ -1,10 +1,9 @@
-"""AI capture on AWS (plan docs/changes/2026-12-07-aws-capture-agent): parity with src/agent.js, money bound, deadline,
+"""AI capture on AWS (plan docs/changes/2026-12-07-aws-capture-agent): parity with the retired src/agent.js (frozen in fixtures/agent.json), money bound, deadline,
 secrets and isolation. OpenRouter is a fake `send` or a local socket server; never the network."""
 import http.client
 import json
 import os
 import socket
-import subprocess
 import threading
 import time
 import unittest
@@ -21,7 +20,7 @@ from helpers import FakePey, new_db
 from test_contracts import event
 from test_webhook import SECRET
 
-ROOT = Path(__file__).resolve().parents[2]
+FIXTURE = Path(__file__).parent / "fixtures" / "agent.json"
 CONFIG = {"model": "mistralai/mistral-nemo", "daily": 100_000, "max_call": 50}
 KEY = "sk-centinela-123"
 
@@ -38,22 +37,9 @@ CONTENTS = [json.dumps(x) for x in (
 )] + ['{"lines":[{"id":"cafe","qty":NaN}]}', '{"lines":[{"id":"cafe","qty":Infinity}]}', "no es json", "﻿{}",
       '{"lines":[{"id":"cafe","qty":1' + "0" * 400 + "}]}", '{"lines":' + "[" * 100_000]
 
-JS = """
-import { createAgent, validateAi } from './src/agent.js';
-const { texts, contents, model } = JSON.parse(process.argv[1]);
-const bodies = [];
-const fetchFn = async (url, o) => { bodies.push(o.body); return { ok: false, status: 500 }; };
-const db = async () => [1]; // every reservation fits
-for (const t of texts) await createAgent({ db, config: { apiKey: 'k', model, dailyBudget: 100000, maxCall: 50 }, fetchFn })(t);
-console.log(JSON.stringify({ bodies, valid: contents.map((c) => validateAi(c)) }));
-"""
-
-
 class Parity(unittest.TestCase):
     def test_same_request_and_validation_as_node(self):
-        arg = json.dumps({"texts": TEXTS, "contents": CONTENTS, "model": CONFIG["model"]})
-        js = json.loads(subprocess.run(["node", "--input-type=module", "-e", JS, arg], cwd=ROOT, check=True,
-                                       capture_output=True, text=True).stdout)
+        js = json.loads(FIXTURE.read_text())
         for text, sent in zip(TEXTS, js["bodies"], strict=True):
             mine = json.loads(agent._stringify(request_body(CONFIG["model"], text)))
             self.assertEqual(mine.pop("provider"), {"max_price": {"prompt": 0.03, "completion": 0.03}, "require_parameters": True})
