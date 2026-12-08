@@ -6,6 +6,7 @@ import aws_cdk as cdk
 from aws_cdk import aws_apigatewayv2 as apigw
 from aws_cdk import aws_apigatewayv2_integrations as integ
 from aws_cdk import aws_budgets as budgets
+from aws_cdk import aws_certificatemanager as acm
 from aws_cdk import aws_dynamodb as ddb
 from aws_cdk import aws_iam as iam
 from aws_cdk import aws_lambda as lambda_
@@ -29,6 +30,7 @@ def lambda_package():
     return str(out)
 SSM_PREFIX = "/yacayo/"  # SecureString values are created by Diego outside CloudFormation (CFN cannot create them).
 THROTTLE = {"rate_limit": 2, "burst_limit": 10}  # cost guard: bounds requests reaching Lambda (account cap: 10 concurrent).
+DOMAIN = "pey.drkingsia.com"  # DNS lives in Cloudflare (DNS only); Diego points the CNAME at the CnameTarget output.
 
 
 class YaCayoStack(cdk.Stack):
@@ -36,6 +38,10 @@ class YaCayoStack(cdk.Stack):
         super().__init__(scope, id, **kw)
 
         alert_email = cdk.CfnParameter(self, "AlertEmail", type="String", description="Budget alert email (passed at deploy time, never committed)")
+        # No defaults: neither the holder's name nor the account's certificate ARN lives in the public repo.
+        holder = cdk.CfnParameter(self, "HolderName", type="String", no_echo=True, min_length=1, description="Account holder shown to the payer")
+        cert_arn = cdk.CfnParameter(self, "CertificateArn", type="String", allowed_pattern="arn:aws:acm:us-east-1:[0-9]{12}:certificate/[a-f0-9-]+",
+                                    description="Issued ACM certificate for the custom domain, same region as the stack")
 
         # Provisioned (Diego, 2026-12-03): always-free covers 25 RCU/25 WCU per account; on-demand requests are billed.
         # ponytail: fixed capacity, no autoscaling (its CloudWatch alarms cost); transactional writes use 2x WCU.
@@ -64,7 +70,8 @@ class YaCayoStack(cdk.Stack):
             # AGENT_*: not secrets (the key is /yacayo/openrouter-api-key in SSM; without it the agent uses rules).
             # Amounts in micro-USD: 50 reserved per call, 100000 (US$0.10) per 24 h.
             environment={"TABLE_NAME": table.table_name, "SSM_PREFIX": SSM_PREFIX, "AGENT_MODEL": "mistralai/mistral-nemo",
-                         "AGENT_DAILY_BUDGET_MICROUSD": "100000", "AGENT_MAX_CALL_MICROUSD": "50"},
+                         "AGENT_DAILY_BUDGET_MICROUSD": "100000", "AGENT_MAX_CALL_MICROUSD": "50",
+                         "HOLDER_NAME": holder.value_as_string},
         )
         table.grant_read_write_data(fn)
         # SecureString with the AWS managed key aws/ssm: no kms:Decrypt grant needed. Names: pey-api-key, webhook-secret, pin; optional: store-secret, openrouter-api-key.
@@ -75,9 +82,12 @@ class YaCayoStack(cdk.Stack):
 
         api = apigw.HttpApi(self, "Api", create_default_stage=False,
                             default_integration=integ.HttpLambdaIntegration("RouterInt", fn))  # $default route: the router owns 404s
-        stage = apigw.HttpStage(self, "Stage", http_api=api, stage_name="$default", auto_deploy=True, throttle=apigw.ThrottleSettings(**THROTTLE))
+        # Regional custom domain without mapping key (a key would prefix every path). The execute-api URL stays on: plugin and rollback use it.
+        domain = apigw.DomainName(self, "Domain", domain_name=DOMAIN, certificate=acm.Certificate.from_certificate_arn(self, "Cert", cert_arn.value_as_string))
+        stage = apigw.HttpStage(self, "Stage", http_api=api, stage_name="$default", auto_deploy=True, throttle=apigw.ThrottleSettings(**THROTTLE),
+                                domain_mapping=apigw.DomainMappingOptions(domain_name=domain))
 
-        # Polling backup while pey's webhook stays on Vercel (plan H2): sweep() reconciles up to SWEEP_CAP orders per run.
+        # Polling backup for pey's webhook: sweep() reconciles up to SWEEP_CAP orders per run.
         # No retries: the next run 5 min later is the retry, so a failing pey never piles up invocations. Both layers:
         # the Scheduler's own retry policy and Lambda's async invoke retries (2 by default, the Scheduler invokes async).
         fn.configure_async_invoke(retry_attempts=0)
@@ -103,3 +113,4 @@ class YaCayoStack(cdk.Stack):
         )
 
         cdk.CfnOutput(self, "ApiUrl", value=stage.url)
+        cdk.CfnOutput(self, "CnameTarget", value=domain.regional_domain_name)

@@ -4,7 +4,7 @@
 
 **Cómo funciona**
 1. El cajero crea el cobro y el servidor genera el QR en pey (`POST /codi/qr`), con monto fijo y 6 minutos de vigencia.
-2. El cliente paga con su banco. El servidor confirma consultando a pey (instancia de AWS) o con el webhook firmado `codi.qr.payment_received` y consulta de respaldo (instancia de Vercel).
+2. El cliente paga con su banco. El servidor confirma con el webhook firmado `codi.qr.payment_received` y, de respaldo, consultando a pey.
 3. Aparece el sello «Ya cayó» con alerta de voz y se habilita **una sola entrega**. Reenviar el evento no la duplica, y un pago tardío o repetido queda marcado sin nueva entrega.
 
 **Por qué es distinto**
@@ -15,10 +15,10 @@
 - **WooCommerce:** un plugin cobra pedidos con CoDi contra ese mismo backend.
 
 **Qué está verificado**
-Pagos reales de $0.01 confirmados por polling y por webhook firmado (15 y 18-nov-2026), y por consulta a pey en AWS (6-dic). Reenvío, pago tardío y duplicado se probaron con pruebas automáticas y un pey simulado. La IA respondió en la instancia de AWS (7-dic). En una corrida previa de 10 frases: acertó 7 y los errores quedaron marcados para revisar (las reglas acertaron 9 en ese corpus). El plugin de WooCommerce no se ha probado con un pago real. En el video el total de lista es ilustrativo y el cobro real es de $0.01.
+Pagos reales de $0.01 confirmados por consulta a pey en AWS (6-dic), y por consulta y webhook firmado en la instancia anterior en Vercel (15 y 18-nov-2026); el webhook en AWS aún no se ha probado con pago real. Reenvío, pago tardío y duplicado se probaron con pruebas automáticas y un pey simulado. La IA respondió en la instancia de AWS (7-dic). En una corrida previa de 10 frases: acertó 7 y los errores quedaron marcados para revisar (las reglas acertaron 9 en ese corpus). El plugin de WooCommerce no se ha probado con un pago real. En el video el total de lista es ilustrativo y el cobro real es de $0.01.
 
 **Alcance:** una instancia con un único titular (CLABE de prueba de los organizadores; el titular se muestra en la demo); cada comercio despliega la suya con su propia cuenta y API key. Sin reembolso por API.
 
-**Acceso:** URL y PIN de la instancia con IA en el formulario de entrega; la demo pública sin IA está en el README.
+**Acceso:** https://pey.drkingsia.com; PIN de la caja en el formulario de entrega.
 
-**Tecnología:** Python y AWS (Lambda, HTTP API, DynamoDB, CDK), OpenRouter, HTML y JS sin framework; Node 24, Postgres (Supabase), Vercel y `standardwebhooks` en la demo pública. Hecho con Claude Code y Codex.
+**Tecnología:** Python y AWS (Lambda, HTTP API, DynamoDB, CDK), OpenRouter, HTML y JS sin framework. Hecho con Claude Code y Codex.

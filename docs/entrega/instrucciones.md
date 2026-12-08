@@ -1,15 +1,14 @@
 # Instrucciones de prueba (≤ 1000 palabras)
 
 
-**Instancia con IA (AWS):** URL y PIN de la caja en el formulario de entrega.
-**Demo pública sin IA (Vercel):** https://pey.drkingsia.com · PIN `147369` (solo para evaluar)
+**URL:** https://pey.drkingsia.com (AWS) · PIN de la caja en el formulario de entrega.
 **Repo:** https://github.com/diegoralt/ya-cayo
 
 ## Qué necesitas
 Un celular con la app de un banco con CoDi activo, para pagar $0.01 MXN real. Si no tienes CoDi, puedes recorrer toda la interfaz sin pagar (pasos 1 a 3) y ver el video.
 
 ## Paso a paso
-1. Abre la URL de la instancia con IA en un celular o tablet y escribe el PIN. Verás la **caja** (perfil de ejemplo).
+1. Abre la URL en un celular o tablet y escribe el PIN. Verás la **caja** (perfil de ejemplo).
 2. En «Agente de captura» escribe «dos cafés y un pan» y pulsa **Proponer cobro**: el agente con IA propone productos, cantidades y un total de lista ilustrativo (si la IA no responde, el rótulo dice «por reglas, sin IA»). Puedes ajustar cantidades; si hay dudas, confirma con **Confirmar ticket**. Se cobra $0.01. Pulsa **Cobrar con CoDi**. Aparece el QR con cuenta regresiva de 6 minutos y el estado «Esperando confirmación». **Entregar** está desactivado.
 3. Abre el **enlace del pagador** que aparece bajo el QR (o escanéalo desde otro dispositivo). Verás quién cobra, concepto y monto, y la guía «¿Aún no tienes CoDi?».
 4. En tu app de banco elige pagar con CoDi y escanea el QR. Se cobran $0.01.
@@ -27,7 +26,7 @@ Un celular con la app de un banco con CoDi activo, para pagar $0.01 MXN real. Si
 - **Recomendación al vendedor:** es una estimación con supuesto (3 %) y el sistema no cambia el precio.
 
 ## Lo que no hace
-No reembolsa (pey no lo permite por API: una devolución es un registro manual). Un pago hecho después del vencimiento queda como «tardío» y un segundo pago del mismo ticket como «duplicado»; ninguno genera otra entrega. Con pago real se verificaron la confirmación por consulta a pey (Vercel y AWS) y el webhook firmado (solo Vercel; no llega a AWS); el reenvío, el pago tardío, el duplicado y la consulta fallida están cubiertos solo por pruebas automáticas con un pey simulado. Si no tienes CoDi, esta es la forma de revisar ese comportamiento (`node --test`).
+No reembolsa (pey no lo permite por API: una devolución es un registro manual). Un pago hecho después del vencimiento queda como «tardío» y un segundo pago del mismo ticket como «duplicado»; ninguno genera otra entrega. Con pago real se verificaron la confirmación por consulta a pey (AWS y la instancia anterior en Vercel) y el webhook firmado (solo en Vercel; en AWS está pendiente); el reenvío, el pago tardío, el duplicado y la consulta fallida están cubiertos solo por pruebas automáticas con un pey simulado. Si no tienes CoDi, esta es la forma de revisar ese comportamiento (`node --test`).
 
 ## Pruebas automáticas
 `npm install`, `sh scripts/pg-test.sh` (requiere Docker) y `node --test` (entrega única, firma del webhook, polling, límites, agente). `sh scripts/py-test.sh` cubre AWS y el plugin. Para correr local: copiar `.env.example` a `.env`, completar valores y `npm start`.

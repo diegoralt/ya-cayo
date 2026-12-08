@@ -40,7 +40,7 @@ Con el dominio público en AWS aplica el peor caso de cuerpos grandes (≈ $104/
 - **Cuota de Codex:** tope de 7 puntos; después revisa una sesión nueva de Claude.
 
 ## Hitos
-- [ ] H1 stack con dominio y titular, textos del corte · valida: `node --test && sh scripts/py-test.sh`
+- [x] H1 stack con dominio y titular, textos del corte · valida: `node --test && sh scripts/py-test.sh`
 - [ ] H2 revisión previa, PR 1 unido · valida: `sh scripts/secrets-sweep.sh` y revisión sin P0/P1
 - [ ] H3 corte hecho y webhook comprobado (manual: compuerta, pasos 1 a 7)
 - [ ] H4 Node retirado, PR 2 unido · valida: `node --test && sh scripts/py-test.sh`

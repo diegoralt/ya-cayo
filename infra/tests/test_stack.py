@@ -1,4 +1,5 @@
 # Cost guards required by plan H1: the synth fails these if a guard is removed.
+import json
 import unittest
 
 import aws_cdk as cdk
@@ -81,6 +82,33 @@ class Wiring(unittest.TestCase):
             "Target": Match.object_like({"Input": '{"action":"sweep"}', "RetryPolicy": Match.object_like({"MaximumRetryAttempts": 0})}),
         })
         self.t.has_resource_properties("AWS::Lambda::EventInvokeConfig", {"MaximumRetryAttempts": 0})  # async retries too
+
+
+class Domain(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.t = Template.from_stack(YaCayoStack(cdk.App(), "T"))
+
+    def test_custom_domain_maps_the_whole_stage_and_keeps_execute_api(self):
+        self.t.has_resource_properties("AWS::ApiGatewayV2::DomainName", {
+            "DomainName": "pey.drkingsia.com",
+            "DomainNameConfigurations": [Match.object_like({"CertificateArn": {"Ref": "CertificateArn"}, "EndpointType": "REGIONAL"})],
+        })
+        self.t.resource_count_is("AWS::ApiGatewayV2::ApiMapping", 1)
+        self.t.has_resource_properties("AWS::ApiGatewayV2::ApiMapping", {"ApiMappingKey": Match.absent()})
+        self.t.has_resource_properties("AWS::ApiGatewayV2::Api", {"DisableExecuteApiEndpoint": Match.absent()})
+        self.t.has_output("CnameTarget", {})
+        for kind in ("AWS::CertificateManager::Certificate", "AWS::Route53::RecordSet", "AWS::Route53::HostedZone"):
+            self.t.resource_count_is(kind, 0)  # the certificate and DNS are Diego's, outside the stack
+
+    def test_holder_and_certificate_come_from_deploy_parameters_only(self):
+        params = self.t.to_json()["Parameters"]
+        self.assertTrue(params["HolderName"]["NoEcho"])
+        for name in ("HolderName", "CertificateArn"):
+            self.assertNotIn("Default", params[name])
+        env = next(iter(self.t.find_resources("AWS::Lambda::Function").values()))["Properties"]["Environment"]["Variables"]
+        self.assertEqual(env["HOLDER_NAME"], {"Ref": "HolderName"})
+        self.assertNotRegex(json.dumps(self.t.to_json()), r"arn:aws:acm:[a-z0-9-]+:[0-9]{12}")
 
 
 if __name__ == "__main__":
