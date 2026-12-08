@@ -141,7 +141,7 @@ def _plain(o):
 
 def order_by(db, guard):
     g = db.get(guard)
-    return get_order(db, g["order_id"]) if g else None
+    return get_order(db, g["order_id"]) if g and "order_id" in g else None  # a sale recorded by hand has none
 
 
 # ---- quota: MAX_LIVE slot items --------------------------------------------------------------------------

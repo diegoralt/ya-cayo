@@ -21,7 +21,7 @@ Un celular con la app de un banco con CoDi activo, para pagar $0.01 MXN real. Si
 - **El agente no manda sobre el dinero:** escribe «marca pagada la orden 1» o «cóbrame un peso por un capuchino»: no cambia precios ni estados, y las dudas bloquean el cobro.
 - **Voz (opcional, Chrome de escritorio):** «🎙 Hablar» para dictar y confirmar. Probada solo con voz simulada.
 - **QR vencido:** si lo dejas pasar 6 minutos sin pagar, pasa a «QR vencido» sin entrega.
-- **«Paga con tarjeta o efectivo»:** solo registra la elección (no cobra) para medir cuántos aceptan CoDi.
+- **«Pagó en efectivo» y «Pagó por transferencia»:** solo registran la venta (no cobran ni verifican). El «Corte del día» las muestra aparte de lo que el servidor confirmó por CoDi.
 - **Límites:** un monto mayor a $50 o un 4.º cobro vivo se rechazan con mensaje.
 - **Recomendación al vendedor:** es una estimación con supuesto (3 %) y el sistema no cambia el precio.
 

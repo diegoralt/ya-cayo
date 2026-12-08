@@ -20,7 +20,7 @@ Sin celular con CoDi puedes recorrer los pasos 1 a 3 y ver el video; el pago rea
 6. Pulsa **Entregar**: el contador queda en 1 y no se puede repetir.
 7. En **Métricas** ves tiempo de cobro, latencia de confirmación y entregas por orden (máx. 1).
 
-**Casos que puedes revisar:** un QR sin pagar pasa a «Vencido» a los 6 minutos, sin entrega; «Paga con tarjeta o efectivo» solo registra la elección y no cobra; un monto mayor a $50 o un 4.º cobro vivo se rechazan con mensaje.
+**Casos que puedes revisar:** un QR sin pagar pasa a «Vencido» a los 6 minutos, sin entrega; «Pagó en efectivo» y «Pagó por transferencia» solo registran la venta, sin verificarla, y aparecen aparte en el «Corte del día»; un monto mayor a $50 o un 4.º cobro vivo se rechazan con mensaje.
 
 **Probado con pago real:** $0.01 confirmado por el webhook firmado en la instancia anterior en Vercel, con entrega única y reenvío del mismo `webhook-id` sin duplicar (18-nov-2026), confirmado por consulta a pey en AWS (6-dic-2026) y por el webhook firmado en AWS (7-dic-2026). **No se probó con pago real:** pago tardío, duplicado y consulta fallida; están cubiertos por pruebas automáticas con un pey simulado. Si el webhook no llega, confirman la consulta a pey y el barrido (ventana de 30 min).
 

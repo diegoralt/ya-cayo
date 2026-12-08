@@ -35,6 +35,7 @@ class Sales(unittest.TestCase):
         self.assertEqual(self.sell("codi")[0], 409)
         self.assertEqual(self.sell("cash", lines=[{"id": "cafe", "qty": 2}])[0], 409)  # same id, other cart
         self.assertEqual(self.pey.created, [])
+        self.assertIsNone(core.order_by(self.db, "ATTEMPT#venta-0001"))
         d = self.call("GET", "/api/day")[1]
         self.assertEqual((d["cash"], d["transfer"]["count"], d["codi"]["count"]), ({"count": 1, "cents": 3000}, 0, 0))
 
