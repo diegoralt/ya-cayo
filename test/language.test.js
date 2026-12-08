@@ -3,16 +3,16 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-const walk = (d) => readdirSync(d).flatMap((n) => (statSync(join(d, n)).isDirectory() ? walk(join(d, n)) : [join(d, n)]));
+const walk = (d) => readdirSync(d).flatMap((n) => (n === '__pycache__' || n === 'tests' ? [] : statSync(join(d, n)).isDirectory() ? walk(join(d, n)) : [join(d, n)]));
 const read = (p) => readFileSync(p, 'utf8');
 
 test('code, config and scripts name no Spanish public file (caja/pagar/maqueta .html)', () => {
-  const files = [...walk('src'), ...walk('public'), ...walk('scripts'), 'vercel.json', '.vercelignore', 'api/index.js'];
+  const files = [...walk('backend'), ...walk('public'), ...walk('scripts')];
   for (const f of files) assert.doesNotMatch(read(f), /\b(caja|pagar|maqueta)\.html\b/, f);
 });
 
 test('no /pagar/ route remains anywhere in code, config or scripts', () => {
-  for (const f of [...walk('src'), ...walk('public'), ...walk('scripts'), 'vercel.json', 'api/index.js']) assert.doesNotMatch(read(f), /pagar\//, f);
+  for (const f of [...walk('backend'), ...walk('public'), ...walk('scripts')]) assert.doesNotMatch(read(f), /pagar\//, f);
 });
 
 test('the rule documents no longer carry the Spanish-route language exception', () => {

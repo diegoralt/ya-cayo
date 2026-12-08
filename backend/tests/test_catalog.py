@@ -1,13 +1,11 @@
-"""Parity with src/catalog.js: runs the JS original through node on the same inputs and compares the outputs,
-so the two catalogs (prices, patterns, concepts, rules capture) can never drift apart."""
+"""Parity with the retired src/catalog.js: its outputs for these inputs, frozen at commit 379462f in fixtures/catalog.json."""
 import json
-import subprocess
 import unittest
 from pathlib import Path
 
 from catalog import CATALOG, build_ticket, propose_by_rules, shape_proposal, text_too_long
 
-ROOT = Path(__file__).resolve().parents[2]
+FIXTURE = Path(__file__).parent / "fixtures" / "catalog.json"
 TEXTS = ["tres piezas de pan", "dos o tres cafés", "un café, 2 o 3 panes", "Dos cafés y un pan dulce", "un café, 2 jugos + capuchino", "un café y otro café",
          "dos cafés un pan", "dos cafés con un pan", "2 jugos 1 café", "doce cafés", "un café y una pizza", "", "   ",
          "una pizza", None, "25 cafés", "0 cafés", "a, b, c, d, e, f", "dos cafés y un pan", "veinte jugos y 1 concha",
@@ -24,25 +22,10 @@ TICKETS = [None, {}, [], "cafe", [{"id": "pizza", "qty": 1}], [{"id": "__proto__
 LENGTHS = ["x" * 300, "x" * 301, "😀" * 150, "😀" * 151, 42, None]
 MODES = ["live", "test"]
 
-JS = """
-import { CATALOG, buildTicket, proposeByRules, shapeProposal, textTooLong } from './src/catalog.js';
-const { texts, tickets, lengths, modes } = JSON.parse(process.argv[1]);
-const u = (v) => (v === null ? undefined : v);
-console.log(JSON.stringify({
-  catalog: CATALOG,
-  proposals: texts.map((t) => proposeByRules(u(t))),
-  shaped: texts.flatMap((t) => modes.map((m) => shapeProposal(proposeByRules(u(t)), { chargeMode: m }))),
-  tickets: tickets.flatMap((l) => modes.map((m) => buildTicket(u(l), { chargeMode: m }))),
-  lengths: lengths.map((t) => textTooLong(u(t))),
-}));
-"""
-
 
 class Parity(unittest.TestCase):
     def test_same_as_node(self):
-        arg = json.dumps({"texts": TEXTS, "tickets": TICKETS, "lengths": LENGTHS, "modes": MODES})
-        js = json.loads(subprocess.run(["node", "--input-type=module", "-e", JS, arg], cwd=ROOT, check=True,
-                                       capture_output=True, text=True).stdout)
+        js = json.loads(FIXTURE.read_text())
         self.assertEqual(CATALOG, js["catalog"])
         self.assertEqual([propose_by_rules(t) for t in TEXTS], js["proposals"])
         self.assertEqual([shape_proposal(propose_by_rules(t), m) for t in TEXTS for m in MODES], js["shaped"])

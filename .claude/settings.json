@@ -2,9 +2,8 @@
   "permissions": {
     "allow": [
       "Bash(node --test)",
-      "Bash(sh scripts/pg-test.sh)",
+      "Bash(sh scripts/py-test.sh*)",
       "Bash(sh scripts/secrets-sweep.sh*)",
-      "Bash(supabase migration list*)",
       "Bash(git status *)",
       "Bash(git diff *)",
       "Bash(git log *)",
@@ -13,7 +12,8 @@
       "Bash(gh run list *)"
     ],
     "ask": [
-      "Bash(supabase db push*)",
+      "Bash(npx cdk deploy*)",
+      "Bash(cdk deploy*)",
       "Bash(gh pr merge*)",
       "Bash(gh release create*)",
       "Bash(gh workflow run*)",

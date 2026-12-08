@@ -1,0 +1,54 @@
+import vm from 'node:vm';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+test('cashier.html: proposals come from POST /api/agent; no rules engine left in the browser', () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  assert.match(html, /api\('\/agent'/);
+  assert.doesNotMatch(html, /function propose\(|const NUM|new RegExp/);
+  assert.match(html, /blocked = p\.incomplete/); // doubts block «Cobrar» until confirmed
+});
+
+test('cashier.html issues /pay/ links (not the old /pagar/ ones)', () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  assert.match(html, /\.href = '\/pay\/' \+ o\.token/);
+  assert.match(html, /location\.origin \+ '\/pay\/' \+ o\.token/);
+  assert.doesNotMatch(html, /\/pagar\//);
+});
+
+test('cashier.html: no menu, prices or amount math in the browser; it sends lines', () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  assert.doesNotMatch(html, /const MENU/);
+  assert.doesNotMatch(html, /Math\.min\(total/);
+  assert.doesNotMatch(html, /id="demo"/);
+  assert.match(html, /api\('\/catalog'\)/);
+  assert.match(html, /lines: ticketLines\(\)/);
+});
+
+test('cashier.html: label from the server notice, OpenRouter warning, version token, text-only rendering', () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  assert.match(html, /notice = p\.notice/);
+  assert.match(html, /OpenRouter recibe el texto/);
+  assert.match(html, /mine !== ver/);
+  assert.match(html, /edit\(\); qty\[i\.id\]/); // editing a line invalidates the pending proposal
+  assert.doesNotMatch(html, /innerHTML\s*=\s*[^'\s]|insertAdjacentHTML|outerHTML/); // only `innerHTML = ''` (clearing) is allowed
+});
+
+test('cashier.html: editing a complete proposal blocks «Cobrar» until it is confirmed again (Codex in PR #19)', () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  // Runs the page's own ticket state and gate in a sandbox with stub buttons.
+  const code = html.slice(html.indexOf('let agentInfo'), html.indexOf('function paintAgent'));
+  const els = {}, $ = (id) => (els[id] ??= { disabled: false, textContent: '' });
+  const run = (src) => vm.runInContext(src, ctx), ctx = vm.createContext({ $ });
+  run(code + ';globalThis.s = { edit, gate, set: (v) => { proposed = v.proposed; blocked = v.blocked; doubts = v.doubts; }, get blocked() { return blocked; }, get doubts() { return doubts; } };');
+  run('s.set({ proposed: true, blocked: false, doubts: [] }); s.gate();');
+  assert.equal($('cobrar').disabled, false); // a complete proposal can be charged
+  run('s.edit(); s.gate();');
+  assert.equal(run('s.blocked'), true);
+  assert.equal($('cobrar').disabled, true);
+  assert.equal($('otro').disabled, true);
+  assert.equal(run('s.doubts.length'), 1); // the box with «Confirmar ticket» says why
+  run('s.set({ proposed: false, blocked: false, doubts: [] }); s.edit(); s.gate();'); // a ticket built by hand needs no confirmation
+  assert.equal($('cobrar').disabled, false);
+});

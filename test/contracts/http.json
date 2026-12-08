@@ -1,6 +1,6 @@
 {
   "about": [
-    "HTTP contracts of the cashier/payer API, independent of storage. Persisted effects are checked only through later HTTP reads. Runners: test/contracts.test.js (Node) and, from H2, the Python suite (AWS). A fresh empty backend per scenario.",
+    "HTTP contracts of the cashier/payer API, independent of storage. Persisted effects are checked only through later HTTP reads. Runner: backend/tests/test_contracts.py. A fresh empty backend per scenario.",
     "Backend config: \"config\" (pin, payer-page holder, chargeMode, agent \"rules\" = no AI and no network). Webhook secret (Standard Webhooks) = the prefix whsec and an underscore, then base64(config.webhookSecretRaw); built at runtime so no literal secret lives in the repo.",
     "pey double per scenario (\"pey\"): \"txs\" = transactions any QR returns (datePaid = now + datePaidOffset seconds); \"createFails\" = QR creation throws an Error whose message is \"internal-secret\"; \"queryFails\" = the transaction query throws. QR ids are opaque strings.",
     "Step \"req\": method, path, optional pin (sent as header x-pin; default config.pin; \"\" = empty header), body (JSON, sent with content-type application/json; a POST without body sends {}), or rawBody (sent verbatim). \"repeat\": n sends it n times, each checked.",

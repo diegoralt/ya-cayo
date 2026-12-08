@@ -26,12 +26,12 @@ Un celular con la app de un banco con CoDi activo, para pagar $0.01 MXN real. Si
 - **Recomendación al vendedor:** es una estimación con supuesto (3 %) y el sistema no cambia el precio.
 
 ## Lo que no hace
-No reembolsa (pey no lo permite por API: una devolución es un registro manual). Un pago hecho después del vencimiento queda como «tardío» y un segundo pago del mismo ticket como «duplicado»; ninguno genera otra entrega. Con pago real se verificaron la confirmación por consulta a pey (AWS y la instancia anterior en Vercel) y el webhook firmado (solo en Vercel; en AWS está pendiente); el reenvío, el pago tardío, el duplicado y la consulta fallida están cubiertos solo por pruebas automáticas con un pey simulado. Si no tienes CoDi, esta es la forma de revisar ese comportamiento (`node --test`).
+No reembolsa (pey no lo permite por API: una devolución es un registro manual). Un pago hecho después del vencimiento queda como «tardío» y un segundo pago del mismo ticket como «duplicado»; ninguno genera otra entrega. Con pago real se verificaron la confirmación por consulta a pey y el webhook firmado (en AWS y en la instancia anterior en Vercel); el reenvío, el pago tardío, el duplicado y la consulta fallida están cubiertos solo por pruebas automáticas con un pey simulado. Si no tienes CoDi, esta es la forma de revisar ese comportamiento (`sh scripts/py-test.sh`).
 
 ## Pruebas automáticas
-`npm install`, `sh scripts/pg-test.sh` (requiere Docker) y `node --test` (entrega única, firma del webhook, polling, límites, agente). `sh scripts/py-test.sh` cubre AWS y el plugin. Para correr local: copiar `.env.example` a `.env`, completar valores y `npm start`.
+`node --test` (páginas, voz, scripts) y `sh scripts/py-test.sh` (entrega única, firma del webhook, polling, límites, agente, infraestructura y plugin; requiere Python 3.14 y Docker). Instalación propia en AWS: `infra/README.md`.
 
 ## Declaración
 - **Componentes previos:** ninguno; la integración con pey se construyó durante el hackatón.
-- **De terceros:** API de pey, Node.js, `standardwebhooks`, `postgres` (postgres.js), Vercel, Supabase, OpenRouter con el modelo `mistralai/mistral-nemo` (recibe el texto de captura y el id y nombre de los productos; no escribas datos personales), el reconocimiento de voz del navegador (Chrome usa un servicio de Google), AWS y WooCommerce. Ilustraciones SVG propias, sin marcas.
+- **De terceros:** API de pey, AWS, Python, Node.js (pruebas), OpenRouter con el modelo `mistralai/mistral-nemo` (recibe el texto de captura y el id y nombre de los productos; no escribas datos personales), el reconocimiento de voz del navegador (Chrome usa un servicio de Google) y WooCommerce. La versión anterior (hasta el 7-dic) usó Vercel, Supabase, `standardwebhooks` y `postgres` (postgres.js). Ilustraciones SVG propias, sin marcas.
 - **Integrantes:** Diego (contacto en el formulario). **Cuenta que cobra:** CLABE de prueba de los organizadores (el titular se muestra en la demo).

@@ -8,14 +8,14 @@ integration: pr
 
 Proyecto del Cursor Hackatón México (CDMX, 14-nov-2026) con la API de pey. Trabajo solo, sin hardware.
 **Empieza por `docs/arranque.md`** (decisiones, fechas, entrega). Reglas, API y criterios: `docs/contexto.md`. Contrato para agentes (Claude y Codex): `docs/agentes.md`; revisión de PRs: `AGENTS.md` y `REVIEW.md`.
-Pruebas con Postgres real: `sh scripts/pg-test.sh` (requiere Docker) antes de `node --test`. Barrido antes de cada push: `sh scripts/secrets-sweep.sh`.
+Barrido antes de cada push: `sh scripts/secrets-sweep.sh`.
 
 ## Fechas (CDMX)
 - **1.er corte: domingo 15-nov-2026, 1:00 PM**. **2.º corte: martes 15-dic-2026** (resultados el 19-dic; anuncio de AI Builders México del 7-dic, que no dice la hora: antes era 23:59).
 - CLABE propia verificada, pero producción sigue con la CLABE de prueba: sin otra cuenta CoDi no hay con qué probar.
 
 ## 🔓 Repo PÚBLICO obligatorio
-- Nunca credenciales en el repo ni en código cliente: API key de pey, secreto del webhook, key de LLM → solo `.env` (ignorado) y `.env.example` sin valores. No leer ni tocar `.env`.
+- Nunca credenciales en el repo ni en código cliente: API key de pey, secreto del webhook, key de LLM → solo SSM (o `.env`, ignorado, para el barrido); nunca valores en `.env.example`. No leer ni tocar `.env`.
 - Antes de publicar, revisar `docs/`: `codex-log.txt` ya está ignorado; decidir qué análisis se queda.
 - La integración con pey debe construirse durante el hackatón; declarar componentes previos (p. ej. Mostrador) y de terceros.
 
@@ -27,8 +27,8 @@ Pruebas con Postgres real: `sh scripts/pg-test.sh` (requiere Docker) antes de `n
 - Nombre: no sugerir oficialidad de pey ni Banxico; evitar «CoDi»/«pey» como marca.
 - Idioma: regla global (sistema en inglés; textos de la persona usuaria y docs en español). La URL del pagador es `/pay/:token`; no hay alias en español (la solución aún no es productiva: no hay enlaces que preservar).
 - Cambio mediano (dinero/producción): `docs/changes/AAAA-MM-DD-slug/` con la skill `medium-change` antes de código.
-- Producción (Vercel) y Supabase: nada sin aprobación de Diego.
-- **Despliegue en dos pasos** (Vercel, `autoAssignCustomDomains: false`): el merge a `main` solo *construye* un deploy de Production en espera; no recibe tráfico. Publicar es `vercel promote <url>` (tras verificar la URL del deploy y `/health`) y requiere aprobación de Diego. Revertir: `vercel rollback <deployment>`. Si el ajuste volviera a `true`, cada merge publicaría solo: revisarlo si un deploy llega sin promover.
+- Producción (AWS): nada sin aprobación de Diego.
+- **Despliegue manual** (AWS, perfil `yacayo`): un merge a `main` no publica. Publicar es `cdk diff` y luego `cdk deploy`, con aprobación de Diego, y `sh scripts/py-test.sh --smoke https://pey.drkingsia.com` (`infra/README.md`).
 
 ## Continuidad de estado
 - `.claude/STATE.md` viaja **en el mismo PR del cambio** y describe intención (siguiente acción, decisiones abiertas). No copia hechos que git ya registra (SHA, «mergeado», «desplegado»).
