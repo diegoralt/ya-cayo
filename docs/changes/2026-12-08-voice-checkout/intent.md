@@ -1,8 +1,9 @@
-# Intent: cobro por voz con catálogo propio
+# Cobro por voz con catálogo propio
 
-Pedido por Diego el 2026-12-08. **Borrador**: falta cerrar lo abierto y la revisión cruzada.
+- **Pidió:** Diego · 2026-12-08 · chat
+- **Por qué es mediano:** dinero, producción, dato personal posible (teléfono del pagador) y más de medio día. Entrega: 15-dic 23:59.
 
-## Con sus palabras
+## Lo que se pidió
 > Debemos mejorar la solución que tenemos. [...] Mi visión de la solución final es un sistema donde un cliente tenga su tienda o negocio con sus productos, estos productos se cargan solo tomando una foto al menu u hoja que tenga el negocio de lo que vende, guarda la infomación y cuando quien cobra active la función de voz, se le dicte lo que debe cobrar y genere la cuenta y solicite el metodo de pago para que en base a eso se realice el cobro, si el cobro es con una transferencia o CoDi, el sistema debe tener forma de identificar que el cobro se registro correctamente, veamos que la solución se implementa para autoconsumo donde el cliente paga una vez ya tenga entregado el producto.
 
 Respuestas (mismo día):
@@ -18,20 +19,66 @@ Respuestas (mismo día):
 10. «Lo principal es en celular, el ambiente puede que sea ruidoso.»
 11. «Si, por el momento enfoquemosno en el corte del día. El intentario y ticket lo dejamos para una siguiente iteración»
 
-## Hechos comprobados que acotan el pedido
-- pey no documenta forma de detectar un SPEI común: solo CoDi (QR y push) y links de pago. Efectivo y transferencia serían registro manual, rotulado como no verificado.
-- Link de pago: `POST /payment-link/create`, `GET /payment-link/{id}`, webhook `payment_link.status_updated`. La documentación no dice los requisitos de la cuenta de tarjeta, el mínimo ni la comisión.
-- Hoy ya existen captura con IA, dictado y confirmación por voz, y confirmación del pago por webhook y consulta. El catálogo está fijo en `backend/catalog.py`.
+Al revisar el recorte (mismo día):
+- Sobre el recorte: «Hay alguna forma de considerar el manejo sin internet del sistema?»
+- Sobre la cuenta de tarjeta: «Si, busco acticarlo» (todavía no está activa).
+- Tras proponer el punto 6: «Aprobado».
 
-## Propuesta de Claude, sin aprobar
-- Orden: (1) catálogo editable e importación por foto con revisión obligatoria; (2) cuenta por voz: agregar, quitar, total y método; (3) efectivo/transferencia manual y corte del día; (4) CoDi al teléfono; (5) link de tarjeta solo si la cuenta ya está activa. Congelar el 12-dic; video 13–14.
-- Quitar productos solo antes de generar el cobro (pey no cancela cobros).
-- Sin internet no se cobra: aviso claro, sin modo desconectado en esta entrega.
-- Edición por voz con confirmación en pantalla antes de guardar un precio.
+## Alcance aprobado
+En este orden; congelar el 12-dic, video 13–14.
+1. Catálogo editable e importación por foto, con revisión obligatoria.
+2. Cuenta por voz: agregar, quitar, total y método de pago.
+3. Efectivo y transferencia como registro manual, y corte del día.
+4. CoDi al teléfono (push). Si no está listo al congelar, queda fuera.
+5. Link de tarjeta: **condicional**, solo si la cuenta de tarjeta está activa y probada el 11-dic.
+6. Sin internet: **opcional**, solo si 1–3 están terminados el 11-dic. Armar la cuenta tocando productos, ver el total y registrar efectivo; se sube al volver la señal.
+
+Supuestos aprobados con el recorte:
+- Se quitan productos solo antes de generar el cobro (pey no cancela cobros).
+- Sin internet no se cobra con CoDi ni link. Si el punto 6 no entra, solo hay aviso claro.
+- Un precio editado por voz se confirma en pantalla antes de guardarse.
 - Configuración con pey: guía escrita; las credenciales siguen en SSM.
 
-## Abierto
-Aprobar el recorte y los supuestos de arriba; si Diego puede activar una cuenta de tarjeta en el portal de pey.
-
 ## Qué cuenta como terminado
-Por definir al aprobar el recorte.
+Todo se comprueba desde el celular, en la instancia publicada.
+1. Con una foto de un menú aparece una lista propuesta de productos y precios; se puede corregir (a mano o por voz) y nada se guarda hasta confirmar. Una foto ilegible no inventa productos: se puede capturar a mano. La caja cobra con ese catálogo.
+2. Dictando el pedido se arma la cuenta, se puede agregar y quitar antes de cobrar, se escucha y se ve el total y se elige el método. Con dudas no se cobra sin revisar. Con ruido o sin dictado se puede hacer todo tocando la pantalla.
+3. Efectivo y transferencia quedan registrados y rotulados «no verificado». El corte del día muestra el total por método y separa lo confirmado por el servidor de lo registrado a mano.
+- Si el monto pagado con CoDi no coincide con el cobrado, la caja lo dice y no lo da por pagado. En modo de prueba la comparación es contra $0.01 y la pantalla muestra además el total de la lista.
+4. (si entra) Con el teléfono del pagador llega el cobro CoDi y la caja lo confirma igual que el QR.
+5. (si entra) Se genera un link de tarjeta y la caja lo marca pagado solo con la confirmación del servidor.
+6. (si entra) Sin señal se arma la cuenta y se registra efectivo; al volver la señal se sube una sola vez.
+- Si un precio cambia o un producto se borra después de mostrar el total, el cobro se rechaza y hay que revisar el total de nuevo; las ventas ya hechas conservan su importe.
+- Una venta cuenta una sola vez en el corte aunque se reintente, se pierda una respuesta o se cambie de método; un pago CoDi que llegue después aparece como pago extra, no como otra venta.
+- Hay una guía escrita para conectar la cuenta de pey.
+
+## Modelo de amenaza
+Un comercio por instalación, con un solo PIN de caja. Quien tiene el PIN puede cambiar precios.
+P1:
+- Un cobro marcado como pagado sin confirmación del servidor.
+- Un monto cobrado distinto del que la caja mostró y confirmó.
+- Un precio guardado sin que una persona lo confirme (foto, voz o IA).
+- Una venta duplicada o perdida al reintentar o sincronizar.
+- Un secreto o un teléfono de pagador en el repo, en logs o en respuestas públicas.
+- Gasto de IA o de AWS sin tope.
+- Texto de la foto, del dictado o de `concept`/`metadata` obedecido como instrucción.
+
+Fuera del modelo (P2): el dueño o cajero que registra mal a propósito, varios cajeros concurrentes, varios comercios.
+
+## Hechos del código que condicionan el diseño
+- pey no documenta forma de detectar un SPEI común: solo CoDi (QR y push) y links de pago.
+- El catálogo es fijo (`backend/catalog.py`) y la captura por reglas usa una expresión regular escrita a mano por producto; con catálogo editable las reglas deben salir de los nombres. `backend/tests/test_catalog.py` compara contra ese catálogo fijo: se reemplaza, no se borra sin sustituto.
+- `MAX_BODY` es 64 KB (`backend/router.py`): una foto de celular no cabe sin reducirla; subir el tope toca el riesgo de costo ya aceptado.
+- El modelo actual (`mistral-nemo`) es solo texto y el tope de gasto por llamada se calcula con los bytes de texto (`backend/agent.py`): leer fotos necesita otro modelo y otra cota.
+- El servidor ya clasifica como `invalid` un pago con monto o moneda distintos (`backend/core.py`, `classify_paid`), pero la caja no lo muestra: se ve como «Esperando».
+- `record_other_method` no tiene llave de idempotencia: un reintento duplica el registro. No guarda método (efectivo o transferencia) ni líneas.
+- Una API key de pey admite un solo webhook; el evento del link llegaría al mismo `/webhook`, que hoy solo atiende `codi.qr.payment_received`.
+- Link de pago: `POST /payment-link/create` (`successUrl` y `backUrl` HTTPS), `GET /payment-link/{id}`. La documentación no dice los requisitos de la cuenta de tarjeta, el mínimo ni la comisión. El contrato del push y su webhook no está probado.
+- El router solo sirve `/`, `/pay/:token` y `/voice.js`, con CSP estricta: el modo sin internet necesita rutas nuevas.
+- El dictado del navegador suele requerir red; no está probado en el celular de Diego.
+
+## Fuera de alcance
+- Inventario y ticket (siguiente iteración).
+- Cuentas abiertas de restaurante («consume y paga al final»).
+- Cobrar o dictar sin internet.
+- Varios comercios en una instalación; reembolsos por API.

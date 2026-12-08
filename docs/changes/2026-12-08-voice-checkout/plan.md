@@ -1,0 +1,108 @@
+# Plan: cobro por voz con catálogo propio
+
+- **Intent:** [intent.md](intent.md)
+- **Aprobado:** 2026-12-08 por Diego (pendiente: la forma de corregir el catálogo por voz, §1)
+- **Revisado por:** Codex · `review-plan-codex.md` (hash 7a950f7) y `verification-p1-codex.md` (hash 453f784)
+- **Presupuesto:** Codex ≤ 6% semanal · Claude ≤ 30M de peso, contados desde el intent. Diego: «Avanza con el proceso que tenemos definido, una vez alcancemos el tope de Codex ajustamos para ir con Claude en su lugar».
+
+Entrada: `intent.md`, `synthesis.md`. Congelar el 12-dic; video 13–14; entrega 15-dic 23:59.
+
+Este plan cubre los puntos 1–3 del alcance, el aviso de monto que no coincide y la guía de pey. Los puntos 4–6 no están diseñados aquí (ver «Condicionales»).
+
+## 1. Catálogo editable (`backend/catalog.py`, `backend/router.py`, `backend/agent.py`, `public/cashier.html`)
+
+- Un solo elemento `CATALOG / _` = `{version, items:[{id, name, plural?, priceCents}]}`. Sin elemento = semilla actual (versión 0).
+- Límites del servidor: 1–30 productos, nombre 1–30 caracteres, sin nombres repetidos (comparados sin acentos ni mayúsculas), `priceCents` entero 1..100000. Así el elemento queda bajo 4 KB (1 RCU).
+- `PUT /api/catalog {version, items}` (con PIN): escritura condicional por versión, 409 si cambió. El servidor conserva los ids conocidos y asigna los nuevos.
+- `build_ticket`, `propose_by_rules`, `shape_proposal`, `request_body` y `validate_ai` reciben el catálogo como argumento, con la semilla por defecto (`test_catalog.py` no cambia).
+- Patrón por reglas: el de la semilla mientras el nombre no cambie; si no, se deriva del nombre con `re.escape` y plural `s`/`es`. No se guarda.
+- Nombres solapados («Café» y «Café frío»): de las coincidencias que se pisan solo cuenta la más larga, así «un café frío» es un solo producto.
+- Prompt de captura sin «cafetería» (se actualiza la comparación fijada en `test_agent.py`).
+- **Tope de la IA:** `max_cost_microusd` cuenta los bytes del catálogo; con `AGENT_MAX_CALL_MICROUSD=50`, un catálogo grande apagaría la IA en silencio. Se sube a 200 en `infra/stack.py` (diario igual: US$0.10), con una prueba: catálogo máximo + texto máximo ≤ tope.
+- Editor en la caja: lista de nombre y precio, agregar, borrar y «Guardar». Nada se escribe antes de «Guardar».
+- Corrección por voz: dictado del teclado del celular sobre los mismos campos, y «Guardar» como confirmación. Sin analizador de órdenes propio (**pendiente de Diego**; no bloquea H0 ni H1).
+
+## 2. Venta única y registro manual (`backend/core.py`, `backend/router.py`, `public/cashier.html`, `public/pay.html`)
+
+- El id de venta es el `attempt` actual, fijo por carrito: deja de depender del método (`cashier.html:260`) y se guarda con el carrito en `sessionStorage` para sobrevivir una recarga.
+- `method` estricto: `codi` | `cash` | `transfer`; cualquier otro es 400 (hoy crearía un QR).
+- Con `lines`, la caja manda `catalogVersion`, la versión con la que mostró el total. Orden de comprobación: primero si la venta ya existe (devuelve lo ya creado), después 409 si la versión cambió (también si dos precios cambian y la suma queda igual). La caja recarga el catálogo y pide revisar el total.
+- La orden CoDi guarda `lines` y `list_cents`.
+- Registro manual: `RECORD / <saleId>`, escrito solo si no existe; guarda método, líneas, total de lista y orden ligada. Reintentar no duplica.
+- **QR vivo y paga en efectivo (decisión A):** `POST /api/orders/<id>/manual {method}`, con confirmación en pantalla. Una transacción escribe el `RECORD` y marca la orden `manual_method`, condicionada a `status = pending` y `ver`. Si CoDi ya está pagado: 409.
+- Un pago que llegue sobre una orden con `manual_method` se clasifica `extra` (no la pasa a pagada ni habilita «Entregar»); la caja dice «pago extra: devolver a mano». `late` e `invalid` siguen igual.
+- Crear CoDi para una venta que ya tiene registro manual: 409.
+- Órdenes de la tienda (`attempt` `wc-…`): no admiten registro manual.
+- La página del pagador deja de mostrar el QR de una orden con `manual_method`.
+- Efectivo y transferencia se rotulan «no verificado». Desaparece el «pago simulado».
+- Monto que no coincide: `order_view` expone `invalid` y la caja muestra «Monto no coincide · no está pagado».
+
+## 3. Corte del día (`backend/core.py`, `backend/router.py`, `public/cashier.html`)
+
+- `GET /api/day` (con PIN, hoy en CDMX; UTC−6 fijo con comentario `ponytail:`). Se pide al abrir el corte, no por polling.
+- CoDi confirmado por fecha de pago (cobrado y total de lista por separado, porque en prueba se cobra $0.01); efectivo y transferencia por fecha de registro, aparte y como «no verificado».
+- Excepciones: `extra`, `duplicate`, `late`, `invalid`. Nunca suman como otra venta.
+
+## 4. Cuenta por voz (`public/voice.js`, `public/cashier.html`)
+
+- Dictar agrega a la cuenta abierta; «quita …» resta; lo demás se propone con `/api/agent` y la caja suma o resta las líneas.
+- Tras cada cambio se dice y se muestra el total y se pregunta «¿algo más o cómo paga?».
+- Métodos: efectivo, transferencia, CoDi. «Tarjeta» responde que todavía no está disponible.
+- Se mantiene la confirmación hablada explícita antes de cobrar, y los botones hacen todo sin voz.
+
+## 5. Foto del menú (`backend/agent.py`, `backend/router.py`, `infra/stack.py`, `public/cashier.html`)
+
+- `<input type=file accept=image/* capture=environment>`; la caja reduce a ≤1600 px de lado y JPEG. La CSP no cambia.
+- `POST /api/catalog/photo` (con PIN): tope de cuerpo 480 KB solo en esa ruta (las demás siguen en 64 KB). El servidor exige JPEG y ≤1600 px leyendo la cabecera: de ahí sale la cota de tokens.
+- Modelo `google/gemini-2.5-flash-lite` (US$0.10 / 0.40 por millón, admite imagen, `response_format` y `temperature`; consultado el 8-dic). `provider.max_price` con esos dos precios, sin razonamiento, `max_tokens` 1500.
+- Candado y gasto propios (`photo:lock`, `photo:spend`): reserva 3000 µUSD por llamada, diario 100000. Peor caso estimado ≈900 µUSD (3000 tokens de entrada y 1500 de salida); los tokens por foto no están verificados y H4 los contrasta con el costo real antes de dar el tope por válido. Llamada ≤18 s, candado 25 s, Lambda 28 s.
+- Respuesta validada: ≤30 pares nombre y precio; precio ilegible = vacío, que la persona debe llenar. Solo propone: entra al borrador del editor junto a la foto, y guarda «Guardar».
+- La foto no se guarda ni se registra; los errores de esta ruta no incluyen cuerpo ni respuesta. Aviso visible: OpenRouter recibe la foto.
+
+## 6. Guía de pey
+
+`docs/configurar-pey.md`: cuenta, API key, webhook único y parámetros de SSM por nombre, sin valores.
+
+## Condicionales (cada uno exige anexar su diseño a `plan.md` y repetir la fase 2)
+
+En este orden y solo si H1–H4 están en verde antes de congelar:
+- Push CoDi: sin fecha propia; si no está listo al congelar el 12, queda fuera. El teléfono no se guarda ni se registra.
+- Link de tarjeta: solo con la cuenta activa y probada el 11-dic.
+- Sin internet: solo si 1–3 terminan el 11-dic. Si no entra, queda el aviso actual y los botones de cobro deshabilitados.
+
+## Verificación
+
+`node --test && sh scripts/py-test.sh` en cada hito. Pruebas nuevas:
+
+| Criterio | Prueba |
+|---|---|
+| Catálogo | versión en conflicto, límites, patrón de nombre con símbolos, nombres solapados, catálogo máximo bajo el tope de la IA |
+| Precio cambiado | 409 al editar con la cuenta abierta, incluso con la misma suma; el reintento de una venta creada no da 409 |
+| Venta única | reintento, cambio de método, registro sobre QR vivo, pago posterior (`extra`), pago previo (409) |
+| Monto | pey simulado con otro monto: `invalid` visible |
+| Corte | cruce de medianoche CDMX, pago tardío, pago extra |
+| Voz | `test/voice.test.js`: agregar, quitar, efectivo contra transferencia, tarjeta |
+| Foto | cuerpo grande, no JPEG, dimensiones fuera, respuesta inválida, gasto agotado, nada escrito sin `PUT` |
+| Sin regresión | tienda WooCommerce, webhook, y topes de `test_capacity.py` (suben una lectura donde se lee el catálogo) |
+
+## Producción y vuelta atrás
+
+- Las pruebas en celular se hacen con `cdk diff` + `cdk deploy` **desde la rama**, con aprobación de Diego cada vez, y `sh scripts/py-test.sh --smoke https://pey.drkingsia.com`.
+- **Un solo PR** al final, por la cuota de Codex.
+- Sin migración: solo elementos nuevos.
+- **Base de retorno:** el primer commit de la rama es `main` más lo mínimo para entender `manual_method` (`classify_paid` → `extra`, y el pagador sin QR), con su prueba: venta manual + pago posterior → `extra`, sin pasar a pagada. Vuelta atrás = desplegar ese commit, **nunca `main` a secas** (daría `valid` a ese pago y habilitaría «Entregar»). Al volver, el catálogo es otra vez la semilla.
+
+## Hitos
+
+- [ ] H0 (9-dic) Base de retorno commiteada · valida: `node --test && sh scripts/py-test.sh`
+- [ ] H1 (9-dic) Catálogo en DynamoDB con la semilla, editor y cobro QR sin regresión, probado en el celular · valida: `node --test && sh scripts/py-test.sh` + prueba manual de Diego (editar precio, cobrar QR de $0.01)
+- [ ] H2 (10-dic) Venta única, efectivo y transferencia, monto que no coincide y corte · valida: `node --test && sh scripts/py-test.sh`
+- [ ] H3 (11-dic) Cuenta por voz · valida: `node --test && sh scripts/py-test.sh` + prueba manual de Diego con ruido
+- [ ] H4 (11-dic) Foto del menú · valida: `node --test && sh scripts/py-test.sh` + 3 fotos de Diego (impresa, a mano, ilegible), anotando el costo real que reporte OpenRouter
+- [ ] H5 (12-dic) Guía, recorrido completo en el celular de los criterios de «terminado» y congelar · valida: manual de Diego
+
+## Sin verificar
+
+- Tokens que consume una foto de 1600 px y calidad con letra a mano.
+- Dictado y cámara en el celular de Diego.
+- Cuota de Codex suficiente para la revisión previa y la del PR.
