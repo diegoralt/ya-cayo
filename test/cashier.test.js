@@ -47,7 +47,8 @@ test('cashier.html: editing a complete proposal blocks «Cobrar» until it is co
   run('s.edit(); s.gate();');
   assert.equal(run('s.blocked'), true);
   assert.equal($('cobrar').disabled, true);
-  assert.equal($('otro').disabled, true);
+  assert.equal($('efectivo').disabled, true);
+  assert.equal($('transferencia').disabled, true);
   assert.equal(run('s.doubts.length'), 1); // the box with «Confirmar ticket» says why
   run('s.set({ proposed: false, blocked: false, doubts: [] }); s.edit(); s.gate();'); // a ticket built by hand needs no confirmation
   assert.equal($('cobrar').disabled, false);

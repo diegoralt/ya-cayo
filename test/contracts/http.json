@@ -53,10 +53,12 @@
       ]
     },
     {
-      "name": "«card or cash» only records and measures acceptance; it creates no charge",
+      "name": "cash only records (once per sale id) and measures acceptance; it creates no charge",
       "steps": [
         { "req": { "method": "POST", "path": "/api/orders", "body": { "concept": "t", "amount": 1 } }, "status": 201 },
-        { "req": { "method": "POST", "path": "/api/orders", "body": { "concept": "t", "amount": 1, "method": "other" } }, "status": 201, "body": { "recorded": true } },
+        { "req": { "method": "POST", "path": "/api/orders", "body": { "concept": "t", "amount": 1, "method": "other", "attempt": "sale-by-hand-1" } }, "status": 400 },
+        { "repeat": 2, "req": { "method": "POST", "path": "/api/orders", "body": { "concept": "t", "amount": 1, "method": "cash", "attempt": "sale-by-hand-1" } }, "status": 201, "body": { "recorded": true, "method": "cash" } },
+        { "req": { "method": "POST", "path": "/api/orders", "body": { "concept": "t", "amount": 1, "attempt": "sale-by-hand-1" } }, "status": 409 },
         { "req": { "method": "GET", "path": "/api/orders" }, "status": 200, "body": { "$len": 1 } },
         { "req": { "method": "GET", "path": "/api/metrics" }, "status": 200, "body": { "codiAcceptance": { "codi": 1, "other": 1 } } }
       ]

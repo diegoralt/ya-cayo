@@ -1,7 +1,7 @@
 # Plan: cobro por voz con catálogo propio
 
 - **Intent:** [intent.md](intent.md)
-- **Aprobado:** 2026-12-08 por Diego (pendiente: la forma de corregir el catálogo por voz, §1)
+- **Aprobado:** 2026-12-08 por Diego (pendiente: la forma de corregir el catálogo por voz, §1: se decide con el diseño de la app)
 - **Revisado por:** Codex · `review-plan-codex.md` (hash 7a950f7) y `verification-p1-codex.md` (hash 453f784)
 - **Presupuesto:** Codex ≤ 6% semanal · Claude ≤ 30M de peso, contados desde el intent. Diego: «Avanza con el proceso que tenemos definido, una vez alcancemos el tope de Codex ajustamos para ir con Claude en su lugar».
 
@@ -20,7 +20,7 @@ Este plan cubre los puntos 1–3 del alcance, el aviso de monto que no coincide 
 - Prompt de captura sin «cafetería» (se actualiza la comparación fijada en `test_agent.py`).
 - **Tope de la IA:** `max_cost_microusd` cuenta los bytes del catálogo; con `AGENT_MAX_CALL_MICROUSD=50`, un catálogo grande apagaría la IA en silencio. Se sube a 200 en `infra/stack.py` (diario igual: US$0.10), con una prueba: catálogo máximo + texto máximo ≤ tope.
 - Editor en la caja: lista de nombre y precio, agregar, borrar y «Guardar». Nada se escribe antes de «Guardar».
-- Corrección por voz: dictado del teclado del celular sobre los mismos campos, y «Guardar» como confirmación. Sin analizador de órdenes propio (**pendiente de Diego**; no bloquea H0 ni H1).
+- Corrección por voz: **pendiente**; Diego (8-dic): «Esto lo tenemos que trabajar junto con el diseño del app». El dictado del teclado no sirve para precios: en su celular el campo de precio no ofrece micrófono (prueba de H1). Criterio 1 de `intent.md` («a mano o por voz») sigue abierto.
 
 ## 2. Venta única y registro manual (`backend/core.py`, `backend/router.py`, `public/cashier.html`, `public/pay.html`)
 
@@ -95,8 +95,8 @@ En este orden y solo si H1–H4 están en verde antes de congelar:
 ## Hitos
 
 - [x] H0 (9-dic) Base de retorno commiteada · valida: `node --test && sh scripts/py-test.sh`
-- [ ] H1 (9-dic) Catálogo en DynamoDB con la semilla, editor y cobro QR sin regresión, probado en el celular · valida: `node --test && sh scripts/py-test.sh` + prueba manual de Diego (editar precio, cobrar QR de $0.01)
-- [ ] H2 (10-dic) Venta única, efectivo y transferencia, monto que no coincide y corte · valida: `node --test && sh scripts/py-test.sh`
+- [x] H1 (9-dic) Catálogo en DynamoDB con la semilla, editor y cobro QR sin regresión, probado en el celular · valida: `node --test && sh scripts/py-test.sh` + prueba manual de Diego (editar precio, cobrar QR de $0.01) · pasó el 8-dic; sin micrófono en el campo de precio
+- [x] H2 (10-dic) Venta única, efectivo y transferencia, monto que no coincide y corte · valida: `node --test && sh scripts/py-test.sh`
 - [ ] H3 (11-dic) Cuenta por voz · valida: `node --test && sh scripts/py-test.sh` + prueba manual de Diego con ruido
 - [ ] H4 (11-dic) Foto del menú · valida: `node --test && sh scripts/py-test.sh` + 3 fotos de Diego (impresa, a mano, ilegible), anotando el costo real que reporte OpenRouter
 - [ ] H5 (12-dic) Guía, recorrido completo en el celular de los criterios de «terminado» y congelar · valida: manual de Diego

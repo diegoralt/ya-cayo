@@ -33,9 +33,9 @@ class MerchantCatalog(unittest.TestCase):
         self.assertEqual([(i["name"], i["priceCents"]) for i in items], [("Café", 3500), ("Taco al pastor", 1200)])
         self.assertEqual((items[0]["id"], items[0]["plural"]), ("cafe", "Cafés"))
         self.assertFalse(save_catalog(self.db, 0, []))  # the write itself is conditional too
-        code, o = self.call("POST", "/api/orders", {"lines": [{"id": items[1]["id"], "qty": 2}], "attempt": "venta-0001"})
+        code, o = self.call("POST", "/api/orders", {"lines": [{"id": items[1]["id"], "qty": 2}], "catalogVersion": 1, "attempt": "venta-0001"})
         self.assertEqual((code, o["amount_cents"], o["concept"]), (201, 2400, "2 taco al pastor"))
-        self.assertEqual(self.call("POST", "/api/orders", {"lines": [{"id": "pan", "qty": 1}], "attempt": "venta-0002"})[0], 400)
+        self.assertEqual(self.call("POST", "/api/orders", {"lines": [{"id": "pan", "qty": 1}], "catalogVersion": 1, "attempt": "venta-0002"})[0], 400)
         p = self.call("POST", "/api/agent", {"text": "tres tacos al pastor"})[1]
         self.assertEqual((p["lines"][0]["qty"], p["listCents"], p["incomplete"]), (3, 3600, False))
 

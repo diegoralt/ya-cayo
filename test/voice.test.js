@@ -25,8 +25,10 @@ test('order step: text passes through (over the cap: «long»), cancel and noise
 test('method step: CoDi/QR vs other, ambiguity and no never guess', () => {
   assert.equal(parseIntent('con CoDi', 'method').method, 'codi');
   assert.equal(parseIntent('QR por favor', 'method').method, 'codi');
-  assert.equal(parseIntent('en efectivo', 'method').method, 'other');
-  assert.equal(parseIntent('con tarjeta de débito', 'method').method, 'other');
+  assert.equal(parseIntent('en efectivo', 'method').method, 'cash');
+  assert.equal(parseIntent('por transferencia', 'method').method, 'transfer');
+  assert.equal(parseIntent('con tarjeta de débito', 'method').method, 'card');
+  assert.equal(k('otro', 'method'), 'unknown');
   assert.equal(k('codi o efectivo', 'method'), 'unknown');
   assert.equal(k('no sé', 'method'), 'cancel');
   assert.equal(k('mmm', 'method'), 'unknown');
@@ -48,7 +50,7 @@ test('voice flow: if the total or the question cannot be spoken, nothing is char
   const { readFileSync } = await import('node:fs');
   const vm = (await import('node:vm')).default;
   const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
-  const code = html.slice(html.indexOf('let recog = null'), html.indexOf('const SIMULATED'));
+  const code = html.slice(html.indexOf('let recog = null'), html.indexOf('if (SR && '));
   const run = async (speaks, heard = ['un café', 'CoDi', 'sí cobra']) => {
     const said = [], charges = [], proposed = [];
     const els = {}, $ = (id) => (els[id] ??= { textContent: '', hidden: false });
@@ -78,4 +80,12 @@ test('voice flow: if the total or the question cannot be spoken, nothing is char
   assert.deepEqual(tooLong.said.slice(1), ['El pedido es muy largo. Dilo más corto.', 'El pedido es muy largo. Escríbelo con el teclado.']);
   const shorter = await run(true, [long, 'un café', 'CoDi', 'sí cobra']);
   assert.deepEqual([shorter.charges, shorter.proposed], [['codi'], ['un café']]);
+  const cash = await run(true, ['un café', 'efectivo', 'confirmo']);
+  assert.deepEqual(cash.charges, ['cash']);
+  assert.ok(cash.said.includes('¿Confirmo el registro en efectivo?'));
+  // Card is not offered: asked once more, and nothing is charged unless another method is named.
+  const card = await run(true, ['un café', 'tarjeta', 'tarjeta', 'confirmo']);
+  assert.deepEqual(card.charges, []);
+  assert.match(card.said.join(' '), /Todavía no está disponible el cobro con tarjeta/);
+  assert.deepEqual((await run(true, ['un café', 'tarjeta', 'transferencia', 'confirmo'])).charges, ['transfer']);
 });

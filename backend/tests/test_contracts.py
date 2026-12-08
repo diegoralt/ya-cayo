@@ -174,10 +174,10 @@ class RouterEdges(unittest.TestCase):
         h = make_handler(new_db(), pey, SECRET, "1234", charge_mode="live", log=lambda m: None)
         req = lambda body, pin="1234": h(event("POST", "/api/orders", {"x-pin": pin}, body))["statusCode"]  # noqa: E731
         # invalid catalog lines: rejected, never downgraded to a manual charge even with concept and amount
-        self.assertEqual(req(json.dumps({"lines": [{"id": "pizza", "qty": 1}], "concept": "t", "amount": 1}).encode()), 400)
+        self.assertEqual(req(json.dumps({"lines": [{"id": "pizza", "qty": 1}], "catalogVersion": 0, "concept": "t", "amount": 1}).encode()), 400)
         self.assertEqual(pey.created, [])
         # tampered amount, concept or price next to lines: the QR carries the catalog amount and concept
-        self.assertEqual(req(json.dumps({"lines": [{"id": "cafe", "qty": 1, "priceCents": 1}], "amount": 999, "concept": "regalo"}).encode()), 201)
+        self.assertEqual(req(json.dumps({"lines": [{"id": "cafe", "qty": 1, "priceCents": 1}], "catalogVersion": 0, "amount": 999, "concept": "regalo"}).encode()), 201)
         self.assertEqual((pey.created[-1]["amount_cents"], pey.created[-1]["concept"]), (3000, "1 café"))
         self.assertEqual(req(b"{}", pin="ñ"), 401)  # non-ASCII PIN: 401, not a 502
         self.assertEqual(req(b" " * (64 * 1024 + 1)), 413)

@@ -6,7 +6,8 @@ Single table, keys pk/sk, no GSI (provisioned 10/10). Item types:
   COUNTER / ORDER             numeric ids (keeps /api/orders/<n> and numRef = id % 10_000_000)
   ATTEMPT#<a>, TOKEN#<t>, QR#<q>, TX#<id>, DELIVERY#<order>, EVENT#<webhook-id> / _   uniqueness guards
   SLOT#<1..MAX_LIVE> / _      live-charge quota; LIMIT#<key> / _ PIN, leases, spend; PENDREC#<order> / _
-  RECORD / <uuid>             «card or cash» records
+  RECORD / <sale id>          cash or transfer collected by hand (not verified); the sale id is the `attempt`. A sale
+                              without a QR also holds ATTEMPT#<sale id> (no order_id), so it never gets both
 Every order write is conditional on `ver` (optimistic lock, the SELECT … FOR UPDATE of Postgres).
 Business time is always expires_at/lease fields in conditions; `ttl` only garbage-collects LIMIT items.
 Money facts and idempotency guards never get a ttl.
@@ -131,7 +132,7 @@ def get_order(db, order_id):
 def _plain(o):
     """Decimal -> int for the numeric fields; drop key attributes."""
     out = {k: v for k, v in o.items() if k not in ("pk", "sk")}
-    for k in ("id", "amount_cents", "created_at", "expires_at", "creating_since", "paid_at", "confirmed_at", "ver", "slot"):
+    for k in ("id", "amount_cents", "list_cents", "created_at", "expires_at", "creating_since", "paid_at", "confirmed_at", "ver", "slot"):
         if k in out:
             out[k] = _int(out[k])
     out["txs"] = [{**t, "amount_cents": _int(t["amount_cents"]), "date_paid": _int(t.get("date_paid"))} for t in out.get("txs", [])]
@@ -182,7 +183,7 @@ def _qr(db, o):
     return {"id": o.get("qr_id"), "qrString": o.get("qr_string"), "qrImage": qr_image(db, o.get("qr_id"))}
 
 
-def _claim(db, concept, amount_cents, ttl, now, attempt, max_live):
+def _claim(db, concept, amount_cents, ttl, now, attempt, max_live, extra=None):
     """Durable part of create_order: new order, takeover of a stuck one, or a verdict. Never calls pey."""
     for _ in range(RETRIES):
         g = db.get(f"ATTEMPT#{attempt}")
@@ -197,7 +198,7 @@ def _claim(db, concept, amount_cents, ttl, now, attempt, max_live):
             o = {"pk": "ORDER", "sk": order_sk(oid), "id": oid, "concept": concept, "amount_cents": amount_cents,
                  "created_at": now, "expires_at": now + ttl, "token": str(uuid.uuid4()), "attempt": attempt,
                  "aws_attempt": f"{oid}.{uuid.uuid4().hex}",  # the only correlation sent to pey (metadata.awsAttempt)
-                 "creating_since": now, "creator": creator, "status": "pending", "ver": 0, "txs": []}
+                 "creating_since": now, "creator": creator, "status": "pending", "ver": 0, "txs": [], **(extra or {})}
             items = [db.t_put(o), db.t_put({"pk": f"ATTEMPT#{attempt}", "sk": ONE, "order_id": oid}),
                      db.t_put({"pk": f"TOKEN#{o['token']}", "sk": ONE, "order_id": oid})]
             if slot:
@@ -206,9 +207,13 @@ def _claim(db, concept, amount_cents, ttl, now, attempt, max_live):
             if db.tx(*items):
                 return {"order": _plain(o)}
             continue  # the attempt appeared or the slot was taken: re-evaluate
+        if "order_id" not in g:
+            return {"collected": True}  # recorded by hand: this sale never gets a QR
         o = get_order(db, g["order_id"])
         if not o:
             continue  # deleted with its guards by a pey failure in between
+        if o.get("manual_method"):
+            return {"collected": True}
         if o.get("qr_id"):
             return {"existing": o}
         if o["creating_since"] > now - CREATING_TIMEOUT_S:
@@ -235,14 +240,14 @@ def _claim(db, concept, amount_cents, ttl, now, attempt, max_live):
     raise Conflict("create_order")
 
 
-def create_order(db, pey, concept, amount_cents, ttl=360, now=None, attempt=None, max_live=None):
+def create_order(db, pey, concept, amount_cents, ttl=360, now=None, attempt=None, max_live=None, extra=None):
     """Own idempotency (pey offers none). `attempt` (client key, unique) dedupes; only the claim winner calls pey.
-    Returns {id, qr} (reused: True if it already existed), {id, creating: True} or {full: True}."""
+    Returns {id, qr} (reused: True if it already existed), {id, creating: True}, {full: True} or {collected: True}."""
     now = now or now_sec()
     attempt = attempt or str(uuid.uuid4())
-    x = _claim(db, concept, amount_cents, ttl, now, attempt, max_live)
-    if x.get("full"):
-        return {"full": True}
+    x = _claim(db, concept, amount_cents, ttl, now, attempt, max_live, extra)
+    if x.get("full") or x.get("collected"):
+        return x
     if "existing" in x:
         return {"id": x["existing"]["id"], "qr": _qr(db, x["existing"]), "reused": True}
     if "creating" in x:
@@ -356,6 +361,8 @@ def order_view(db, order_id, now=None, with_image=False, o=None):
     return {**o, "expired": o["status"] == "pending" and now > o["expires_at"],
             "late": any(t["classification"] == "late" for t in txs),
             "duplicate": any(t["classification"] == "duplicate" for t in txs),
+            "invalid": any(t["classification"] == "invalid" for t in txs),
+            "extra": any(t["classification"] == "extra" for t in txs),
             # == count_deliveries: deliver() writes «delivered» and the DELIVERY# guard in one transaction; saves a read
             "deliveries": 1 if o["status"] == "delivered" else 0, "transactions": txs}
 
@@ -453,11 +460,69 @@ def reserve_spend(db, key, amount, cap, window, now=None, rid=None):
     raise Conflict("reserve_spend")
 
 
-# ---- records and metrics ---------------------------------------------------------------------------------
-def record_other_method(db, concept, amount_cents, now=None):
-    """«Card or cash»: it does not charge, it only measures how many accept CoDi."""
-    db.put({"pk": "RECORD", "sk": str(uuid.uuid4()), "concept": concept, "amount_cents": amount_cents, "method": "other",
-            "created_at": now or now_sec()})
+# ---- records, day cut and metrics ------------------------------------------------------------------------
+def _record(sale_id, method, concept, list_cents, lines, now, order_id=None):
+    r = {"pk": "RECORD", "sk": sale_id, "concept": concept, "amount_cents": list_cents, "method": method, "created_at": now}
+    return {**r, **({"lines": lines} if lines else {}), **({"order_id": order_id} if order_id else {})}
+
+
+def record_sale(db, sale_id, method, concept, list_cents, lines=None, now=None):
+    """Cash or transfer: nothing is charged or verified. False if the sale already exists (as a record or as a QR)."""
+    return db.tx(db.t_put({"pk": f"ATTEMPT#{sale_id}", "sk": ONE}),
+                 db.t_put(_record(sale_id, method, concept, list_cents, lines, now or now_sec())))
+
+
+def get_record(db, sale_id):
+    return db.get("RECORD", sale_id)
+
+
+def collect_by_hand(db, order_id, method, now=None):
+    """The payer of a pending QR paid at the counter: the record and the order mark in one transaction, under the order's
+    version, so a CoDi payment lands either before (this refuses) or after (classified «extra»).
+    Returns the method on record, or None if the order cannot be collected (paid, no QR yet, store order)."""
+    for _ in range(RETRIES):
+        o = get_order(db, order_id)
+        if not o or o["attempt"].startswith("wc-"):
+            return None
+        if o.get("manual_method"):
+            return o["manual_method"]
+        if o["status"] != "pending" or not o.get("qr_id"):
+            return None
+        rec = _record(o["attempt"], method, o["concept"], o.get("list_cents", o["amount_cents"]), o.get("lines"),
+                      now or now_sec(), o["id"])
+        if db.tx(db.t_update("ORDER", "SET manual_method = :m, ver = ver + :one", "ver = :ver", sk=order_sk(o["id"]),
+                             m=method, one=1, ver=o["ver"]), db.t_put(rec)):
+            release_slot(db, o)  # not a live charge any more; reconciliation still watches it for an extra payment
+            return method
+    raise Conflict("collect_by_hand")
+
+
+def day_cut(db, now=None):
+    """Today in Mexico City. CoDi by payment date; cash and transfer by record date, apart because nothing verified them.
+    Payments that are not a sale (extra, duplicate, late, invalid) are listed, never added."""
+    now = now or now_sec()
+    offset = 6 * 3600  # ponytail: Mexico City is UTC-6 all year since 2022; use zoneinfo if it ever changes
+    start = (now - offset) // 86_400 * 86_400 + offset
+    codi = {"count": 0, "cents": 0, "listCents": 0}
+    manual = {m: {"count": 0, "cents": 0} for m in ("cash", "transfer")}
+    exceptions = []
+    # An order paid today may have been created yesterday (a QR plus its late window is well under a day).
+    for o in orders_since(db, start - 86_400):
+        for t in o["txs"]:
+            if (t["date_paid"] or o.get("confirmed_at") or o["created_at"]) < start:
+                continue
+            if t["classification"] == "valid":
+                codi["count"] += 1
+                codi["cents"] += t["amount_cents"]
+                codi["listCents"] += o.get("list_cents", o["amount_cents"])
+            else:
+                exceptions.append({"orderId": o["id"], "type": t["classification"], "cents": t["amount_cents"], "concept": o["concept"]})
+    # ponytail: reads every record ever (one Query, paginated), like metrics; key records by date if it grows.
+    for r in db.query("RECORD", consistent=False):
+        if r["method"] in manual and r["created_at"] >= start:
+            manual[r["method"]]["count"] += 1
+            manual[r["method"]]["cents"] += int(r["amount_cents"])
+    return {"since": start, "codi": codi, **manual, "exceptions": exceptions}
 
 
 def metrics(db, fee=0.03):
@@ -465,13 +530,13 @@ def metrics(db, fee=0.03):
     os_ = [_plain(o) for o in db.query("ORDER", consistent=False) if o.get("qr_id")]  # half the RCU; cached 30 s anyway
     paid = [o for o in os_ if o["status"] in ("paid", "delivered")]
     avg = lambda xs: sum(xs) / len(xs) if xs else None  # noqa: E731
-    other = sum(1 for r in db.query("RECORD", consistent=False) if r.get("method") == "other")
+    other = sum(1 for _ in db.query("RECORD", consistent=False))  # cash, transfer and the older «other» records
     delivered = sum(1 for o in os_ if o["status"] == "delivered")
     return {
         "charges": len(os_), "paid": len(paid), "delivered": delivered,
         "chargeSeconds": avg([o["paid_at"] - o["created_at"] for o in paid if o.get("paid_at") is not None]),
         "latencySeconds": avg([o["confirmed_at"] - o["paid_at"] for o in paid if o.get("paid_at") is not None]),
-        "codiAcceptance": {"codi": len(os_), "other": other},
+        "codiAcceptance": {"codi": sum(1 for o in os_ if not o.get("manual_method")), "other": other},
         "maxDeliveriesPerOrder": 1 if delivered else 0,  # DELIVERY#<order> is a unique key: never more than one
         "avoidedFeeCents": math.floor(sum(o["amount_cents"] for o in paid) * fee + 0.5),  # Math.round; assumption, not measured
     }
