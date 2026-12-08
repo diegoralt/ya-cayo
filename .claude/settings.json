@@ -12,7 +12,7 @@
       "Bash(gh run list *)"
     ],
     "ask": [
-      "Bash(npx cdk deploy*)",
+      "Bash(npx aws-cdk@2.1149.0 deploy*)",
       "Bash(cdk deploy*)",
       "Bash(gh pr merge*)",
       "Bash(gh release create*)",

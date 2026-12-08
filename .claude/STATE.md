@@ -19,4 +19,5 @@
 - Pendiente de Diego: probar la caja en el navegador.
 - `.env.example` aún lista las variables de Node/Supabase (Claude no lee `.env*`): que Diego lo borre o autorice editarlo.
 - `deploy: tag`: sin adoptar; hoy un tag no despliega nada (`cdk deploy` manual). Decidir si se automatiza como cambio mediano.
+- Pendiente menor de Claude: copiar el informe de Codex de H1 (agente v2) a `docs/changes/2026-11-15-agente-v2/`.
 - Rotar el PIN después del 19-dic.
