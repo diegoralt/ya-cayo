@@ -303,6 +303,8 @@ def classify_paid(tx):
             return "invalid"
         if tx.get("datePaid") is not None and tx["datePaid"] > o["expires_at"]:
             return "late"
+        if o.get("manual_method"):
+            return "extra"  # already collected at the counter: never «paid», return it by hand
         return "valid" if o["status"] == "pending" else "duplicate"
     return f
 

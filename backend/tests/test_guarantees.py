@@ -11,6 +11,7 @@ from core import (adjust, apply_transactions, count_deliveries, count_failure, c
                   is_event_processed, order_view, refund_attempt, release, reserve, reserve_spend)
 from helpers import FakePey, LostResponse, new_db, once_before_tx, paid
 from reconciliation import handle_webhook, reconcile_on_read, sweep
+from router import make_handler
 from test_webhook import SECRET, signed
 
 NOW = 1_800_000_000
@@ -54,7 +55,18 @@ class Guarantees(unittest.TestCase):
         self.assertEqual(v["status"], "pending")
         self.assertEqual({t["transaction_id"]: t["classification"] for t in v["transactions"]}, {"L": "late", "I": "invalid", "C": "invalid"})
 
-    # entrega concurrente → una
+    # rollback base (voice-checkout H0): collected at the counter, then the QR is paid → «extra», never paid
+    def test_payment_after_manual_collection_is_extra(self):
+        r = self.order()
+        self.db.update("ORDER", "SET manual_method = :m", sk=core.order_sk(r["id"]), m="cash")
+        apply_transactions(self.db, r["id"], [paid("X", 100, NOW + 2)])
+        v = order_view(self.db, r["id"])
+        self.assertEqual((v["status"], [t["classification"] for t in v["transactions"]]), ("pending", ["extra"]))
+        self.assertFalse(deliver(self.db, r["id"])["ok"])
+        h = make_handler(self.db, FakePey(), SECRET, "1234", log=lambda m: None)
+        body = json.loads(h({"requestContext": {"http": {"method": "GET", "path": f"/api/payment/{v['token']}", "sourceIp": "x"}}})["body"])
+        self.assertEqual((body["paidAtCounter"], body["qrImage"], body["qrString"]), (True, None, None))
+
     def test_concurrent_delivery_exactly_one(self):
         r = self.order()
         apply_transactions(self.db, r["id"], [paid("T1", 100, NOW + 2)])

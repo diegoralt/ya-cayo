@@ -94,7 +94,7 @@ En este orden y solo si H1–H4 están en verde antes de congelar:
 
 ## Hitos
 
-- [ ] H0 (9-dic) Base de retorno commiteada · valida: `node --test && sh scripts/py-test.sh`
+- [x] H0 (9-dic) Base de retorno commiteada · valida: `node --test && sh scripts/py-test.sh`
 - [ ] H1 (9-dic) Catálogo en DynamoDB con la semilla, editor y cobro QR sin regresión, probado en el celular · valida: `node --test && sh scripts/py-test.sh` + prueba manual de Diego (editar precio, cobrar QR de $0.01)
 - [ ] H2 (10-dic) Venta única, efectivo y transferencia, monto que no coincide y corte · valida: `node --test && sh scripts/py-test.sh`
 - [ ] H3 (11-dic) Cuenta por voz · valida: `node --test && sh scripts/py-test.sh` + prueba manual de Diego con ruido

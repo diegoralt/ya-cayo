@@ -79,6 +79,7 @@ const STATES = {
   paid: ['e-ok', '✔ Ya cayó tu pago', 'Confirmado por el servidor. Muestra esta pantalla en caja.'],
   delivered: ['e-ok', '✔ Pago confirmado y entregado', 'Gracias. Ya puedes cerrar esta pantalla.'],
   expired: ['e-bad', '⌛ QR vencido', 'Pide un cobro nuevo en caja. Si ya pagaste, avisa en caja: se revisa a mano.'],
+  counter: ['e-warn', 'Este cobro se registró en caja', 'No pagues este QR. Si ya lo pagaste, avisa en caja para la devolución.'],
   late: ['e-warn', '⚠ Pago recibido fuera de tiempo', 'Avisa en caja; se resuelve a mano.'],
   notFound: ['e-bad', 'Este enlace no existe o ya no está disponible', 'Pide uno nuevo en caja.'],
   offline: ['e-warn', 'No pude conectar', 'Reintentando solo. Revisa tu conexión a internet.'],
@@ -97,14 +98,14 @@ function paint() {
   $('tarjeta').hidden = false;
   $('titular').textContent = v.holder; $('concepto').textContent = v.concept; $('monto').textContent = pesos(v.amountCents);
   const isPaid = v.status !== 'pending';
-  const k = isPaid ? v.status : v.late ? 'late' : v.expired ? 'expired' : 'waiting';
+  const k = isPaid ? v.status : v.paidAtCounter ? 'counter' : v.late ? 'late' : v.expired ? 'expired' : 'waiting';
   setStatus(k, failed && k === 'waiting' ? 'Sin conexión: reintentando. Si ya pagaste, se confirmará al reconectar.' : undefined);
   const esp = k === 'waiting';
   const img = esp && v.qrImage ? (v.qrImage.startsWith('data:') ? v.qrImage : 'data:image/png;base64,' + v.qrImage) : null;
   $('qr').hidden = !img; if (img && $('qr').dataset.s !== img) { $('qr').dataset.s = img; $('qr').src = img; }
   $('qrtexto').hidden = !esp || !!v.qrImage || !v.qrString; $('qrtexto').textContent = v.qrString ?? '';
   const resto = Math.max(0, v.expiresAt - Math.floor(Date.now() / 1000));
-  $('titulo').textContent = k === 'paid' || k === 'delivered' ? 'Pagaste' : k === 'late' ? 'Pago recibido fuera de tiempo' : 'Vas a pagar';
+  $('titulo').textContent = k === 'paid' || k === 'delivered' ? 'Pagaste' : k === 'late' ? 'Pago recibido fuera de tiempo' : k === 'counter' ? 'Cobro en caja' : 'Vas a pagar';
   $('sello').hidden = !(k === 'paid' || k === 'delivered');
   $('ayuda').hidden = !esp;
   $('pista').hidden = !esp; $('barra').style.width = esp ? Math.min(100, resto / 3.6) + '%' : '0%'; // 360 s = minimum QR validity
