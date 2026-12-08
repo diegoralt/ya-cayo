@@ -67,7 +67,7 @@ PIN = "1234"
 CASHIER = (8, 6)
 PAYER = (3, 1)
 STATUS = (4, 1)
-AGENT = (0, 6)  # PIN count and refund, lock, spend (two writes inside a live window), release
+AGENT = (1, 6)  # catalog read; PIN count and refund, lock, spend (two writes inside a live window), release
 METRICS = (12, 2)  # one uncached /api/metrics with 50 orders (whole ORDER and RECORD partitions) plus the PIN
 PROVISIONED = 10
 

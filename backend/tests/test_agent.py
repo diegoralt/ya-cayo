@@ -43,7 +43,9 @@ class Parity(unittest.TestCase):
         for text, sent in zip(TEXTS, js["bodies"], strict=True):
             mine = json.loads(agent._stringify(request_body(CONFIG["model"], text)))
             self.assertEqual(mine.pop("provider"), {"max_price": {"prompt": 0.03, "completion": 0.03}, "require_parameters": True})
-            self.assertEqual(mine, json.loads(sent), text[:20])
+            want = json.loads(sent)  # the only intended drift: the merchant is no longer assumed to be a coffee shop
+            want["messages"][0]["content"] = want["messages"][0]["content"].replace("de una cafetería", "de un negocio")
+            self.assertEqual(mine, want, text[:20])
         for content, want in zip(CONTENTS, js["valid"], strict=True):
             self.assertEqual(validate_ai(content), want, content[:80])
 

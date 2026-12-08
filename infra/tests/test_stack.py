@@ -73,7 +73,7 @@ class Wiring(unittest.TestCase):
     def test_agent_settings_and_no_key_in_the_environment(self):
         env = next(iter(self.t.find_resources("AWS::Lambda::Function").values()))["Properties"]["Environment"]["Variables"]
         self.assertEqual({k: v for k, v in env.items() if k.startswith("AGENT_")}, {
-            "AGENT_MODEL": "mistralai/mistral-nemo", "AGENT_DAILY_BUDGET_MICROUSD": "100000", "AGENT_MAX_CALL_MICROUSD": "50"})
+            "AGENT_MODEL": "mistralai/mistral-nemo", "AGENT_DAILY_BUDGET_MICROUSD": "100000", "AGENT_MAX_CALL_MICROUSD": "200"})
         self.assertFalse([k for k in env if "KEY" in k or "OPENROUTER" in k])
 
     def test_sweep_every_5_minutes_without_retries(self):

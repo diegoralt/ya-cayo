@@ -68,9 +68,9 @@ class YaCayoStack(cdk.Stack):
             log_group=log_group,
             # CHARGE_MODE unset = 'test' ($0.01): the misconfiguration that moves the least money.
             # AGENT_*: not secrets (the key is /yacayo/openrouter-api-key in SSM; without it the agent uses rules).
-            # Amounts in micro-USD: 50 reserved per call, 100000 (US$0.10) per 24 h.
+            # Amounts in micro-USD: 200 reserved per call (a full 30-product catalog fits), 100000 (US$0.10) per 24 h.
             environment={"TABLE_NAME": table.table_name, "SSM_PREFIX": SSM_PREFIX, "AGENT_MODEL": "mistralai/mistral-nemo",
-                         "AGENT_DAILY_BUDGET_MICROUSD": "100000", "AGENT_MAX_CALL_MICROUSD": "50",
+                         "AGENT_DAILY_BUDGET_MICROUSD": "100000", "AGENT_MAX_CALL_MICROUSD": "200",
                          "HOLDER_NAME": holder.value_as_string},
         )
         table.grant_read_write_data(fn)

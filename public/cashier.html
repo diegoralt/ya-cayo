@@ -69,6 +69,7 @@
   .doubts { border:1px solid #e6c36b; background:var(--warnbg); color:var(--warn); border-radius:8px; padding:8px; margin:6px 0; }
   .menu b { font-family:var(--mono); }
   #agtxt { margin-bottom:6px; } #agres { margin:8px 0; font-size:.92rem; } #agres ul { margin:4px 0; padding-left:18px; }
+  .fp { display:grid; grid-template-columns:minmax(0,1fr) 6.5rem 44px; gap:6px; margin-bottom:6px; }
   .demo { display:flex; gap:8px; align-items:flex-start; font-size:.85rem; margin:6px 0 0; } .demo input { width:auto; margin-top:3px; }
   #red { margin:0; } #loginerr { margin-top:0; margin-bottom:10px; }
 </style>
@@ -121,6 +122,14 @@
       <div class="menu" id="menu" aria-label="Menú"></div>
       <div id="agres" class="mut" role="status" aria-live="polite"></div>
       <p class="demo" id="chargeModeNote"></p>
+    </details>
+    <details class="ag" id="catalogo">
+      <summary>Mis productos y precios</summary>
+      <div id="filasCatalogo"></div>
+      <button type="button" id="agregarProducto" style="width:100%;margin-bottom:6px">＋ Agregar producto</button>
+      <button type="button" id="guardarCatalogo" class="p">Guardar</button>
+      <p class="demo">Nada cambia hasta pulsar «Guardar». Al guardar se vacía la cuenta abierta.</p>
+      <div id="estadoCatalogo" class="mut" role="status" aria-live="polite"></div>
     </details>
     <details class="reco">
       <summary><b>Recomendación al vendedor</b> <span class="rotulo">supuesto, no verificado</span> <b id="evitada">—</b></summary>
@@ -281,10 +290,10 @@ let wl; async function keepAwake() { try { wl = await navigator.wakeLock?.reques
 document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && pin && keepAwake());
 
 // Agente: el servidor PROPONE líneas del catálogo (POST /api/agent); el cajero confirma y pulsa «Cobrar». El servidor fija concepto y monto.
-let catalog = [], chargeMode = 'test'; // vienen de GET /api/catalog
+let catalog = [], chargeMode = 'test', catalogVersion = 0; // vienen de GET /api/catalog
 async function loadCatalog() {
   const c = await api('/catalog');
-  catalog = c.items; chargeMode = c.chargeMode; agentInfo = c.agent ?? { ai: false };
+  catalog = c.items; catalogVersion = c.version; chargeMode = c.chargeMode; agentInfo = c.agent ?? { ai: false };
   $('aiNotice').hidden = !agentInfo.ai;
   paintAgent();
 }
@@ -328,9 +337,32 @@ function paintAgent() {
     li.append(t, decreaseButton); ul.append(li);
   }
   const d = document.createElement('div'); d.textContent = `Total de lista: ${pesos(total)}` + (chargeMode === 'live' ? '' : ' (ilustrativo) · se cobra $0.01');
-  const lim = document.createElement('button'); lim.type = 'button'; lim.textContent = 'Vaciar'; lim.onclick = () => { touch(); qty = {}; blocked = false; doubts = []; notice = ''; edited = false; proposed = false; $('agentStatus').textContent = ''; paintAgent(); };
+  const lim = document.createElement('button'); lim.type = 'button'; lim.textContent = 'Vaciar'; lim.onclick = clearTicket;
   r.append(ul, d, lim);
 }
+const clearTicket = () => { touch(); qty = {}; blocked = false; doubts = []; notice = ''; edited = false; proposed = false; $('agentStatus').textContent = ''; paintAgent(); };
+// Catalog editor: a draft of its own; the server validates and is the only one that stores it.
+let draftVersion = 0;
+function addRow(p = { name: '', priceCents: null }) {
+  const row = document.createElement('div'); row.className = 'fp'; row.dataset.id = p.id ?? '';
+  const name = Object.assign(document.createElement('input'), { value: p.name, maxLength: 30, placeholder: 'Producto' }); name.setAttribute('aria-label', 'Nombre del producto');
+  const price = Object.assign(document.createElement('input'), { value: p.priceCents == null ? '' : p.priceCents / 100, inputMode: 'decimal', placeholder: '$' }); price.setAttribute('aria-label', 'Precio en pesos');
+  const remove = Object.assign(document.createElement('button'), { type: 'button', textContent: '✕' }); remove.setAttribute('aria-label', 'Borrar producto'); remove.onclick = () => row.remove();
+  row.append(name, price, remove); $('filasCatalogo').append(row);
+}
+async function editCatalog() {
+  await loadCatalog(); draftVersion = catalogVersion; $('filasCatalogo').innerHTML = ''; catalog.forEach(addRow);
+}
+$('catalogo').ontoggle = async () => { if (!$('catalogo').open) return; $('estadoCatalogo').textContent = ''; try { await editCatalog(); } catch (e) { $('estadoCatalogo').textContent = e.message; } };
+$('agregarProducto').onclick = () => { addRow(); $('filasCatalogo').lastChild.firstChild.focus(); };
+$('guardarCatalogo').onclick = async () => {
+  const items = [...$('filasCatalogo').children].map((r) => ({ id: r.dataset.id || undefined, name: r.children[0].value, priceCents: Math.round(Number(r.children[1].value.replace(',', '.')) * 100) }));
+  $('guardarCatalogo').disabled = true;
+  try {
+    await api('/catalog', { method: 'PUT', body: JSON.stringify({ version: draftVersion, items }) });
+    clearTicket(); await editCatalog(); $('estadoCatalogo').textContent = 'Guardado.';
+  } catch (e) { $('estadoCatalogo').textContent = e.message; } finally { $('guardarCatalogo').disabled = false; }
+};
 // Asks the server to propose lines for `text`. Returns the proposal, or null if it failed or the ticket changed meanwhile.
 async function proposeText(text) {
   const b = $('agbtn'), mine = ++ver; // any later edit bumps ver: this response then no longer applies

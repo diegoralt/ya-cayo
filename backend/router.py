@@ -15,7 +15,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from agent import Agent, config_from_env
-from catalog import CAP_CENTS, CATALOG, build_ticket, charge_mode_of, text_too_long
+from catalog import CAP_CENTS, build_ticket, charge_mode_of, clean_catalog, load_catalog, save_catalog, text_too_long
 from core import count_failure, create_order, deliver, get_order, metrics, now_sec, order_by, order_view, qr_image, \
     recent_orders, record_other_method, refund_attempt
 from reconciliation import handle_webhook, reconcile_marking, reconcile_on_read, sweep
@@ -187,14 +187,24 @@ def make_handler(db, pey, secret, pin, holder="[titular por declarar]", fee=0.03
                 cached.update(at=now, v={**metrics(db, fee), "fee": fee})
             return _resp(200, cached["v"])
         if method == "GET" and path == "/api/catalog":
-            return _resp(200, {"items": CATALOG, "chargeMode": charge_mode, "capCents": CAP_CENTS, "agent": agent.info()})
+            version, items = load_catalog(db)
+            return _resp(200, {"items": items, "version": version, "chargeMode": charge_mode, "capCents": CAP_CENTS, "agent": agent.info()})
+        if method == "PUT" and path == "/api/catalog":  # the only way a price changes: the cashier presses «Guardar»
+            b = _json(event)
+            version, items = load_catalog(db)
+            rows, error = clean_catalog(b.get("items"), items)
+            if error:
+                return _resp(400, {"error": error})
+            if b.get("version") != version or not save_catalog(db, version, rows):
+                return _resp(409, {"error": "el catálogo cambió en otra pantalla; vuelve a abrirlo"})
+            return _resp(200, {"version": version + 1})
         if method == "POST" and path == "/api/agent":
             # Proposes ticket lines only; the cashier confirms and /api/orders prices them again.
             text = _json(event).get("text")
             if text_too_long(text):
                 return _resp(400, {"error": "texto de hasta 300 caracteres"})  # never truncated: it could drop products
             remaining = context and (lambda: context.get_remaining_time_in_millis() / 1000)
-            return _resp(200, agent.propose(text, charge_mode, remaining))
+            return _resp(200, agent.propose(text, charge_mode, remaining, load_catalog(db)[1]))
         if method == "GET" and path == "/api/orders":
             # Capacity (10 RCU/WCU provisioned, polled every 2 s; budget in backend/tests/test_capacity.py): an eventually
             # consistent listing of what is shown, and reconciliation only of pending charges live or just expired (each
@@ -212,7 +222,7 @@ def make_handler(db, pey, secret, pin, holder="[titular por declarar]", fee=0.03
             if "lines" in b:
                 # Catalog ticket: amount and concept come only from the server catalog; invalid lines are rejected,
                 # never downgraded to a manual charge.
-                t = build_ticket(b["lines"], charge_mode)
+                t = build_ticket(b["lines"], charge_mode, load_catalog(db)[1])
                 if "error" in t:
                     return _resp(400, {"error": t["error"]})
                 if b.get("method") == "other":
