@@ -13,7 +13,7 @@
 ## ⚠️ Fechas contradictorias (preguntar mañana a los organizadores)
 - Correo: entrega por formulario a más tardar **domingo 15-nov 1:00 PM CDMX**.
 - Reglas del sitio: postulación 10-dic 23:59, entrega **12-dic 23:59**, resultados 14-dic. Bounties publicados a más tardar 30-nov.
-- **Nuevas fechas (anuncio de AI Builders México, 7-dic):** entrega de proyectos **15-dic** y ganadores **19-dic**; sustituyen al 12 y 14-dic. El anuncio no dice la hora ni si cambió la postulación.
+- **Nuevas fechas (hackatonmexico.com/reglas §5, §10 y §11, consultado el 7-dic):** postulación y entrega cierran el **15-dic a las 23:59** (CDMX), resultados el **19-dic**; sustituyen al 10, 12 y 14-dic. La entrega se hace en el Portal (pey.build). La página de Luma sigue con las fechas viejas.
 - Tratar la del correo como la vigente hasta confirmar.
 
 ## Reto
