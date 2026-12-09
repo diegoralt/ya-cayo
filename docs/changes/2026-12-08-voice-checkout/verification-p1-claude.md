@@ -1,80 +1,80 @@
-# Verificación P1 · §7.1
+# Verificación P1 · §7.1 · ronda 2
 Implementó: Codex · Revisó: Claude
 Modelo: claude-opus-5-5 · Esfuerzo: high
 Fecha: 2026-12-09
-Hash revisado: d13742b61589aef2e654c9a160f481f8a90563fa
-esfuerzo: high · P0/P1/P2: 0/2/0
+Hash revisado: ae6cd1340fd625c035d8b97cf3d79d7309a098c1
+esfuerzo: high · P0/P1/P2: 0/1/2
 
 ## Veredicto
-De los cuatro P1, §7.1 cierra dos (P1-3 y P1-4). Quedan dos abiertos (P1-1 y P1-2), los dos por un mismo hueco que §7.1 abre: una propuesta con dudas igual suma sus líneas a la cuenta.
+- **P1-2 queda cerrado.**
+- **P1-1 queda cerrado en el escenario original.** Al pedir «dos cafés y un pastel» y repetir «dos cafés», ya no sobran los 2 cafés.
+- **Pero el arreglo de P1-1 abre una contradicción nueva de dinero (P1-5).** Ahora hay líneas «reconocidas» en pantalla que no están en la cuenta. §7.1.1 no dice si esa propuesta deja la cuenta bloqueada, ni cómo se distinguen esas líneas de la cuenta. Así, un cajero honesto puede cobrar sin esas líneas.
+- Hace falta un anexo de dos frases en §7.1.1, con su prueba.
 
 ## P1
 
-**P1-1 · Sumar, no reemplazar: abierto**
-- **Lo que sí queda cerrado:**
-  - Las líneas se suman, con tope de 20 por producto.
-  - `blocked = blocked || p.incomplete`, así que una propuesta limpia ya no desbloquea la cuenta.
-  - La prueba `cashier.test.js:10` se extiende.
-- **Contradicción nueva:** §7.1.1 suma las líneas de cualquier propuesta, aunque traiga dudas. Pero `voiceFlow` (`public/cashier.html:505-515`) fue escrito para reemplazar: ante una duda pide «Repite el pedido» y vuelve a proponer.
-  - **Escenario:** el cajero dice «dos cafés y un pastel». Las reglas devuelven café ×2 con la duda «no reconocí: un pastel» (lo comprobé con `propose_by_rules`). Esa propuesta se suma: café ×2.
-  - Luego repite «dos cafés y un pan», que llega limpia y también se suma: café ×4 y pan ×1.
-  - La cuenta sigue bloqueada, así que la voz no cobra. Pero la única duda que se ve es la del pastel. Tras «Confirmar ticket», con los botones se cobran 2 cafés de más.
-  - Es el mismo estándar con el que la revisión calificó P1-1: «se ve en pantalla» no basta.
-- **Agravante:** `voiceFlow` sale del ciclo con `!p.incomplete`, no con `!blocked`. Si la cuenta ya estaba bloqueada, pregunta el método y la confirmación y luego cancela («Cobro cancelado»). No cuesta dinero, pero confunde.
-- **Arreglo (anexar a §7.1.1):**
-  - Una propuesta con `incomplete` no toca `qty`. Solo muestra las dudas y las líneas reconocidas.
-  - Opcional: un botón «Agregar lo reconocido», que cuenta como decisión explícita.
-  - Así la repetición por voz parte de la cuenta anterior. El acumulado `blocked = blocked || …` se mantiene para `edit()` y para un catálogo que cambió.
-  - `voiceFlow` sale del ciclo solo si `!blocked`; si sigue bloqueada, dice «Hay dudas: revisa el ticket».
-  - **Prueba:** «dos cafés y un pastel» deja la cuenta igual; luego «dos cafés» da café ×2, no ×4.
+**P1-1 · Sumar, no reemplazar: cerrado en su escenario**
+- «Una propuesta con dudas no suma nada»: con «dos cafés y un pastel» y luego «dos cafés», la cuenta queda en café ×2.
+- La repetición parte de la cuenta anterior.
+- La voz pasa al método solo con `!blocked`, y si no dice «Hay dudas: revisa el ticket». Con esto cierra también el agravante de «Cobro cancelado».
+- El tope de 20 que recorta cuenta como duda, así que tampoco suma. Es coherente.
+- La prueba queda fijada en §7.1.6, dentro del bloque que corta `cashier.test.js`.
 
-**P1-2 · «Quita…» se vuelve «agrega»: abierto**
-- **Lo que sí queda cerrado:**
-  - La resta solo cuenta si el verbo va al inicio.
-  - Un verbo de resta en otra posición no cambia nada.
-  - La resta es atómica.
-  - El servidor marca la duda «¿quitar o agregar?».
-- **Hueco 1, por P1-1:** la bandera del servidor solo marca `incomplete`, y por §7.1.1 la caja igual suma esas líneas.
-  - Comprobado por reglas: «saca el café» devuelve café ×1 con la duda «no reconocí: saca», y «no quiere el pan» devuelve pan ×1 con la duda «no reconocí: no quiere».
-  - Si después se repite «quita el pan», la cuenta queda en pan ×1 cuando debía quedar en 0.
-- **Hueco 2, por el paso `next`:** el paso que agrega §7.1.3 invita a contestar «no».
-  - **«no quiere el pan»:**
-    - En el navegador no es un verbo de resta: la lista exige `ya no (quiere|quiero)`.
-    - Tampoco es solo «no», así que va como pedido.
-    - El servidor no lo marca: el `no` suelto no está en la lista.
-    - Con IA, lo esperable es pan ×1 limpio, que se **suma sin bloquear**.
-  - **«no, quita el pan»:** §7.1.3 no dice qué gana, «no» (preguntar el método) o la resta. Si gana «no», el pan se queda en la cuenta.
-  - La lista cerrada tampoco cubre «saca/sácale» ni «ya no lo quiere».
-- **Arreglo:**
-  - **En `next`:** «no», «no gracias», «nada más» y «es todo» valen solo como frase completa.
-    - Si la frase empieza con un verbo de resta, es resta.
-    - Cualquier otra frase con `\bno\b`, o con un verbo de resta en otra posición: no cambia nada y pide decirlo como «quita …».
-  - **En el servidor:** una bandera más amplia que la lista del navegador, porque un falso positivo solo cuesta una duda: `\bno\b|\bsin\b|\bmenos\b|\bquit\w*|\bsac\w*|\belimin\w*|\bborr\w*`.
-  - Con el arreglo de P1-1, un texto marcado no suma nada.
-  - **Pruebas:** en `voice.test.js`, «no quiere el pan», «no, quita el pan» y «saca el café» dejan la cuenta igual. En `test_agent.py`, «no quiere el pan» y «saca el café» dan `incomplete`.
+**P1-2 · «Quita…» se vuelve «agrega»: cerrado**
+- Cómo queda cada frase:
 
-**P1-3 · Gramática de la voz del catálogo: cerrado**
-- §7.1.4 define todo lo que pedía la revisión:
-  - **Cortes:** antes de cada verbo, no por coma ni por «y».
-  - **Precio:** lo que sigue al último « a ». Fallan las palabras sobrantes, «28 50», «1,000» y cualquier valor fuera de 0.01–1000, que es el mismo tope que el servidor (100000 centavos).
-  - **Producto:** solo el nombre exacto o su plural, nunca subcadena, contra las filas del borrador. Fallan «agrega» de algo que ya existe y el precio de algo que no existe.
-  - **Comando atómico**, y se escribe el precio canónico.
-- Revisé las frases ambiguas y todas fallan sin cambiar nada; ninguna da un precio equivocado:
-  - «sube el café a 28 y el té a 20»
-  - «pon la coca a 600» con «Coca 600» en el catálogo
-  - «agrega té a la menta»
-  - «Coca 600 a 25», que sí funciona bien
-- **Ajuste menor, no bloqueante:** acotar «con N centavos» a N de 1 a 99. Sin el tope, «28 con 150» podría dar $29.50.
+  | Frase | Paso `next` | Primera pregunta, como pedido |
+  |---|---|---|
+  | «no quiere el pan» | tiene «no» y no es frase completa: no cambia nada | el servidor la marca por `no`, y con dudas no suma |
+  | «no, quita el pan» | igual: no cambia nada | igual: no suma |
+  | «ya no lo quiere» | igual: no cambia nada | igual: no suma |
+  | «saca el café» | no es verbo del navegador ni lleva «no», va como pedido | el servidor la marca por `sac…`, y con dudas no suma |
 
-**P1-4 · Pruebas fijadas: cerrado**
-- §7.1.6 extiende `cashier.test.js`, `voice.test.js` (los stubs del `vm` y los casos que pedía la revisión) y `test_agent.py`, y conserva las listas exactas de `said` y la regla de tarjeta.
-- Comprobé que el arranque no abre Productos: `editCatalog` solo corre desde `setTab('productos')` (`cashier.html:204`). Así, «nada nuevo de DOM al arrancar» es una restricción que se puede cumplir, y `cashier-sale.test.js` puede quedar igual.
-- Las respuestas actuales de las pruebas («CoDi», «efectivo», «tarjeta») son métodos válidos en el paso `next`, así que las aserciones de lo dicho siguen valiendo.
-- **Al arreglar P1-1:** el cambio debe vivir entre `let agentInfo` y `function paintAgent`, el bloque que corta `cashier.test.js`. Si no, esa prueba deja de cubrir la decisión.
+- «sácale»/«quítale» con tilde también caen. El servidor ya pliega los acentos con `_fold` (`backend/catalog.py:115`), y las reglas trabajan sobre ese texto.
+- Las precedencias del paso `next` van en el orden escrito. Así, «ya no quiere el pan» se resta antes de caer en «cualquier otra frase con no».
+- Las pruebas pedidas en la ronda 1 están en §7.1.6: `voice.test.js` y `test_agent.py`.
+
+**P1-5 (nuevo) · Las líneas reconocidas se ven en pantalla pero no se cobran**
+- **Origen:** §7.1.1 dice que una propuesta con dudas «muestra las dudas y las líneas que reconoció, y la cuenta queda igual». Pero el bloqueo acumulado solo nombra «ediciones y cambios de catálogo» (`blocked = blocked || …`). No dice si esa propuesta bloquea, ni dónde se pintan esas líneas.
+- **Hoy:** las dudas solo se pintan dentro de `if (blocked)`, junto a «Confirmar ticket» (`public/cashier.html:412-416`). Y `gate()` solo desactiva los botones de cobro con `blocked` (`:405`).
+- **Lectura A (la propuesta no bloquea):**
+  1. La cuenta abierta tiene pan ×1, limpia.
+  2. El cajero escribe «dos cafés y un pastel».
+  3. La pantalla muestra «no reconocí: un pastel» y «2 cafés».
+  4. «Cobrar» sigue activo, cuando antes una propuesta con dudas siempre lo desactivaba (comentario de `:403`).
+  5. El cajero entiende que solo falta el pastel y cobra. Se cobra solo el pan: $15 en vez de $75.
+- **Lectura B (la propuesta bloquea):**
+  - Los «2 cafés» quedan en la caja de dudas, junto a «Confirmar ticket».
+  - Ese botón confirma la cuenta, que no los incluye.
+  - El resultado es el mismo cobro de menos.
+- **Mismo estándar de la ronda 1:** el total visible no basta cuando lo que la pantalla señala junto al botón no coincide con lo que se cobra.
+- **Arreglo (anexar a §7.1.1, en el bloque que corta `cashier.test.js`):**
+  - Una propuesta con dudas deja un estado `pending` (sus dudas y sus líneas), que desactiva cobrar, efectivo y transferencia igual que `blocked`.
+  - Las líneas se pintan solo como texto: «No agregué nada: 2 cafés · no reconocí: un pastel». Nunca van en la lista de la cuenta ni junto a «Confirmar ticket».
+  - `pending` se borra con la siguiente propuesta, con cualquier toque de producto, con «Vaciar» o con «Descartar».
+  - Así, con «dos cafés y un pastel» y luego «dos cafés» limpio, la voz sigue al método.
+  - `blocked` queda igual: es para ediciones y catálogo, y una propuesta limpia nunca lo desbloquea.
+  - Opcional: «Agregar lo reconocido», como decisión explícita.
+- **Prueba:** con una cuenta de pan ×1, «dos cafés y un pastel» debe cumplir tres cosas:
+  - `qty` no cambia.
+  - Los botones de cobro quedan desactivados.
+  - La duda contiene «No agregué nada».
+
+  Luego, con «dos cafés», queda pan ×1 y café ×2, y la voz pasa al método.
+
+**P2 (no cuestan dinero)**
+- **Bandera del servidor:**
+  - §7.1.2 debe decir que la bandera se aplica sobre `_fold(text)` con límites de palabra: `\bno\b`, `\bsin\b`, `\bmenos\b`, `\bquit\w*`, `\bsac\w*`, `\belimin\w*`, `\bborr\w*`.
+  - Si se toma como subcadena, «uno», «bueno» o «nopal» dejarían todo con dudas.
+  - Un producto llamado «Pan sin gluten», «Borrego» o «Sacher» nunca se podrá dictar: siempre sale con dudas.
+  - Es seguro, pero conviene anotarlo en `docs/` o excluir las palabras que coinciden dentro de un nombre del catálogo.
+- **Respuesta del paso `next`:**
+  - «no, en efectivo» y «efectivo no, transferencia» caen en «otra frase con no» y reciben «dilo como quita …». Es una respuesta que confunde.
+  - Mejor: «No entendí: di el método, o "quita …"».
 
 ## NO VERIFICADO
-- **Respuesta de la IA:** que `mistral-nemo` devuelva pan ×1 limpio para «no quiere el pan» o «saca el café» es una inferencia a partir del prompt (`backend/agent.py:25`). No hice la llamada.
-- **`node --test`:** 17 de 19 pasan. Fallan las 2 de `secrets-sweep` por el sandbox (no deja leer `.env` ni escribir en el `TMPDIR`). Como el cambio solo toca `plan.md`, las pruebas no cambian.
-- **`sh scripts/py-test.sh`:** no corrió, por la misma falta de Docker y de escritura que en la revisión anterior.
-- **Dictado en el celular de Diego:** si escribe «$28.50», «28 pesos» o palabras. Con la gramática de §7.1.4, «a 28 pesos» falla sin cambiar nada. No es error de dinero, pero puede volver la función casi inútil.
-- **Hash:** coincide con `git hash-object` del `plan.md` en el árbol de trabajo. El cambio todavía no está commiteado: HEAD es 6e47d3e.
+- **Respuesta de la IA:** no hice ninguna llamada a `mistral-nemo`. Los cierres de P1-2 no dependen de ella: la bandera del servidor corre con IA y por reglas, y lo marcado ya no suma.
+- **Pruebas:** no volví a correr `node --test` ni `sh scripts/py-test.sh`. El cambio solo toca `plan.md`, y en la ronda 1 había 17 de 19 en verde y faltaba Docker.
+- **Hash:** `git hash-object` del `plan.md` en el árbol de trabajo da `ae6cd13…`, igual al pedido. El cambio no está commiteado: HEAD es `aa06941`, ya no `6e47d3e`.
+- **Ruta local:** el directorio de revisión estaba vacío. Revisé el repo en `~/Desktop/projects-ai/ya-cayo`.
+- **Dictado en el celular de Diego:** sigue pendiente, como en la ronda 1.
