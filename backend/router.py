@@ -314,7 +314,7 @@ def make_handler(db, pey, secret, pin, holder="[titular por declarar]", fee=0.03
             if not concept or cents is None or cents < 1:
                 return _resp(400, {"error": "concepto y monto > 0"})
             if cents > CAP_CENTS:
-                return _resp(400, {"error": "tope de la demo: $50"})
+                return _resp(400, {"error": "el máximo por cobro es $50"})
             list_cents = cents
             if charge_mode != "live":
                 cents, extra = 1, {"list_cents": list_cents}

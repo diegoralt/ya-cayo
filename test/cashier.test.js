@@ -12,7 +12,6 @@ test('cashier.html: proposals come from POST /api/agent; no rules engine left in
 
 test('cashier.html issues /pay/ links (not the old /pagar/ ones)', () => {
   const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
-  assert.match(html, /\.href = '\/pay\/' \+ o\.token/);
   assert.match(html, /location\.origin \+ '\/pay\/' \+ o\.token/);
   assert.doesNotMatch(html, /\/pagar\//);
 });

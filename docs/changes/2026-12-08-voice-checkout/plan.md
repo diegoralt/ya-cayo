@@ -63,6 +63,18 @@ Este plan cubre los puntos 1–3 del alcance, el aviso de monto que no coincide 
 
 `docs/configurar-pey.md`: cuenta, API key, webhook único y parámetros de SSM por nombre, sin valores.
 
+## 7. Diseño en celular (`public/cashier.html`, `public/pay.html`, `public/voice.js`, `backend/`)
+
+Detalle, hallazgos y capturas: [ux-review.md](ux-review.md) (la «Segunda ronda» manda). **Aprobado por Diego el 8-dic:**
+
+- **Componentes:** se mantienen, modifican o eliminan según `ux-review.md` (P2). Se quita «Entregar» (el pago es después de recibir): al confirmarse el pago, «Ya cayó» y la siguiente venta. El servidor conserva su ruta.
+- **Modo de prueba:** el rótulo «CoDi cobra $0.01» existe solo cuando el cobro difiere del total de lista (modo de prueba); en modo real se muestra y cobra el total. La instancia publicada sigue en prueba.
+- **Navegación:** tres pestañas: Cobrar, Reportes y Productos. «Reportes» sustituye a Métricas: total de hoy, barras por método (confirmado aparte de «no verificado»), más vendidos, excepciones y recientes. Solo hoy, barras en CSS, sin librerías. «Más vendidos» suma las líneas ya guardadas en `/api/day`.
+- **Voz en Productos:** un comando general («sube el café a 28, agrega té a 20, quita el jugo»), por reglas en `voice.js` con prueba en `test/voice.test.js`. Solo llena el borrador y muestra cada cambio; escribe «Guardar» con un toque. Producto ambiguo o desconocido: no cambia nada. Es catálogo, no inventario. El mismo micrófono arma la cuenta en Cobrar.
+- **Sin verificar:** dictado en el celular de Diego y si devuelve cifras o palabras.
+- **Línea de corte si el tiempo no alcanza (en este orden):** pulido P3, pestañas (queda la página única reordenada), voz del catálogo (se corrige a mano).
+- Se mantienen pruebas que fijan decisiones: enlace `/pay/`, aviso «OpenRouter recibe el texto», sin `innerHTML` con datos y el bloque de la cuenta aislado.
+
 ## Condicionales (cada uno exige anexar su diseño a `plan.md` y repetir la fase 2)
 
 En este orden y solo si H1–H4 están en verde antes de congelar:
@@ -97,7 +109,9 @@ En este orden y solo si H1–H4 están en verde antes de congelar:
 - [x] H0 (9-dic) Base de retorno commiteada · valida: `node --test && sh scripts/py-test.sh`
 - [x] H1 (9-dic) Catálogo en DynamoDB con la semilla, editor y cobro QR sin regresión, probado en el celular · valida: `node --test && sh scripts/py-test.sh` + prueba manual de Diego (editar precio, cobrar QR de $0.01) · pasó el 8-dic; sin micrófono en el campo de precio
 - [x] H2 (10-dic) Venta única, efectivo y transferencia, monto que no coincide y corte · valida: `node --test && sh scripts/py-test.sh`
-- [ ] H3 (11-dic) Cuenta por voz · valida: `node --test && sh scripts/py-test.sh` + prueba manual de Diego con ruido
+- [x] H2b (9-dic) Componentes: textos y piezas de producto final, sin «Entregar», sin Métricas ni Recomendación, rótulo de prueba solo cuando aplica · valida: `node --test && sh scripts/py-test.sh` + recorrido a 390 px
+- [ ] H2c (10-dic) Pestañas Cobrar / Reportes / Productos y reportes · valida: `node --test && sh scripts/py-test.sh` + prueba de Diego
+- [ ] H3 (11-dic) Cuenta por voz y voz del catálogo · valida: `node --test && sh scripts/py-test.sh` + prueba manual de Diego con ruido
 - [ ] H4 (11-dic) Foto del menú · valida: `node --test && sh scripts/py-test.sh` + 3 fotos de Diego (impresa, a mano, ilegible), anotando el costo real que reporte OpenRouter
 - [ ] H5 (12-dic) Guía, recorrido completo en el celular de los criterios de «terminado» y congelar · valida: manual de Diego
 

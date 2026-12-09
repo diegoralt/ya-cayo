@@ -108,7 +108,7 @@ def build_ticket(lines, charge_mode="test", catalog=CATALOG):
     concept = (concept[:1].upper() + concept[1:])[:100]
     charge = list_cents if charge_mode == "live" else 1
     if charge > CAP_CENTS:
-        return {"error": "tope de la demo: $50"}
+        return {"error": "el máximo por cobro es $50"}
     return {"concept": concept, "listCents": list_cents, "chargeCents": charge}
 
 
@@ -184,7 +184,7 @@ def shape_proposal(p, charge_mode="test", source="rules", notice="por reglas, si
     incomplete, doubts = p["incomplete"], list(p["doubts"])
     if charge > CAP_CENTS:
         incomplete = True
-        doubts.insert(0, "pasa del tope de la demo ($50): quita productos")
+        doubts.insert(0, "pasa del máximo por cobro ($50): quita productos")
     return {"lines": priced, "listCents": list_cents, "chargeCents": charge, "incomplete": incomplete,
             "doubts": doubts[:MAX_DOUBTS], "source": source, "notice": notice}
 

@@ -36,7 +36,7 @@
   header .rotulo { background:transparent; color:#fff; border-color:#ffffff66; }
   h2 { font:800 1.05rem var(--red); margin:0 0 8px; }
   main { max-width:1000px; margin:0 auto; padding:14px 16px 32px; display:grid; gap:14px; grid-template-columns:1fr; }
-  @media (min-width:860px) { main { grid-template-columns:340px 1fr; align-items:start; } .ancho { grid-column:1 / -1; } #app { grid-column:1; grid-row:2; } #detalle { grid-column:2; grid-row:2; } #red, #login { grid-column:1 / -1; grid-row:1; } #lista { grid-row:3; } #met { grid-row:4; } .qr { width:260px; } }
+  @media (min-width:860px) { main { grid-template-columns:340px 1fr; align-items:start; } .ancho { grid-column:1 / -1; } #app { grid-column:1; grid-row:2; } #detalle { grid-column:2; grid-row:2; } #red, #login { grid-column:1 / -1; grid-row:1; } #lista { grid-row:3; } #corte { grid-row:4; } .qr { width:260px; } }
   .card { background:#fff; border:1px solid var(--line); border-radius:14px; padding:14px; }
   .campo { display:block; margin-bottom:10px; } .campo span { display:block; font-size:.85rem; font-weight:600; color:var(--mut); margin-bottom:3px; }
   #pin { -webkit-text-security:disc; text-security:disc; letter-spacing:.2em; }
@@ -72,12 +72,18 @@
   .fp { display:grid; grid-template-columns:minmax(0,1fr) 6.5rem 44px; gap:6px; margin-bottom:6px; }
   .demo { display:flex; gap:8px; align-items:flex-start; font-size:.85rem; margin:6px 0 0; } .demo input { width:auto; margin-top:3px; }
   #red { margin:0; } #loginerr { margin-top:0; margin-bottom:10px; }
+  #corte summary { list-style:none; min-height:44px; display:flex; align-items:center; }
+  header button { min-height:44px; min-width:44px; padding:4px 10px; background:transparent; color:#fff; border-color:#ffffff66; font-size:1.2rem; }
+  .aghead { font-weight:700; display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:8px; }
+  .otra summary { list-style:none; min-height:44px; display:flex; align-items:center; justify-content:center; border:1.5px solid var(--tinta); border-radius:10px; background:#fff; font-weight:600; cursor:pointer; }
+  .otra .sec { margin-top:8px; }
+  #agbtn { width:100%; margin-top:6px; } #mic { width:100%; margin-bottom:6px; }
 </style>
 </head>
 <body>
 <header>
   <h1 class="marca"><i aria-hidden="true">✓</i>Ya Cayó</h1>
-  <span><span class="rotulo">Caja 1 · perfil de ejemplo</span></span>
+  <button id="voz" type="button" aria-pressed="true" aria-label="Avisos con sonido">🔊</button>
 </header>
 <main>
   <div id="red" class="estado e-warn" role="status" hidden>⚠ Sin conexión con el servidor · reintentando<small>Lo que ves puede estar desactualizado. No entregues hasta que vuelva.</small></div>
@@ -89,7 +95,7 @@
   </section>
 
   <section id="detalle" class="card ticket" hidden aria-label="Cobro seleccionado">
-    <div class="cab"><div><b id="resumen"></b><div class="mut" id="resumen2"></div></div><button id="nuevo" type="button">＋ Nuevo cobro</button></div>
+    <div class="cab"><div><b id="resumen"></b><div class="mut" id="resumen2"></div></div><button id="nuevo" type="button">Nueva venta</button></div>
     <div id="estado" class="estado e-info" role="status" aria-live="polite"></div>
     <div id="sello" class="sello" hidden>Ya cayó</div>
     <img id="qr" class="qr" alt="QR de cobro CoDi" hidden>
@@ -97,35 +103,33 @@
     <div class="cuenta" id="cuenta" role="timer" aria-label="Tiempo restante del QR"></div>
     <div class="barra" id="pista" aria-hidden="true"><i id="barra"></i></div>
     <div class="acciones">
-      <button class="p grande" id="entregar" type="button" disabled>Entregar</button>
-      <div class="sec" id="porCaja" hidden>
-        <button id="cajaEfectivo" type="button">Pagó en efectivo</button>
-        <button id="cajaTransferencia" type="button">Pagó por transferencia</button>
-      </div>
-      <div class="sec">
-        <button id="conciliar" type="button">Reconciliar ahora</button>
-        <button id="voz" type="button" aria-pressed="true">🔊 Voz activada</button>
-      </div>
+      <details class="otra" id="porCaja" hidden>
+        <summary>Pagó de otra forma</summary>
+        <div class="sec">
+          <button id="cajaEfectivo" type="button">Efectivo</button>
+          <button id="cajaTransferencia" type="button">Transferencia</button>
+        </div>
+      </details>
+      <button id="conciliar" type="button">Revisar pago</button>
+      <button id="compartir" type="button">Compartir enlace de pago</button>
     </div>
     <div id="errd" class="err" role="alert"></div>
-    <div class="mut" id="info" style="text-align:center;margin-top:10px"></div>
-    <p class="mut">Enlace del pagador: <a id="enlace" href="#" style="overflow-wrap:anywhere">/pay/…</a></p>
+    <div class="mut" id="info" role="status" style="text-align:center;margin-top:10px"></div>
   </section>
 
   <section id="app" class="card" hidden>
-    <h2>Nuevo cobro</h2>
-        <details class="ag" id="agente" open>
-      <summary>Agente de captura <span class="rotulo" id="agrot">por reglas, sin IA</span></summary>
-      <input id="agtxt" autocomplete="off" placeholder="Ej.: dos cafés y un pan" aria-label="Qué hay que cobrar">
+    <h2>Nueva venta</h2>
+    <section class="ag" id="agente">
+      <div class="aghead">Armar la cuenta <span class="rotulo" id="agrot">Por reglas, sin IA</span></div>
+      <button type="button" id="mic" class="p" hidden aria-pressed="false">🎙 Hablar</button>
+      <p class="demo" id="micNotice" hidden>Tu navegador procesa la voz (Chrome usa un servicio de Google) y solo escucha mientras ves «Escuchando».</p>
+      <input id="agtxt" autocomplete="off" placeholder="O escribe: dos cafés y un pan" aria-label="Qué hay que cobrar">
       <p class="demo" id="aiNotice" hidden>OpenRouter recibe el texto que escribes aquí. No pongas datos personales.</p>
-      <button type="button" id="agbtn" class="p">Proponer cobro</button>
-      <button type="button" id="mic" hidden aria-pressed="false">🎙 Hablar</button>
-      <p class="demo" id="micNotice" hidden>El reconocimiento de voz lo procesa tu navegador (Chrome usa un servicio de Google). Solo escucha mientras ves «Escuchando».</p>
+      <button type="button" id="agbtn">Agregar</button>
       <div id="agentStatus" class="mut" role="status" aria-live="polite"></div>
       <div class="menu" id="menu" aria-label="Menú"></div>
       <div id="agres" class="mut" role="status" aria-live="polite"></div>
-      <p class="demo" id="chargeModeNote"></p>
-    </details>
+    </section>
     <details class="ag" id="catalogo">
       <summary>Mis productos y precios</summary>
       <div id="filasCatalogo"></div>
@@ -134,29 +138,25 @@
       <p class="demo">Nada cambia hasta pulsar «Guardar». Al guardar se vacía la cuenta abierta.</p>
       <div id="estadoCatalogo" class="mut" role="status" aria-live="polite"></div>
     </details>
-    <details class="reco">
-      <summary><b>Recomendación al vendedor</b> <span class="rotulo">supuesto, no verificado</span> <b id="evitada">—</b></summary>
-      <div><span>Comisión de tarjeta evitada <small id="supuesto"></small></span></div>
-      <small>Bono sugerido por usar CoDi: hasta esa cantidad. Tú decides si lo das y cómo; el sistema no cambia el precio. Verifica con tu adquirente que esté permitido.</small>
-    </details>
     <button class="p" id="cobrar" type="button">Cobrar con CoDi</button>
     <div class="sec" style="margin-top:8px">
-      <button id="efectivo" type="button">Pagó en efectivo</button>
-      <button id="transferencia" type="button">Pagó por transferencia</button>
+      <button id="efectivo" type="button">Efectivo</button>
+      <button id="transferencia" type="button">Transferencia</button>
     </div>
     <div id="ok" class="mut" role="status" aria-live="polite"></div>
-    <p class="mut">Los precios salen del catálogo del servidor. Efectivo y transferencia solo se registran, sin verificar. Máx. 3 cobros vivos. Devolución = registro manual: pey no ofrece reembolso por API.</p>
+    <p class="mut">Efectivo y transferencia quedan registrados como no verificados.</p>
     <div id="err" class="err" role="alert"></div>
     <details class="ag" id="manual">
-      <summary>Cobro manual <span class="rotulo">concepto y monto a mano, fuera del catálogo</span></summary>
+      <summary>Otro monto <span class="mut" id="manualNota"></span></summary>
       <label class="campo"><span>Concepto</span><input id="concepto" autocomplete="off"></label>
-      <label class="campo"><span>Monto (MXN, máx. $50)</span><input id="monto" inputmode="decimal" autocomplete="off"></label>
-      <button id="chargeManual" type="button" style="width:100%">Cobrar monto manual con CoDi</button>
+      <label class="campo"><span>Monto (MXN)</span><input id="monto" inputmode="decimal" autocomplete="off"></label>
+      <button id="chargeManual" type="button" style="width:100%">Cobrar con CoDi</button>
     </details>
   </section>
 
   <section id="lista" class="card ancho" hidden>
     <h2>Cobros recientes</h2>
+    <p class="mut" id="listaNota" hidden>Totales de la cuenta. En modo de prueba CoDi cobra $0.01 por venta.</p>
     <p class="mut" id="vacio">Aún no hay cobros. Crea el primero con «Cobrar con CoDi».</p>
     <ul class="lista" id="filas"></ul>
   </section>
@@ -167,18 +167,13 @@
     <button type="button" id="actualizarCorte">Actualizar</button>
   </details>
 
-  <section id="met" class="card ancho" hidden>
-    <h2>Métricas · con Ya Cayó <span class="rotulo">salen del servidor</span></h2>
-    <div class="cards" id="cards"></div>
-    <p class="mut">«Antes» (captura + revisar app del banco): 3 cronometrajes manuales, se rotulan como medición manual. Clics y cambios de app: conteo manual en la demo. La comisión evitada es una estimación con supuesto configurable, no una medición.</p>
-  </section>
 </main>
 <script type="module">
 import { parseIntent, spokenTotal } from '/voice.js';
 const $ = (id) => document.getElementById(id);
 const pesos = (c) => '$' + (c / 100).toFixed(2);
 let pin = ''; try { pin = sessionStorage.getItem('pin') ?? ''; } catch {}
-let orders = [], selId = null, fee = 0.03, voiceOn = true, previous = {};
+let orders = [], selId = null, voiceOn = true, previous = {};
 async function api(route, init = {}) {
   const r = await fetch('/api' + route, { ...init, headers: { 'x-pin': pin, 'content-type': 'application/json' } });
   // A 429 is the PIN limiter only if it carries our «error»; API Gateway's throttling 429 is a transient failure.
@@ -187,7 +182,7 @@ async function api(route, init = {}) {
   if (!r.ok) throw Object.assign(new Error(d.error ?? 'error ' + r.status), d); // d: code, orderId
   return d;
 }
-function show() { const ok = !!pin; $('login').hidden = ok; for (const id of ['app', 'lista', 'met', 'corte']) $(id).hidden = !ok; if (!ok) $('detalle').hidden = true; }
+function show() { const ok = !!pin; $('login').hidden = ok; for (const id of ['app', 'lista', 'corte']) $(id).hidden = !ok; if (!ok) $('detalle').hidden = true; }
 $('entrar').onclick = () => { $('loginerr').textContent = ''; pin = $('pin').value; try { sessionStorage.setItem('pin', pin); } catch {} show(); refresh(); };
 $('pin').onkeydown = (e) => { if (e.key === 'Enter') $('entrar').click(); }; // sin «&&»: devolver false cancelaría la escritura
 
@@ -201,14 +196,14 @@ function label(o) {
   return 'Esperando';
 }
 const ESTADO = {
-  Esperando: ['e-info', '⏳ Esperando confirmación del servidor', 'Una captura de pantalla no cuenta como pago.'],
-  Pagado: ['e-ok', '✔ Ya cayó el pago · confirmado por el servidor', 'Puedes entregar.'],
-  Entregado: ['e-ok', '📦 Entregado · 1 entrega registrada', 'Reprocesar el evento no genera otra entrega.'],
-  'Entregado + duplicado': ['e-warn', '⚠ Posible duplicado · una sola entrega', 'Hubo un segundo pago del mismo ticket. Devolución: registro manual.'],
-  'En caja': ['e-warn', 'Registrado en caja · no verificado', 'El servidor no confirma el efectivo ni la transferencia. El QR ya no vale.'],
+  Esperando: ['e-info', '⏳ Esperando el pago', 'Una captura de pantalla no cuenta como pago.'],
+  Pagado: ['e-ok', '✔ Ya cayó el pago · confirmado por el servidor', 'Cobro confirmado. Listo para la siguiente venta.'],
+  Entregado: ['e-ok', '✔ Ya cayó el pago · confirmado por el servidor', 'Venta cerrada.'],
+  'Entregado + duplicado': ['e-warn', '⚠ Posible pago duplicado', 'Hubo un segundo pago del mismo ticket. Devolución: registro manual.'],
+  'En caja': ['e-warn', 'Registrado en caja · no verificado', 'No verificado: el servidor no confirma el efectivo ni la transferencia. El QR ya no vale.'],
   'Pago extra': ['e-warn', '⚠ Pago extra · devolver a mano', 'Ya se había cobrado en caja. Devolución: registro manual.'],
   'Monto no coincide': ['e-bad', '✖ Monto no coincide · no está pagado', 'Llegó un pago por otro monto. Devolución: registro manual.'],
-  Vencido: ['e-bad', '⌛ QR vencido', 'Crea un cobro nuevo. Se sigue consultando 30 min por si alguien pagó justo antes.'],
+  Vencido: ['e-bad', '⌛ QR vencido', 'Crea un cobro nuevo. Seguimos revisando 30 min por si alguien pagó justo antes.'],
   'Pago tardío': ['e-warn', '⚠ Pago tardío · sin entrega automática', 'Llegó tras el vencimiento. Decide a mano; devolución = registro manual.'],
 };
 function speak(txt) { if (voiceOn && 'speechSynthesis' in window) { try { speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(txt), { lang: 'es-MX' })); } catch {} } }
@@ -216,7 +211,8 @@ function speak(txt) { if (voiceOn && 'speechSynthesis' in window) { try { speech
 let listSig = '';
 function paintList() {
   $('vacio').hidden = orders.length > 0;
-  const sig = JSON.stringify([selId, orders.map((o) => [o.id, o.concept, o.amount_cents, label(o)])]);
+  $('listaNota').hidden = !orders.some((o) => o.list_cents && o.list_cents !== o.amount_cents);
+  const sig = JSON.stringify([selId, orders.map((o) => [o.id, o.concept, o.amount_cents, o.list_cents, label(o)])]);
   if (sig === listSig) return; // no reconstruir si nada cambió: conserva el foco del teclado
   listSig = sig; $('filas').innerHTML = '';
   for (const o of orders) {
@@ -226,7 +222,7 @@ function paintList() {
     const c = document.createElement('b'); c.textContent = o.concept; const i = document.createElement('span'); i.className = 'mut'; i.textContent = '#' + o.id;
     f1.append(c, i);
     const f2 = document.createElement('span'); f2.className = 'f2';
-    const m = document.createElement('b'); m.textContent = pesos(o.amount_cents); const ch = document.createElement('span'); ch.className = 'chip ' + ESTADO[n][0]; ch.textContent = n;
+    const m = document.createElement('b'); m.textContent = pesos(o.list_cents ?? o.amount_cents); const ch = document.createElement('span'); ch.className = 'chip ' + ESTADO[n][0]; ch.textContent = n;
     f2.append(m, ch); bt.append(f1, f2);
     bt.onclick = () => { selId = o.id; paintList(); paintDetail(); };
     li.append(bt); $('filas').append(li);
@@ -237,7 +233,7 @@ function paintDetail() {
   const o = orders.find((x) => x.id === selId);
   $('detalle').hidden = !o; if (!o) return;
   const n = label(o), [cls, t, s] = ESTADO[n], texto = failed ? 'No pude consultar al servidor · reintentando' : s, key = cls + t + texto;
-  $('resumen').textContent = pesos(o.amount_cents); $('resumen2').textContent = `#${o.id} · ${o.concept}` + (o.list_cents && o.list_cents !== o.amount_cents ? ` · total de lista ${pesos(o.list_cents)}` : '');
+  $('resumen').textContent = pesos(o.list_cents ?? o.amount_cents); $('resumen2').textContent = `#${o.id} · ${o.concept}` + (o.list_cents && o.list_cents !== o.amount_cents ? ` · CoDi cobra ${pesos(o.amount_cents)}` : '');
   if ($('estado').dataset.k !== key) { // solo si cambia: evita que el lector de pantalla repita el aviso cada segundo
     $('estado').dataset.k = key; $('estado').className = 'estado ' + cls; $('estado').innerHTML = '';
     const b = document.createElement('div'); b.textContent = t; const sm = document.createElement('small'); sm.textContent = texto; $('estado').append(b, sm);
@@ -250,11 +246,8 @@ function paintDetail() {
   $('cuenta').textContent = esp ? 'Vence en ' + String(Math.floor(remaining / 60)).padStart(2, '0') + ':' + String(remaining % 60).padStart(2, '0') : '';
   $('sello').hidden = !(n === 'Pagado' || n.startsWith('Entregado')); $('sello').className = 'sello' + (n.includes('duplicado') ? ' dup' : ''); $('sello').textContent = n.includes('duplicado') ? 'Ya cayó ×2' : 'Ya cayó';
   $('pista').hidden = !esp; $('barra').style.width = esp ? Math.min(100, remaining / 3.6) + '%' : '0%'; // 360 s = vigencia mínima del QR
-  $('info').textContent = `Transacciones: ${o.transactions} · entregas: ${o.deliveries}`;
-  $('entregar').disabled = o.status !== 'paid' || failed; // sin conexión no se entrega: el dato puede estar viejo
+  $('conciliar').hidden = !(n === 'Esperando' || n === 'Vencido' || n === 'Pago tardío');
   $('porCaja').hidden = o.status !== 'pending' || !!o.manual_method || o.attempt.startsWith('wc-') || failed;
-  $('entregar').textContent = o.status === 'delivered' ? 'Ya entregado ✔' : o.status === 'paid' ? 'Entregar' : o.manual_method ? 'Cobrado en caja' : n === 'Pago tardío' ? 'Pago fuera de plazo · revisar a mano' : 'Entregar · sin pago confirmado';
-  $('enlace').href = '/pay/' + o.token; $('enlace').textContent = location.origin + '/pay/' + o.token;
 }
 let failed = false;
 let busy = false; // una consulta a la vez: evita que una respuesta lenta pise a otra más nueva
@@ -267,16 +260,8 @@ async function refresh() {
     for (const o of orders) { if (previous[o.id] === 'pending' && o.status === 'paid') speak('Ya cayó el pago de ' + pesos(o.amount_cents).replace('$', '') + ' pesos'); previous[o.id] = o.status; }
     if (selId == null && orders[0]) selId = orders[0].id;
     paintList(); paintDetail();
-    const m = await api('/metrics'); fee = m.fee; paintMetrics(m); paintReco();
   } catch (e) { if (pin) { failed = true; paintDetail(); } } finally { busy = false; }
 }
-function paintMetrics(m) {
-  const seg = (x) => x == null ? '—' : x.toFixed(1) + ' s';
-  const items = [['Tiempo de cobro', seg(m.chargeSeconds), 'crear QR → pago (promedio)'], ['Latencia de confirmación', seg(m.latencySeconds), 'pago → servidor lo confirma'], ['Entregas por orden (máx.)', m.maxDeliveriesPerOrder, 'se mantiene en 1 al reprocesar'], ['Cobros / pagados / entregados', `${m.charges} / ${m.paid} / ${m.delivered}`, ''], ['Aceptación de CoDi', `${m.codiAcceptance.codi} de ${m.codiAcceptance.codi + m.codiAcceptance.other}`, 'cobros CoDi vs. efectivo o transferencia'], ['Comisión de tarjeta evitada (estimada)', pesos(m.avoidedFeeCents), `supuesto ${(m.fee * 100).toFixed(1)}%; no medida`]];
-  $('cards').innerHTML = '';
-  for (const [t, v, d] of items) { const c = document.createElement('div'); c.className = 'm'; const s = document.createElement('span'); s.className = 'mut'; s.textContent = t; const b = document.createElement('b'); b.textContent = v; const e = document.createElement('span'); e.className = 'mut'; e.textContent = d; c.append(s, b, e); $('cards').append(c); }
-}
-function paintReco() { const c = Math.round(listCents() * fee); $('evitada').textContent = c > 0 ? '≈ ' + pesos(c) : '—'; $('supuesto').textContent = `(supuesto ${(fee * 100).toFixed(1)}%, configurable)`; }
 
 // The sale id stays with the cart until it is charged or emptied, whatever the method: a retry or a lost response never makes
 // a second sale (the server refuses the same id with other products).
@@ -348,11 +333,15 @@ async function paintDay() {
 $('corte').ontoggle = () => { if ($('corte').open) paintDay(); };
 $('actualizarCorte').onclick = paintDay;
 $('chargeManual').onclick = () => create('codi', true);
-const act = (route) => async () => { const b = $(route === 'deliver' ? 'entregar' : 'conciliar'); $('errd').textContent = ''; b.disabled = true; try { await api(`/orders/${selId}/${route}`, { method: 'POST' }); } catch (e) { $('errd').textContent = e.message; } await refresh(); if (route !== 'deliver') b.disabled = false; };
-$('entregar').onclick = act('deliver');
-$('conciliar').onclick = act('reconcile');
-$('nuevo').onclick = () => { $('app').scrollIntoView({ block: 'start' }); $('concepto').focus({ preventScroll: true }); };
-$('voz').onclick = () => { voiceOn = !voiceOn; $('voz').setAttribute('aria-pressed', voiceOn); $('voz').textContent = voiceOn ? '🔊 Voz activada' : '🔇 Voz silenciada'; if (voiceOn) speak('Voz activada'); };
+$('conciliar').onclick = async () => { const b = $('conciliar'); $('errd').textContent = ''; b.disabled = true; try { await api(`/orders/${selId}/reconcile`, { method: 'POST' }); } catch (e) { $('errd').textContent = e.message; } await refresh(); b.disabled = false; };
+// Share the payer link: the phone's share sheet, or the clipboard.
+$('compartir').onclick = async () => {
+  const o = orders.find((x) => x.id === selId); if (!o) return;
+  const url = location.origin + '/pay/' + o.token; $('info').textContent = '';
+  try { if (navigator.share) await navigator.share({ url, title: 'Pago · Ya Cayó' }); else { await navigator.clipboard.writeText(url); $('info').textContent = 'Enlace copiado.'; } } catch {}
+};
+$('nuevo').onclick = () => { $('app').scrollIntoView({ block: 'start' }); $('agtxt').focus({ preventScroll: true }); };
+$('voz').onclick = () => { voiceOn = !voiceOn; $('voz').setAttribute('aria-pressed', voiceOn); $('voz').textContent = voiceOn ? '🔊' : '🔇'; if (voiceOn) speak('Avisos con sonido activados'); };
 let wl; async function keepAwake() { try { wl = await navigator.wakeLock?.request('screen'); } catch {} }
 document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && pin && keepAwake());
 
@@ -363,7 +352,7 @@ async function loadCatalog() {
   // A cart whose total was shown with other prices (saved elsewhere, or before a reload) is reviewed before charging.
   if (catalogVersion !== null && c.version !== catalogVersion && Object.values(qty).some((n) => n > 0)) { blocked = true; doubts = ['Cambiaron los productos o precios: revisa el total.']; }
   catalog = c.items; catalogVersion = c.version; chargeMode = c.chargeMode; agentInfo = c.agent ?? { ai: false };
-  $('aiNotice').hidden = !agentInfo.ai;
+  $('aiNotice').hidden = !agentInfo.ai; $('manualNota').textContent = chargeMode === 'live' ? '' : '· prueba: CoDi cobra $0.01';
   paintAgent();
 }
 const ticketLines = () => catalog.filter((i) => qty[i.id] > 0).map((i) => ({ id: i.id, qty: qty[i.id] }));
@@ -378,7 +367,7 @@ const edit = () => {
   if (proposed && !blocked) { blocked = true; doubts = ['Cambiaste la propuesta: revisa el ticket y confírmalo antes de cobrar.']; }
 };
 function paintLabel() {
-  const base = notice || (agentInfo.ai ? `IA: OpenRouter · ${agentInfo.model} (con respaldo por reglas)` : 'por reglas, sin IA');
+  const base = notice || (agentInfo.ai ? 'Con IA (respaldo por reglas)' : 'Por reglas, sin IA');
   $('agrot').textContent = base + (edited ? ' · editado por el cajero' : '');
 }
 // A proposal with doubts blocks «Cobrar» and «Tarjeta o efectivo» until the cashier reviews it and presses «Confirmar ticket».
@@ -389,8 +378,7 @@ function paintAgent() {
   const sel = catalog.filter((i) => qty[i.id] > 0), total = listCents();
   $('menu').innerHTML = '';
   for (const i of catalog) { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', 'Agregar ' + i.name); const a = document.createElement('span'); a.textContent = (qty[i.id] ? qty[i.id] + '× ' : '') + i.name; const c = document.createElement('b'); c.textContent = pesos(i.priceCents); b.append(a, c); b.onclick = () => { edit(); qty[i.id] = Math.min((qty[i.id] || 0) + 1, 20); paintAgent(); }; $('menu').append(b); }
-  $('chargeModeNote').textContent = chargeMode === 'live' ? 'Se cobra el total de lista (máx. $50; si pasa, el servidor lo rechaza).' : 'Cobro de prueba: se cobra $0.01 y el total de lista es ilustrativo (lo fija el servidor).';
-  const r = $('agres'); r.innerHTML = ''; paintReco(); paintLabel(); gate();
+  const r = $('agres'); r.innerHTML = ''; paintLabel(); gate();
   if (blocked) {
     const box = document.createElement('div'); box.className = 'doubts';
     const h = document.createElement('b'); h.textContent = 'Revisa antes de cobrar:'; box.append(h);
@@ -401,12 +389,12 @@ function paintAgent() {
   if (!sel.length) return;
   const ul = document.createElement('ul');
   for (const i of sel) {
-    const li = document.createElement('li'); const t = document.createElement('span'); t.textContent = `${qty[i.id]} ${qty[i.id] > 1 ? i.plural : i.name} · ${pesos(qty[i.id] * i.priceCents)} `;
+    const li = document.createElement('li'); const t = document.createElement('span'); t.textContent = `${qty[i.id]} ${(qty[i.id] > 1 ? i.plural : i.name).toLowerCase()} · ${pesos(qty[i.id] * i.priceCents)} `;
     const decreaseButton = document.createElement('button'); decreaseButton.type = 'button'; decreaseButton.textContent = '−'; decreaseButton.setAttribute('aria-label', 'Quitar un ' + i.name);
     decreaseButton.onclick = () => { edit(); qty[i.id] -= 1; paintAgent(); };
     li.append(t, decreaseButton); ul.append(li);
   }
-  const d = document.createElement('div'); d.textContent = `Total de lista: ${pesos(total)}` + (chargeMode === 'live' ? '' : ' (ilustrativo) · se cobra $0.01');
+  const d = document.createElement('div'); d.style.fontWeight = '700'; d.style.margin = '6px 0'; d.textContent = `Total: ${pesos(total)}` + (chargeMode === 'live' ? '' : ' · en prueba CoDi cobra $0.01');
   const lim = document.createElement('button'); lim.type = 'button'; lim.textContent = 'Vaciar'; lim.onclick = clearTicket;
   r.append(ul, d, lim);
 }
@@ -522,9 +510,9 @@ if (SR && 'speechSynthesis' in window) {
       flowOn = false; try { recog?.abort(); } catch {} $('mic').setAttribute('aria-pressed', 'false'); $('mic').textContent = '🎙 Hablar'; if (cancelled) $('agentStatus').textContent = 'Voz detenida.';
     }
   };
-} else { $('micNotice').hidden = false; $('micNotice').textContent = 'Este navegador no soporta captura por voz: usa Chrome de escritorio. El ticket se arma con texto y botones.'; }
+} else { $('micNotice').hidden = false; $('micNotice').textContent = 'Este navegador no permite dictar. Arma la cuenta con los botones o escribiendo.'; }
 try { const c = JSON.parse(sessionStorage.getItem('cart')); if (c) ({ qty, sale, blocked, doubts, proposed, catalogVersion } = c); } catch {} // survives a reload
-show(); keepAwake(); paintReco(); refresh(); setInterval(refresh, 2000); setInterval(paintDetail, 1000);
+show(); keepAwake(); refresh(); setInterval(refresh, 2000); setInterval(paintDetail, 1000);
 </script>
 </body>
 </html>
