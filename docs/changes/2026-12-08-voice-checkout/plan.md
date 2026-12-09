@@ -1,7 +1,7 @@
 # Plan: cobro por voz con catálogo propio
 
 - **Intent:** [intent.md](intent.md)
-- **Aprobado:** 2026-12-08 por Diego (pendiente: la forma de corregir el catálogo por voz, §1: se decide con el diseño de la app)
+- **Aprobado:** 2026-12-08 por Diego (la corrección del catálogo por voz quedó definida en §7 y §7.1)
 - **Revisado por:** Codex · `review-plan-codex.md` (hash 7a950f7) y `verification-p1-codex.md` (hash 453f784)
 - **Presupuesto:** Codex ≤ 6% semanal · Claude ≤ 30M de peso, contados desde el intent. Diego: «Avanza con el proceso que tenemos definido, una vez alcancemos el tope de Codex ajustamos para ir con Claude en su lugar».
 
@@ -20,7 +20,7 @@ Este plan cubre los puntos 1–3 del alcance, el aviso de monto que no coincide 
 - Prompt de captura sin «cafetería» (se actualiza la comparación fijada en `test_agent.py`).
 - **Tope de la IA:** `max_cost_microusd` cuenta los bytes del catálogo; con `AGENT_MAX_CALL_MICROUSD=50`, un catálogo grande apagaría la IA en silencio. Se sube a 200 en `infra/stack.py` (diario igual: US$0.10), con una prueba: catálogo máximo + texto máximo ≤ tope.
 - Editor en la caja: lista de nombre y precio, agregar, borrar y «Guardar». Nada se escribe antes de «Guardar».
-- Corrección por voz: **pendiente**; Diego (8-dic): «Esto lo tenemos que trabajar junto con el diseño del app». El dictado del teclado no sirve para precios: en su celular el campo de precio no ofrece micrófono (prueba de H1). Criterio 1 de `intent.md` («a mano o por voz») sigue abierto.
+- Corrección por voz: un comando general (§7 y §7.1). Lo pidió Diego (8-dic) junto con el diseño de la app: el campo de precio no ofrece micrófono en su celular. Si cae en la línea de corte, el criterio 1 de `intent.md` queda cubierto «a mano».
 
 ## 2. Venta única y registro manual (`backend/core.py`, `backend/router.py`, `public/cashier.html`, `public/pay.html`)
 
@@ -74,6 +74,25 @@ Detalle, hallazgos y capturas: [ux-review.md](ux-review.md) (la «Segunda ronda�
 - **Sin verificar:** dictado en el celular de Diego y si devuelve cifras o palabras.
 - **Línea de corte si el tiempo no alcanza (en este orden):** pulido P3, pestañas (queda la página única reordenada), voz del catálogo (se corrige a mano).
 - Se mantienen pruebas que fijan decisiones: enlace `/pay/`, aviso «OpenRouter recibe el texto», sin `innerHTML` con datos y el bloque de la cuenta aislado.
+
+### 7.1 Definiciones para H3 (cierran los P1 de `review-plan-claude.md`; **aprobado por Diego el 9-dic**)
+
+**Cuenta abierta** = la que aún no se cobra. Después de generar el QR o registrar el cobro, lo nuevo es otra venta.
+
+1. **Sumar, no reemplazar.** «Agregar» (escrito o dictado) suma las líneas propuestas a la cuenta, con tope de 20 por producto. Si el tope recorta, es duda. Las dudas se acumulan (`blocked = blocked || p.incomplete`): una propuesta limpia nunca desbloquea; solo «Confirmar ticket» o vaciar la cuenta.
+2. **Restar.** Es resta solo si la frase **empieza** con `quita`, `quítale`, `elimina`, `borra`, `sin`, `menos` o `ya no (quiere|quiero)`. Se quita el verbo, el resto va a `/api/agent` y la caja resta las líneas que vuelvan. Si la propuesta trae dudas, o un producto no está en la cuenta o quedaría bajo 0, no cambia nada y lo dice. Un verbo de resta en otra posición («un pan y quita el café»): no cambia nada y pide decirlo por separado. Además, el servidor marca `incomplete` («¿quitar o agregar?») cualquier texto de captura con esos verbos, con IA o por reglas.
+3. **Paso «¿algo más o cómo paga?»** (`parseIntent`, paso `next`): «no», «nada más», «es todo» → pregunta el método; verbo de resta → resta; un método → ese método; «cancela» u «olvídalo» → detiene sin cobrar y conserva la cuenta; lo demás → pedido. La confirmación hablada no cambia.
+4. **Voz del catálogo** (`voice.js`, sin IA):
+   - Las órdenes se cortan antes de cada verbo (`sube`, `baja`, `cambia`, `pon`, `agrega`, `añade`, `quita`, `borra`, `elimina`), no por coma ni por «y».
+   - Precio: lo que sigue al **último** « a ». Cifras con punto decimal opcional, o palabras de 1 a 1000, más «con N (centavos)». Cualquier palabra sobrante, dos números seguidos («28 50»), una coma de millares o un valor fuera de 0.01–1000: la orden falla.
+   - Producto: nombre exacto sin acentos, o su plural `s`/`es`, sin artículo inicial; nunca subcadena («café» no es «Café frío»). Se compara contra las filas del borrador. «Agrega X» que ya existe: falla. Precio de un producto que no existe: falla.
+   - **El comando es atómico:** si una orden falla, no cambia nada y se nombra la que falló.
+   - Escribe el precio canónico («28.50»). Las filas nuevas, cambiadas o quitadas se marcan, con el aviso «N cambios sin guardar».
+5. **Modo y borrador.** El micrófono hace lo de la pestaña abierta; cambiar de pestaña detiene la voz. Entrar a Productos no reconstruye un borrador con cambios sin guardar.
+6. **Pruebas fijadas que se extienden**, sin perder aserciones: `test/cashier.test.js` (la expresión `blocked = p.incomplete` pasa a la acumulada, más «bloqueada + propuesta limpia sigue bloqueada»), `test/voice.test.js` (stubs nuevos del `vm`; agregar, restar, «algo más», confirmación inválida tras cambiar la cuenta; «treinta y cinco», «28 50», sin comas, «café» contra «Café frío», orden fallida, «1,000», nombre con cifras; las listas exactas de lo dicho y la regla de tarjeta no cambian) y `test_agent.py` (verbo de resta → `incomplete`). `test/cashier-sale.test.js` sigue sin cambios: nada nuevo de DOM al arrancar.
+7. **Rótulo en prueba:** Reportes dice «N cobros CoDi confirmados (cobraron $X) · total de lista $Y», no que el total de lista fue confirmado.
+
+**Decide Diego:** los pedidos de la tienda WooCommerce hoy entran en «Total de hoy» sin rótulo. Propuesta: excluirlos (la tienda lleva su propio corte); alternativa: incluirlos rotulados «tienda».
 
 ## Condicionales (cada uno exige anexar su diseño a `plan.md` y repetir la fase 2)
 
