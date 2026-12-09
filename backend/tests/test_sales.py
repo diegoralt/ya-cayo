@@ -103,6 +103,13 @@ class Sales(unittest.TestCase):
                                                              {"count": 1, "cents": 500, "listCents": 500}))
         self.assertEqual([x["type"] for x in d["exceptions"]], ["duplicate"])
 
+    def test_day_cut_counts_the_best_sellers_once(self):
+        now = core.now_sec()
+        core.record_sale(self.db, "cash-sale-a", "cash", "t", 100, [{"id": "cafe", "qty": 2}, {"id": "pan", "qty": 1}], now=now)
+        oid = core.create_order(self.db, self.pey, "t", 500, now=now, extra={"lines": [{"id": "cafe", "qty": 3}], "list_cents": 500})["id"]
+        core.apply_transactions(self.db, oid, [paid("T1", 500, now), paid("T2", 500, now + 1)])  # the duplicate adds no units
+        self.assertEqual(core.day_cut(self.db, now=now + 5)["top"], [{"id": "cafe", "qty": 5}, {"id": "pan", "qty": 1}])
+
 
 if __name__ == "__main__":
     unittest.main()

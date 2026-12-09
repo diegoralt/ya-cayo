@@ -505,7 +505,8 @@ def day_cut(db, now=None):
     start = (now - offset) // 86_400 * 86_400 + offset
     codi = {"count": 0, "cents": 0, "listCents": 0}
     manual = {m: {"count": 0, "cents": 0} for m in ("cash", "transfer")}
-    exceptions = []
+    exceptions, top = [], {}
+    sold = lambda lines: [top.__setitem__(l["id"], top.get(l["id"], 0) + int(l["qty"])) for l in lines or []]  # noqa: E731
     # An order paid today may have been created yesterday (a QR plus its late window is well under a day).
     for o in orders_since(db, start - 86_400):
         for t in o["txs"]:
@@ -515,6 +516,7 @@ def day_cut(db, now=None):
                 codi["count"] += 1
                 codi["cents"] += t["amount_cents"]
                 codi["listCents"] += o.get("list_cents", o["amount_cents"])
+                sold(o.get("lines"))
             else:
                 exceptions.append({"orderId": o["id"], "type": t["classification"], "cents": t["amount_cents"], "concept": o["concept"]})
     # ponytail: reads every record ever (one Query, paginated), like metrics; key records by date if it grows.
@@ -522,7 +524,10 @@ def day_cut(db, now=None):
         if r["method"] in manual and r["created_at"] >= start:
             manual[r["method"]]["count"] += 1
             manual[r["method"]]["cents"] += int(r["amount_cents"])
-    return {"since": start, "codi": codi, **manual, "exceptions": exceptions}
+            sold(r.get("lines"))
+    # Units per catalog id (the page names them: a product deleted since shows as removed); never money.
+    best = [{"id": i, "qty": q} for i, q in sorted(top.items(), key=lambda x: (-x[1], x[0]))[:5]]
+    return {"since": start, "codi": codi, **manual, "top": best, "exceptions": exceptions}
 
 
 def metrics(db, fee=0.03):
