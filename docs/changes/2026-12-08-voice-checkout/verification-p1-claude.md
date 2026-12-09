@@ -1,80 +1,40 @@
-# Verificación P1 · §7.1 · ronda 2
+# Verificación P1 · §7.1 · ronda 3
 Implementó: Codex · Revisó: Claude
 Modelo: claude-opus-5-5 · Esfuerzo: high
 Fecha: 2026-12-09
-Hash revisado: ae6cd1340fd625c035d8b97cf3d79d7309a098c1
-esfuerzo: high · P0/P1/P2: 0/1/2
+Hash revisado: d7bd9970fbe36b11324bc8a7d7683a9e5fbdd79c
+esfuerzo: high · P0/P1/P2: 0/0/3
 
 ## Veredicto
-- **P1-2 queda cerrado.**
-- **P1-1 queda cerrado en el escenario original.** Al pedir «dos cafés y un pastel» y repetir «dos cafés», ya no sobran los 2 cafés.
-- **Pero el arreglo de P1-1 abre una contradicción nueva de dinero (P1-5).** Ahora hay líneas «reconocidas» en pantalla que no están en la cuenta. §7.1.1 no dice si esa propuesta deja la cuenta bloqueada, ni cómo se distinguen esas líneas de la cuenta. Así, un cajero honesto puede cobrar sin esas líneas.
-- Hace falta un anexo de dos frases en §7.1.1, con su prueba.
+- **P1-5 queda cerrado.** §7.1.1 ahora incluye todo lo que pidió la ronda 2:
+  - Una propuesta con dudas no suma nada y deja un estado `pending`.
+  - `pending` desactiva «Cobrar», efectivo y transferencia.
+  - Sus líneas se muestran solo como texto («No agregué nada: …»), nunca en la lista de la cuenta ni junto a «Confirmar ticket».
+  - Se borra con la siguiente propuesta, al tocar un producto, con «Vaciar» o con «Descartar».
+  - La voz pasa al método solo si no hay `blocked` ni `pending`.
+  - `blocked` sigue igual: lo activan las ediciones y los cambios de catálogo, y una propuesta limpia no lo quita.
+- **Los dos casos de la ronda 2 ya no cobran de menos:**
+  - **Lectura A:** con pan ×1, «dos cafés y un pastel» desactiva el cobro. El cajero no puede cobrar $15 creyendo que los cafés están en la cuenta.
+  - **Lectura B:** los «2 cafés» ya no aparecen junto a «Confirmar ticket». Y si el cajero toca «Confirmar ticket», solo se quita `blocked`: `pending` sigue y el cobro sigue desactivado.
+- **Al repetir el pedido se suma sobre la cuenta anterior.** Con pan ×1, «dos cafés y un pastel» y luego «dos cafés» dan pan ×1 y café ×2. La propuesta limpia borra `pending`.
+- **La prueba está fijada** en §7.1.6 (`voice.test.js`). Revisa tres cosas: `qty` no cambia, los botones de cobro quedan desactivados y aparece «No agregué nada». Luego, con «dos cafés», el resultado es pan ×1 y café ×2.
+- **No hay contradicciones nuevas de dinero.** Además, los cambios de §7.1.2 y §7.1.3 resuelven los dos P2 de la ronda 2: la bandera se aplica por palabra completa sobre el texto sin acentos, y la respuesta ahora es «No entendí: di el método o "quita …"».
 
 ## P1
+Ninguno.
 
-**P1-1 · Sumar, no reemplazar: cerrado en su escenario**
-- «Una propuesta con dudas no suma nada»: con «dos cafés y un pastel» y luego «dos cafés», la cuenta queda en café ×2.
-- La repetición parte de la cuenta anterior.
-- La voz pasa al método solo con `!blocked`, y si no dice «Hay dudas: revisa el ticket». Con esto cierra también el agravante de «Cobro cancelado».
-- El tope de 20 que recorta cuenta como duda, así que tampoco suma. Es coherente.
-- La prueba queda fijada en §7.1.6, dentro del bloque que corta `cashier.test.js`.
+**P2 (no cuestan dinero en el uso normal)**
+- **«Descartar» todavía no existe.** En `public/cashier.html` solo están «Vaciar» (`:428`) y «Confirmar ticket» (`:416`). Si el cliente al final solo quiere el pan, el cajero necesita quitar `pending` sin cambiar la cuenta, y eso solo lo hace «Descartar». Conviene que el plan diga que es un botón nuevo, junto al texto de `pending`, y que solo borra `pending`. Si se implementa como un «Vaciar», la cuenta queda vacía a la vista: no se cobra mal, pero se pierde trabajo.
+- **`pending` no está en dos lugares donde ya está `blocked`:**
+  - **Al guardar y recargar** (`:292` y `:543`): si no se guarda, al recargar la página se pierde `pending` y el cobro se vuelve a activar. La cuenta en pantalla sigue siendo correcta (pan ×1), así que no se cobra mal.
+  - **En la confirmación hablada** (`:527`, `|| blocked`): solo importaría si alguien escribe una propuesta con dudas en el cuadro de texto dentro de la ventana de 15 s de esa confirmación. No es uso normal.
 
-**P1-2 · «Quita…» se vuelve «agrega»: cerrado**
-- Cómo queda cada frase:
-
-  | Frase | Paso `next` | Primera pregunta, como pedido |
-  |---|---|---|
-  | «no quiere el pan» | tiene «no» y no es frase completa: no cambia nada | el servidor la marca por `no`, y con dudas no suma |
-  | «no, quita el pan» | igual: no cambia nada | igual: no suma |
-  | «ya no lo quiere» | igual: no cambia nada | igual: no suma |
-  | «saca el café» | no es verbo del navegador ni lleva «no», va como pedido | el servidor la marca por `sac…`, y con dudas no suma |
-
-- «sácale»/«quítale» con tilde también caen. El servidor ya pliega los acentos con `_fold` (`backend/catalog.py:115`), y las reglas trabajan sobre ese texto.
-- Las precedencias del paso `next` van en el orden escrito. Así, «ya no quiere el pan» se resta antes de caer en «cualquier otra frase con no».
-- Las pruebas pedidas en la ronda 1 están en §7.1.6: `voice.test.js` y `test_agent.py`.
-
-**P1-5 (nuevo) · Las líneas reconocidas se ven en pantalla pero no se cobran**
-- **Origen:** §7.1.1 dice que una propuesta con dudas «muestra las dudas y las líneas que reconoció, y la cuenta queda igual». Pero el bloqueo acumulado solo nombra «ediciones y cambios de catálogo» (`blocked = blocked || …`). No dice si esa propuesta bloquea, ni dónde se pintan esas líneas.
-- **Hoy:** las dudas solo se pintan dentro de `if (blocked)`, junto a «Confirmar ticket» (`public/cashier.html:412-416`). Y `gate()` solo desactiva los botones de cobro con `blocked` (`:405`).
-- **Lectura A (la propuesta no bloquea):**
-  1. La cuenta abierta tiene pan ×1, limpia.
-  2. El cajero escribe «dos cafés y un pastel».
-  3. La pantalla muestra «no reconocí: un pastel» y «2 cafés».
-  4. «Cobrar» sigue activo, cuando antes una propuesta con dudas siempre lo desactivaba (comentario de `:403`).
-  5. El cajero entiende que solo falta el pastel y cobra. Se cobra solo el pan: $15 en vez de $75.
-- **Lectura B (la propuesta bloquea):**
-  - Los «2 cafés» quedan en la caja de dudas, junto a «Confirmar ticket».
-  - Ese botón confirma la cuenta, que no los incluye.
-  - El resultado es el mismo cobro de menos.
-- **Mismo estándar de la ronda 1:** el total visible no basta cuando lo que la pantalla señala junto al botón no coincide con lo que se cobra.
-- **Arreglo (anexar a §7.1.1, en el bloque que corta `cashier.test.js`):**
-  - Una propuesta con dudas deja un estado `pending` (sus dudas y sus líneas), que desactiva cobrar, efectivo y transferencia igual que `blocked`.
-  - Las líneas se pintan solo como texto: «No agregué nada: 2 cafés · no reconocí: un pastel». Nunca van en la lista de la cuenta ni junto a «Confirmar ticket».
-  - `pending` se borra con la siguiente propuesta, con cualquier toque de producto, con «Vaciar» o con «Descartar».
-  - Así, con «dos cafés y un pastel» y luego «dos cafés» limpio, la voz sigue al método.
-  - `blocked` queda igual: es para ediciones y catálogo, y una propuesta limpia nunca lo desbloquea.
-  - Opcional: «Agregar lo reconocido», como decisión explícita.
-- **Prueba:** con una cuenta de pan ×1, «dos cafés y un pastel» debe cumplir tres cosas:
-  - `qty` no cambia.
-  - Los botones de cobro quedan desactivados.
-  - La duda contiene «No agregué nada».
-
-  Luego, con «dos cafés», queda pan ×1 y café ×2, y la voz pasa al método.
-
-**P2 (no cuestan dinero)**
-- **Bandera del servidor:**
-  - §7.1.2 debe decir que la bandera se aplica sobre `_fold(text)` con límites de palabra: `\bno\b`, `\bsin\b`, `\bmenos\b`, `\bquit\w*`, `\bsac\w*`, `\belimin\w*`, `\bborr\w*`.
-  - Si se toma como subcadena, «uno», «bueno» o «nopal» dejarían todo con dudas.
-  - Un producto llamado «Pan sin gluten», «Borrego» o «Sacher» nunca se podrá dictar: siempre sale con dudas.
-  - Es seguro, pero conviene anotarlo en `docs/` o excluir las palabras que coinciden dentro de un nombre del catálogo.
-- **Respuesta del paso `next`:**
-  - «no, en efectivo» y «efectivo no, transferencia» caen en «otra frase con no» y reciben «dilo como quita …». Es una respuesta que confunde.
-  - Mejor: «No entendí: di el método, o "quita …"».
+  Basta con una línea: «`pending` se guarda y comprueba donde hoy se guarda y comprueba `blocked`».
+- **Una resta con dudas no comparte el formato de `pending`.** §7.1.2 dice «no cambia nada y lo dice», pero no deja `pending` ni define el texto. La pantalla no se contradice: la lista sigue mostrando lo que no se quitó. Aun así, por simetría conviene usar el mismo texto: «No quité nada: … · no reconocí: …». Este punto ya estaba así en la ronda 2; no lo abre este cambio.
 
 ## NO VERIFICADO
-- **Respuesta de la IA:** no hice ninguna llamada a `mistral-nemo`. Los cierres de P1-2 no dependen de ella: la bandera del servidor corre con IA y por reglas, y lo marcado ya no suma.
-- **Pruebas:** no volví a correr `node --test` ni `sh scripts/py-test.sh`. El cambio solo toca `plan.md`, y en la ronda 1 había 17 de 19 en verde y faltaba Docker.
-- **Hash:** `git hash-object` del `plan.md` en el árbol de trabajo da `ae6cd13…`, igual al pedido. El cambio no está commiteado: HEAD es `aa06941`, ya no `6e47d3e`.
-- **Ruta local:** el directorio de revisión estaba vacío. Revisé el repo en `~/Desktop/projects-ai/ya-cayo`.
-- **Dictado en el celular de Diego:** sigue pendiente, como en la ronda 1.
+- **Hash:** `git hash-object` del archivo `docs/changes/2026-12-08-voice-checkout/plan.md` da `d7bd997…`, igual al pedido, y coincide con lo que tiene `HEAD` (commit `50ba387`). Revisé `git diff aa06941 HEAD`: el cambio solo toca §7.1.1, §7.1.2, §7.1.3, el precio de §7.1.4 y §7.1.6.
+- **Ruta local:** el directorio de revisión solo contiene `.claude`. Revisé el repo en `~/Desktop/projects-ai/ya-cayo`.
+- **Pruebas:** no corrí `node --test` ni `sh scripts/py-test.sh`. El cambio solo toca el plan, y las pruebas nuevas de §7.1.6 no existen todavía.
+- **IA:** no llamé a `mistral-nemo`. El cierre no depende de ella: si una propuesta trae dudas, con IA o por reglas, no suma nada y bloquea el cobro.
+- **Dictado en el celular de Diego:** sigue pendiente, igual que en las rondas 1 y 2.
