@@ -509,6 +509,8 @@ def day_cut(db, now=None):
     sold = lambda lines: [top.__setitem__(l["id"], top.get(l["id"], 0) + int(l["qty"])) for l in lines or []]  # noqa: E731
     # An order paid today may have been created yesterday (a QR plus its late window is well under a day).
     for o in orders_since(db, start - 86_400):
+        if o["attempt"].startswith("wc-"):
+            continue  # store orders belong to the store's own books, not to the counter report
         for t in o["txs"]:
             if (t["date_paid"] or o.get("confirmed_at") or o["created_at"]) < start:
                 continue

@@ -92,7 +92,7 @@ Detalle, hallazgos y capturas: [ux-review.md](ux-review.md) (la «Segunda ronda�
 6. **Pruebas fijadas que se extienden**, sin perder aserciones: `test/cashier.test.js` (la expresión `blocked = p.incomplete` pasa a la acumulada, más «bloqueada + propuesta limpia sigue bloqueada»), `test/voice.test.js` (stubs nuevos del `vm`; agregar, restar, «algo más», confirmación inválida tras cambiar la cuenta; con pan ×1, «dos cafés y un pastel» deja la cuenta igual, desactiva los botones de cobro y dice «No agregué nada», y luego «dos cafés» da pan ×1 y café ×2; «no quiere el pan», «no, quita el pan» y «saca el café» dejan la cuenta igual; «treinta y cinco», «28 50», sin comas, «café» contra «Café frío», orden fallida, «1,000», nombre con cifras; las listas exactas de lo dicho y la regla de tarjeta no cambian) y `test_agent.py` (verbo de resta, «no quiere el pan» y «saca el café» → `incomplete`). `test/cashier-sale.test.js` sigue sin cambios: nada nuevo de DOM al arrancar.
 7. **Rótulo en prueba:** Reportes dice «N cobros CoDi confirmados (cobraron $X) · total de lista $Y», no que el total de lista fue confirmado.
 
-**Decide Diego:** los pedidos de la tienda WooCommerce hoy entran en «Total de hoy» sin rótulo. Propuesta: excluirlos (la tienda lleva su propio corte); alternativa: incluirlos rotulados «tienda».
+**Decidido por Diego (9-dic):** los pedidos de la tienda WooCommerce no entran en Reportes ni en cobros recientes (la tienda lleva su propio corte); se siguen conciliando igual.
 
 ## Condicionales (cada uno exige anexar su diseño a `plan.md` y repetir la fase 2)
 

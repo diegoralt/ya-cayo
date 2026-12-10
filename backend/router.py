@@ -222,7 +222,8 @@ def make_handler(db, pey, secret, pin, holder="[titular por declarar]", fee=0.03
             done = reconcile_on_read(db, pey, [o for o in os_ if o["status"] == "pending" and now <= o["expires_at"] + GRACE_S])
             if done:
                 stale()
-            return _resp(200, [_cashier(db, o["id"], None if o["id"] in done else o) for o in os_])
+            # Store orders are reconciled with the rest but not listed: the counter list and report are the counter's.
+            return _resp(200, [_cashier(db, o["id"], None if o["id"] in done else o) for o in os_ if not o["attempt"].startswith("wc-")])
         if method == "POST":
             stale()  # every cashier POST may change what the metrics count
         if method == "POST" and path == "/api/orders":

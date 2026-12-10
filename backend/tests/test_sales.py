@@ -92,6 +92,13 @@ class Sales(unittest.TestCase):
         self.assertEqual(self.call("POST", f"/api/orders/{wc}/manual", {"method": "cash"})[0], 409)
         self.assertEqual(self.sell("cash", "wc-" + "a" * 32)[0], 400)
 
+    def test_store_orders_stay_out_of_the_counter_list_and_report(self):
+        wc = core.create_order(self.db, self.pey, "Pedido #1", 100, attempt="wc-" + "b" * 32)["id"]
+        core.apply_transactions(self.db, wc, [paid("T1", 100, core.now_sec())])
+        self.assertEqual(self.call("GET", "/api/orders")[1], [])
+        d = self.call("GET", "/api/day")[1]
+        self.assertEqual((d["codi"]["count"], d["exceptions"]), (0, []))
+
     def test_day_cut_at_mexico_city_midnight(self):
         midnight = 1_765_173_600  # 2025-12-08 00:00 in Mexico City (06:00 UTC)
         for i, at in enumerate((midnight - 1, midnight)):
