@@ -1,7 +1,7 @@
 import vm from 'node:vm';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseIntent } from '../public/voice.js';
+import { parseIntent, spokenTotal } from '../public/voice.js';
 import { readFileSync } from 'node:fs';
 
 test('cashier.html: proposals come from POST /api/agent; no rules engine left in the browser', () => {
@@ -106,7 +106,7 @@ test('cashier.html: saving by voice reads every change and needs the exact phras
   const run = async ({ heard = 'guarda los cambios', rows = [['cafe', 'Café', '35'], ['', 'Té', '20']], meanwhile } = {}) => {
     const els = rows.map(([id, name, price]) => ({ children: [{ value: name }, { value: price }], dataset: { id } })), out = { said: [], saved: 0 }, texts = {};
     const ctx = vm.createContext({
-      $: (id) => (id === 'filasCatalogo' ? { children: els } : (texts[id] ??= {})), pesos: (c) => '$' + (c / 100).toFixed(2), parseIntent, cancelled: false, Date,
+      $: (id) => (id === 'filasCatalogo' ? { children: els } : (texts[id] ??= {})), pesos: (c) => '$' + (c / 100).toFixed(2), parseIntent, spokenTotal, cancelled: false, Date,
       catalog: [{ id: 'cafe', name: 'Café', priceCents: 3000 }, { id: 'jugo', name: 'Jugo', priceCents: 2500 }], ticketLines: () => [],
       say: async (t) => { out.said.push(t); return true; }, sayOrStop: async (t) => { out.said.push(t); },
       listen: async () => { meanwhile?.(els); return heard; }, saveCatalog: async () => { out.saved++; return true; },
@@ -117,7 +117,7 @@ test('cashier.html: saving by voice reads every change and needs the exact phras
   };
   const ok = await run();
   assert.equal(ok.saved, 1);
-  assert.equal(ok.said[0], 'Café de $30.00 a $35.00. nuevo: Té, $20.00. se quita Jugo. Para guardar, di: guarda los cambios.');
+  assert.equal(ok.said[0], 'Café de 30 pesos a 35 pesos. nuevo: Té, 20 pesos. se quita Jugo. Para guardar, di: guarda los cambios.');
   assert.equal((await run({ heard: 'sí' })).saved, 0);
   assert.equal((await run({ meanwhile: (els) => { els[0].children[1].value = '99'; } })).saved, 0);
   assert.equal((await run({ rows: [['cafe', 'Café', '']] })).saved, 0);

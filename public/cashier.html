@@ -507,16 +507,16 @@ async function applyVoice(heard) {
 }
 // What «Guardar» would store compared with the saved catalog: everything, however it got into the draft.
 function draftChanges() {
-  const lines = [], kept = new Set();
+  const lines = [], kept = new Set(), spoken = (c) => spokenTotal(c ?? 0).replace(/^(Son|Es) /, ''); // read aloud: no «$30.00»
   let missing = '';
   for (const r of draftRows()) {
     const name = r.children[0].value.trim(), c = cents(r.children[1].value), old = catalog.find((i) => i.id === r.dataset.id);
     if (old) kept.add(old.id);
     if (!(c > 0)) missing ||= name || 'un producto nuevo';
-    if (!old) lines.push(`nuevo: ${name}, ${pesos(c ?? 0)}`);
+    if (!old) lines.push(`nuevo: ${name}, ${spoken(c)}`);
     else {
       if (old.name !== name) lines.push(`${old.name} ahora se llama ${name}`);
-      if (old.priceCents !== c) lines.push(`${name} de ${pesos(old.priceCents)} a ${pesos(c ?? 0)}`);
+      if (old.priceCents !== c) lines.push(`${name} de ${spoken(old.priceCents)} a ${spoken(c)}`);
     }
   }
   for (const i of catalog) if (!kept.has(i.id)) lines.push(`se quita ${i.name}`);
@@ -533,7 +533,7 @@ async function confirmSave() {
   $('estadoCatalogo').textContent = 'Para guardar, di: guarda los cambios.';
   await sayOrStop(`${lines.join('. ')}.${emptied} Para guardar, di: guarda los cambios.`);
   if (cancelled) return;
-  const asked = Date.now(), c = parseIntent(await listen(15000), 'save');
+  const asked = Date.now(), c = parseIntent(await listen(15000, 'estadoCatalogo'), 'save');
   if (cancelled) return;
   if (c.kind !== 'save' || Date.now() - asked > 15000 || draftSnapshot() !== before) return end('No guardé. Los cambios siguen en la pantalla.');
   return end((await saveCatalog()) ? 'Guardado.' : `No se pudo guardar: ${$('estadoCatalogo').textContent}`);
@@ -616,11 +616,11 @@ const say = (txt) => new Promise((res) => {
 // The prompts of the flow (above all the total and «¿Confirmo…?») must be heard: if one was not spoken, the flow stops
 // before listening, so nothing is confirmed by voice (Codex, pre-push review of PR #19).
 const sayOrStop = async (txt) => { if (!(await say(txt)) && !cancelled) throw new Error('no pude leer en voz alta. No se cobró nada; usa los botones.'); };
-const listen = (ms) => new Promise((res) => {
+const listen = (ms, status = 'agentStatus') => new Promise((res) => { // «Escuchando» shows on the tab that listens
   const r = recog = new SR(); r.lang = 'es-MX'; r.interimResults = false; r.maxAlternatives = 1;
   let out = '', t = setTimeout(() => r.abort(), ms); r.onresult = (e) => { out = e.results[0][0].transcript; }; r.onerror = () => {};
-  r.onend = () => { clearTimeout(t); recog = null; res(out); };
-  $('agentStatus').textContent = '🎙 Escuchando'; try { r.start(); } catch { res(''); }
+  r.onend = () => { clearTimeout(t); recog = null; $(status).textContent = ''; res(out); };
+  $(status).textContent = '🎙 Escuchando'; try { r.start(); } catch { res(''); }
 });
 // Asks, listens and parses until `want` matches; up to `tries` times. Returns the intent or null (cancelled / gave up).
 // An order over the text cap is asked again shorter; if it stays too long, the intent «long» comes back.
@@ -706,7 +706,7 @@ if (SR && 'speechSynthesis' in window) {
   $('micCatalogo').onclick = async () => {
     if (flowOn) return stopVoice();
     flowOn = true; cancelled = false; $('micCatalogo').textContent = '⏹ Detener';
-    try { $('resumenCambios').textContent = '🎙 Escuchando'; const heard = await listen(15000); if (!cancelled && (parseIntent(heard, 'save').kind === 'save' || (await applyVoice(heard)))) await confirmSave(); } catch (e) { $('resumenCambios').textContent = 'La voz falló: ' + e.message; } finally {
+    try { const heard = await listen(15000, 'resumenCambios'); if (!cancelled && (parseIntent(heard, 'save').kind === 'save' || (await applyVoice(heard)))) await confirmSave(); } catch (e) { $('resumenCambios').textContent = 'La voz falló: ' + e.message; } finally {
       flowOn = false; $('micCatalogo').textContent = '🎙 Dictar cambios';
     }
   };
