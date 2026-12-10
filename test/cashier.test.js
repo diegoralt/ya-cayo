@@ -7,7 +7,7 @@ test('cashier.html: proposals come from POST /api/agent; no rules engine left in
   const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
   assert.match(html, /api\('\/agent'/);
   assert.doesNotMatch(html, /function propose\(|const NUM|new RegExp/);
-  assert.match(html, /blocked = p\.incomplete/); // doubts block «Cobrar» until confirmed
+  assert.match(html, /pending = m\.pending/); // a doubtful proposal blocks «Cobrar» and adds nothing
 });
 
 test('cashier.html issues /pay/ links (not the old /pagar/ ones)', () => {
@@ -51,4 +51,16 @@ test('cashier.html: editing a complete proposal blocks «Cobrar» until it is co
   assert.equal(run('s.doubts.length'), 1); // the box with «Confirmar ticket» says why
   run('s.set({ proposed: false, blocked: false, doubts: [] }); s.edit(); s.gate();'); // a ticket built by hand needs no confirmation
   assert.equal($('cobrar').disabled, false);
+
+  // A proposal adds or takes out whole, or not at all (plan §7.1).
+  run('globalThis.m = mergeLines;');
+  const name = (id) => id, merge = (cur, lines, sign = 1, incomplete = false, doubts = []) => JSON.parse(JSON.stringify(ctx.m(cur, { lines, incomplete, doubts }, sign, name)));
+  assert.deepEqual(merge({ pan: 1 }, [{ id: 'cafe', qty: 2 }]).next, { pan: 1, cafe: 2 });
+  const doubt = merge({ pan: 1 }, [{ id: 'cafe', qty: 2 }], 1, true, ['no reconocí: un pastel']);
+  assert.deepEqual([doubt.next, doubt.pending.title], [undefined, 'No agregué nada: 2 cafe']);
+  assert.deepEqual(merge({ cafe: 2 }, [{ id: 'cafe', qty: 1 }], -1).next, { cafe: 1 });
+  assert.match(merge({ pan: 1 }, [{ id: 'cafe', qty: 1 }], -1).pending.title, /^No quité nada/);
+  assert.equal(merge({ cafe: 19 }, [{ id: 'cafe', qty: 2 }]).next, undefined);
+  run('pending = { title: "x", doubts: [] }; gate();');
+  assert.equal($('cobrar').disabled, true);
 });

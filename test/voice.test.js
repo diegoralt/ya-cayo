@@ -88,10 +88,10 @@ test('voice flow: if the total or the question cannot be spoken, nothing is char
       SR: class { start() { const t = heard.shift() ?? ''; setTimeout(() => { this.onresult?.({ results: [[{ transcript: t }]] }); this.onend(); }); } abort() {} },
       SpeechSynthesisUtterance: class { constructor(t) { this.text = t; } },
       speechSynthesis: { cancel() {}, speak(u) { said.push(u.text); setTimeout(() => (speaks ? u.onend() : u.onerror({ error: 'synthesis-failed' }))); } },
-      proposeText: async (t) => (proposed.push(t), { lines: [{ id: 'cafe', qty: 1 }], incomplete: false, doubts: [] }),
-      listCents: () => 3000, create: async (m) => { charges.push(m); }, ver: 0, blocked: false, chargeMode: 'test',
+      proposeText: async (t) => { proposed.push(t); ctx.pending = /pastel/.test(t) ? { title: 'No agregué nada', doubts: ['no reconocí: un pastel'] } : null; ctx.ver++; return { lines: [{ id: 'cafe', qty: 1 }], incomplete: false, doubts: [] }; },
+      listCents: () => 3000, create: async (m) => { charges.push(m); },
     });
-    vm.runInContext('var ver = 0, blocked = false, chargeMode = "test";' + code + ';globalThis.flow = voiceFlow;', ctx);
+    vm.runInContext('var ver = 0, blocked = false, pending = null, chargeMode = "test";' + code + ';globalThis.flow = voiceFlow;', ctx);
     let error = null;
     try { await ctx.flow(); } catch (e) { error = e.message; }
     return { said, charges, error, proposed };
@@ -117,4 +117,10 @@ test('voice flow: if the total or the question cannot be spoken, nothing is char
   assert.deepEqual(card.charges, []);
   assert.match(card.said.join(' '), /Todavía no está disponible el cobro con tarjeta/);
   assert.deepEqual((await run(true, ['un café', 'tarjeta', 'transferencia', 'confirmo'])).charges, ['transfer']);
+  // «¿Algo más o cómo paga?»: adds, takes out, and the confirmation still charges once.
+  const more = await run(true, ['un café', 'un pan', 'quita un pan', 'no', 'efectivo', 'confirmo']);
+  assert.deepEqual([more.proposed, more.charges], [['un café', 'un pan', 'quita un pan'], ['cash']]);
+  // A doubtful addition never reaches the method; a method with extra words charges nothing.
+  assert.deepEqual((await run(true, ['un café', 'un pastel', 'efectivo', 'confirmo'])).charges, []);
+  assert.deepEqual((await run(true, ['un café', 'un pan y en efectivo', 'cancela'])).charges, []);
 });
