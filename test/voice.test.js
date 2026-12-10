@@ -49,12 +49,12 @@ test('edit and next steps: removal only at the start, a method only when nothing
   assert.deepEqual(parseIntent('Quítale un café', 'edit'), { kind: 'remove', text: 'un cafe' });
   assert.deepEqual(parseIntent('ya no quiere el pan', 'edit'), { kind: 'remove', text: 'el pan' });
   for (const s of ['un pan y quita el café', 'saca el café', 'quita el pan y quita el café', 'dos cafés']) assert.equal(k(s, 'edit'), 'add', s);
-  for (const s of ['no', 'No, gracias', 'nada más', 'es todo']) assert.equal(k(s, 'next'), 'done', s);
+  for (const s of ['no', 'No, gracias', 'nada más', 'es todo', 'es todo, gracias', 'ya es todo', 'listo']) assert.equal(k(s, 'next'), 'done', s);
   assert.equal(parseIntent('en efectivo', 'next').method, 'cash');
   assert.equal(parseIntent('con tarjeta de débito', 'next').method, 'card');
   assert.equal(parseIntent('por código QR', 'next').method, 'codi');
   for (const s of ['un pan y en efectivo', 'no quiere el pan', 'no, quita el pan', 'saca el café', 'codi o efectivo']) assert.equal(k(s, 'next'), 'mixed', s);
-  assert.deepEqual(parseIntent('agrega un pan', 'next'), { kind: 'text', text: 'un pan' });
+  for (const s of ['agrega un pan', 'Agrégame un pan', 'y dame un pan']) assert.deepEqual(parseIntent(s, 'edit'), { kind: 'add', text: 'un pan' }, s);
   assert.deepEqual(parseIntent('quita un pan', 'next'), { kind: 'text', text: 'quita un pan' });
   assert.equal(k('un café para llevar', 'next'), 'text');
   assert.equal(k('cancela', 'next'), 'cancel');
@@ -68,6 +68,7 @@ test('catalog by voice: all or nothing, never a plausible wrong price', () => {
   assert.deepEqual(run('Pon la Coca 600 a 25.').changes, [{ index: 3, priceCents: 2500 }]);
   assert.deepEqual(run('cambia los jugos a $28.50').changes, [{ index: 2, priceCents: 2850 }]);
   assert.deepEqual(run('baja el café frío a 28 pesos con 50 centavos').changes, [{ index: 1, priceCents: 2850 }]);
+  assert.equal(run('sube el café a quinientos').changes[0].priceCents, 50000);
   assert.deepEqual(run('agrega pan de muerto a mil').changes, [{ name: 'Pan de muerto', priceCents: 100000 }]);
   for (const s of ['sube el café a 28 50', 'sube el café a 1,000', 'sube el café a 1001', 'sube el café a 0', 'sube el café a 28 con 150',
     'sube el frío a 20', 'agrega jugo a 20', 'sube el té a 20', 'sube el café a 28 y el jugo a 20', 'el café a 28', 'quita',

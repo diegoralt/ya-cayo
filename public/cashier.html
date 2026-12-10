@@ -157,7 +157,7 @@
   <section id="productos" class="card ancho" hidden>
     <h2>Mis productos y precios</h2>
     <button type="button" id="micCatalogo" class="p" hidden style="margin-bottom:6px">🎙 Dictar cambios</button>
-    <p class="demo" id="ayudaVoz" hidden>Di, por ejemplo: «sube el café a 28 agrega té a 20 quita el jugo».</p>
+    <p class="demo" id="ayudaVoz" hidden>Di, por ejemplo: «sube el café a 28 agrega té a 20 quita el jugo». Tu navegador procesa la voz y solo escucha mientras ves «Escuchando».</p>
     <div id="resumenCambios" class="mut" role="status" aria-live="polite"></div>
     <div id="filasCatalogo"></div>
     <button type="button" id="agregarProducto" style="width:100%;margin-bottom:6px">＋ Agregar producto</button>
@@ -348,7 +348,7 @@ async function paintDay() {
   try {
     const d = await api('/day');
     box.innerHTML = '';
-    const rows = [['CoDi · cobros confirmados', d.codi.listCents, false, d.codi.count], ['Efectivo · no verificado', d.cash.cents, true, d.cash.count], ['Transferencia · no verificada', d.transfer.cents, true, d.transfer.count]];
+    const rows = [[d.codi.cents === d.codi.listCents ? 'CoDi · cobros confirmados' : 'CoDi · cobros confirmados (total de lista)', d.codi.listCents, false, d.codi.count], ['Efectivo · no verificado', d.cash.cents, true, d.cash.count], ['Transferencia · no verificada', d.transfer.cents, true, d.transfer.count]];
     const sum = rows.reduce((a, r) => a + r[1], 0), sure = d.codi.listCents;
     // In test mode the server confirmed one cent per sale, never the list total: say which is which.
     const confirmed = d.codi.cents === d.codi.listCents ? `Confirmado por el servidor ${pesos(sure)}` : `${d.codi.count} cobros CoDi confirmados (cobraron ${pesos(d.codi.cents)}) · total de lista ${pesos(sure)}`;
@@ -506,13 +506,13 @@ async function proposeText(text) {
     const p = await api('/agent', { method: 'POST', body: JSON.stringify({ text: say.text }) });
     if (mine !== ver) { $('agentStatus').textContent = 'Se descartó la propuesta: el ticket cambió mientras se pensaba. Vuelve a proponer si la quieres.'; return null; }
     const m = mergeLines(qty, p, sign, (id, n) => { const i = catalog.find((x) => x.id === id); return i ? ((n > 1 && i.plural) || i.name).toLowerCase() : 'producto'; });
-    notice = p.notice; pending = m.pending ?? null; if (m.next) { qty = m.next; proposed = true; }
+    notice = p.notice; pending = m.pending ?? null; if (m.next) { qty = m.next; proposed = true; $('agtxt').value = ''; } // added once: the phrase must not be added again
     $('agentStatus').textContent = ''; paintAgent(); return p;
   } catch (e) { $('agentStatus').textContent = ''; $('err').textContent = e.message; return null; } finally { b.disabled = false; }
 }
 $('agbtn').onclick = async () => {
   if (!$('agtxt').value.trim()) return;
-  if (await proposeText($('agtxt').value) && !pending) $('agtxt').value = ''; // pressing twice must not add twice
+  await proposeText($('agtxt').value);
 };
 $('agtxt').onkeydown = (e) => { if (e.key === 'Enter') $('agbtn').click(); };
 // Voice capture and charge (H7). Text only reaches the server; audio never does. The cashier confirms the charge by speaking, only right
@@ -616,7 +616,7 @@ if (SR && 'speechSynthesis' in window) {
   $('micCatalogo').onclick = async () => {
     if (flowOn) return stopVoice();
     flowOn = true; cancelled = false; $('micCatalogo').textContent = '⏹ Detener';
-    try { const heard = await listen(15000); if (!cancelled) applyVoice(heard); } catch (e) { $('resumenCambios').textContent = 'La voz falló: ' + e.message; } finally {
+    try { $('resumenCambios').textContent = '🎙 Escuchando'; const heard = await listen(15000); if (!cancelled) applyVoice(heard); } catch (e) { $('resumenCambios').textContent = 'La voz falló: ' + e.message; } finally {
       flowOn = false; $('micCatalogo').textContent = '🎙 Dictar cambios';
     }
   };

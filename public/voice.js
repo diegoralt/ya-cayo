@@ -8,7 +8,8 @@ const METHODS = { codi: /\b(codi|cody|kodi|cobi|qr)\b/, cash: /\befectivo\b/, tr
 // A phrase takes products out only if it starts with one of these; anywhere else the server marks it doubtful.
 const REMOVE = /^(?:quita(?:le|me)?|elimina|borra|sin|menos|ya no (?:quiere|quiero))\b\s*/;
 const UNCLEAR = /\b(no|sin|menos|quit\w*|sac\w*|elimin\w*|borr\w*)\b/;
-const DONE = /^(?:no|no gracias|nada mas|es todo|eso es todo|seria todo)$/;
+const DONE = /^(?:ya )?(?:no|listo|nada mas|es todo|eso es todo|seria todo)(?: gracias| por favor)?$/;
+const ADD_VERB = /^\s*(?:y\s+)?(?:agr[eé]ga|a[ñn][aá]de|ponle|p[oó]nme|dame)(?:me)?\s+/i; // the capture only knows products
 const METHOD_FILLER = /\b(con|en|por|de|la|el|va|a|y|pago|paga|pagar|sera|favor|codigo|debito|credito)\b/g;
 const asOrder = (raw) => { const text = String(raw).trim(); return text.length > MAX_TEXT ? { kind: 'long' } : { kind: 'text', text }; };
 
@@ -18,7 +19,7 @@ export function parseIntent(raw, step) {
   const t = fold(raw);
   if (step === 'edit') { // typed or dictated capture: does it add or take out?
     const rest = REMOVE.test(t) ? t.replace(REMOVE, '') : '';
-    return rest && !UNCLEAR.test(rest) ? { kind: 'remove', text: rest } : { kind: 'add', text: String(raw ?? '') };
+    return rest && !UNCLEAR.test(rest) ? { kind: 'remove', text: rest } : { kind: 'add', text: String(raw ?? '').replace(ADD_VERB, '') };
   }
   if (t.length < 2) return { kind: 'noise' };
   if (step === 'next') { // «¿algo más o cómo paga?»
@@ -30,7 +31,7 @@ export function parseIntent(raw, step) {
     // A method only when nothing else was said: «un pan y en efectivo» must not drop the bread.
     if (found.length) return found.length === 1 && !t.replace(new RegExp(found[0][1], 'g'), '').replace(METHOD_FILLER, '').trim()
       ? { kind: 'method', method: found[0][0] } : { kind: 'mixed' };
-    return asOrder(String(raw).replace(/^\s*(?:y\s+)?(?:agrega|añade|ponle|dame)(?:me)?\s+/i, ''));
+    return asOrder(raw);
   }
   if (NO.test(t) && step !== 'order') return { kind: 'cancel' }; // any «no» ends it: a doubtful phrase never confirms
   if (step === 'order') {
@@ -71,7 +72,7 @@ function spoken(w) {
   const t = w.join(' ');
   if (t === 'mil') return 1000;
   if (t === 'cien') return 100;
-  if (w[0] in HUNDREDS) { const rest = w.length > 1 ? spoken(w.slice(1)) : null; return rest > 0 && rest < 100 ? HUNDREDS[w[0]] + rest : null; }
+  if (w[0] in HUNDREDS) { const rest = w.length > 1 ? spoken(w.slice(1)) : null; return w.length === 1 && w[0] !== 'ciento' ? HUNDREDS[w[0]] : rest > 0 && rest < 100 ? HUNDREDS[w[0]] + rest : null; }
   if (w.length === 1) return SMALL[w[0]] ?? TENS[w[0]] ?? null;
   if (w.length === 3 && w[0] in TENS && w[1] === 'y' && SMALL[w[2]] <= 9) return TENS[w[0]] + SMALL[w[2]];
   return null;

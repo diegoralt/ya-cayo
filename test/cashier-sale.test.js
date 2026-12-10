@@ -14,7 +14,7 @@ test('cashier.html: one sale id per cart, and a changed catalog is reviewed befo
   const fetch = async (url, init) => {
     const reply = (status, d) => ({ ok: status < 300, status, json: async () => d });
     if (init.method === 'POST') { sent.push(JSON.parse(init.body)); return reply(...next); }
-    if (url === '/api/catalog') return reply(200, { version, chargeMode: 'test', items: [{ id: 'cafe', name: 'Café', priceCents: 3000 }] });
+    if (url === '/api/catalog') return reply(200, { version, chargeMode: 'test', items: [{ id: 'cafe', name: 'Café', plural: 'Cafés', priceCents: 3000 }] });
     return reply(200, url === '/api/orders' ? [] : { fee: 0, codiAcceptance: {} });
   };
   const boot = async () => {
@@ -34,6 +34,15 @@ test('cashier.html: one sale id per cart, and a changed catalog is reviewed befo
   await $('cobrar').onclick();
   assert.equal(sent[1].attempt, sent[0].attempt);
   assert.deepEqual([sent[1].method, sent[1].lines], ['codi', [{ id: 'cafe', qty: 1 }]]);
+  // «quita un café»: the verb stays in the page, the server names the product, the account goes down; the box is emptied.
+  $('menu').children[0].onclick(); // the cart already holds one café: now two
+  $('agtxt').value = 'quita un café';
+  next = [200, { lines: [{ id: 'cafe', qty: 1 }], incomplete: false, doubts: [], notice: 'por reglas, sin IA' }];
+  await $('agbtn').onclick();
+  assert.deepEqual([sent.at(-1), $('agtxt').value], [{ text: 'un cafe' }, '']);
+  next = [502, { error: 'caído' }];
+  await $('cobrar').onclick();
+  assert.deepEqual(sent.at(-1).lines, [{ id: 'cafe', qty: 1 }]);
   version = 1;
   next = [409, { error: 'cambió', code: 'catalog_changed' }];
   await $('transferencia').onclick();
