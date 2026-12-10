@@ -1,6 +1,7 @@
 import vm from 'node:vm';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { parseIntent } from '../public/voice.js';
 import { readFileSync } from 'node:fs';
 
 test('cashier.html: proposals come from POST /api/agent; no rules engine left in the browser', () => {
@@ -97,4 +98,28 @@ test('cashier.html: what the rules do not understand goes to the AI, fills the d
   await ctx.applyVoice('súbele cinco al café');
   assert.equal(rows[0].children[1].value, '40');
   assert.match(note.textContent, /cambió mientras pensaba/);
+});
+
+test('cashier.html: saving by voice reads every change and needs the exact phrase on the same draft', async () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  const code = html.slice(html.indexOf('const cents ='), html.indexOf('// Photo of the menu'));
+  const run = async ({ heard = 'guarda los cambios', rows = [['cafe', 'Café', '35'], ['', 'Té', '20']], meanwhile } = {}) => {
+    const els = rows.map(([id, name, price]) => ({ children: [{ value: name }, { value: price }], dataset: { id } })), out = { said: [], saved: 0 }, texts = {};
+    const ctx = vm.createContext({
+      $: (id) => (id === 'filasCatalogo' ? { children: els } : (texts[id] ??= {})), pesos: (c) => '$' + (c / 100).toFixed(2), parseIntent, cancelled: false, Date,
+      catalog: [{ id: 'cafe', name: 'Café', priceCents: 3000 }, { id: 'jugo', name: 'Jugo', priceCents: 2500 }], ticketLines: () => [],
+      say: async (t) => { out.said.push(t); return true; }, sayOrStop: async (t) => { out.said.push(t); },
+      listen: async () => { meanwhile?.(els); return heard; }, saveCatalog: async () => { out.saved++; return true; },
+    });
+    vm.runInContext(code, ctx);
+    await ctx.confirmSave();
+    return out;
+  };
+  const ok = await run();
+  assert.equal(ok.saved, 1);
+  assert.equal(ok.said[0], 'Café de $30.00 a $35.00. nuevo: Té, $20.00. se quita Jugo. Para guardar, di: guarda los cambios.');
+  assert.equal((await run({ heard: 'sí' })).saved, 0);
+  assert.equal((await run({ meanwhile: (els) => { els[0].children[1].value = '99'; } })).saved, 0);
+  assert.equal((await run({ rows: [['cafe', 'Café', '']] })).saved, 0);
+  assert.equal((await run({ rows: Array.from({ length: 6 }, (_, i) => ['', `P${i}`, '10']) })).saved, 0); // 6 new + 2 removed: too many
 });

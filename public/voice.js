@@ -13,8 +13,8 @@ const ADD_VERB = /^\s*(?:y\s+)?(?:agr[eé]ga|a[ñn][aá]de|ponle|p[oó]nme|dame)
 const METHOD_FILLER = /\b(con|en|por|de|la|el|va|a|y|pago|paga|pagar|sera|favor|codigo|debito|credito)\b/g;
 const asOrder = (raw) => { const text = String(raw).trim(); return text.length > MAX_TEXT ? { kind: 'long' } : { kind: 'text', text }; };
 
-// step: 'order' | 'method' | 'confirm' | 'next' | 'edit'. Returns { kind, ... }; kinds: text | long | method | confirm | cancel |
-// noise | unknown | done | mixed | remove.
+// step: 'order' | 'method' | 'confirm' | 'next' | 'edit' | 'save'. Returns { kind, ... }; kinds: text | long | method | confirm | cancel |
+// noise | unknown | done | mixed | remove | save.
 export function parseIntent(raw, step) {
   const t = fold(raw);
   if (step === 'edit') { // typed or dictated capture: does it add or take out?
@@ -34,6 +34,7 @@ export function parseIntent(raw, step) {
     return asOrder(raw);
   }
   if (NO.test(t) && step !== 'order') return { kind: 'cancel' }; // any «no» ends it: a doubtful phrase never confirms
+  if (step === 'save') return /^(?:si )?guarda(?:r)? (?:los )?cambios$/.test(t) ? { kind: 'save' } : { kind: 'unknown' }; // as strict as a charge
   if (step === 'order') {
     if (/^(cancela\w*|olvidalo|nada|no)$/.test(t)) return { kind: 'cancel' };
     if (t.length < 3) return { kind: 'noise' };

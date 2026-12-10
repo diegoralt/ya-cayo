@@ -87,3 +87,5 @@ Fuera del modelo (P2): el dueño o cajero que registra mal a propósito, varios 
 «Agrega usar la IA para el catálogo y con guardar. Buscamos que el negocio interactúe lo menos posible con el celular y más con voz, como si fuera una persona que le están ayudando a hacer la cuenta y cobrar.»
 
 La primera frase es este cambio. La segunda es la dirección del producto; pestañas por voz o escucha continua no entran aquí.
+
+El mismo día: «agrega guardar por voz».

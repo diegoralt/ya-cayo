@@ -166,7 +166,7 @@
     <div id="filasCatalogo"></div>
     <button type="button" id="agregarProducto" style="width:100%;margin-bottom:6px">＋ Agregar producto</button>
     <button type="button" id="guardarCatalogo" class="p">Guardar</button>
-    <p class="demo">Nada cambia hasta pulsar «Guardar». Al guardar se vacía la cuenta abierta.</p>
+    <p class="demo">Nada cambia hasta guardar: con el botón, o por voz diciendo «guarda los cambios» después de escucharlos. Al guardar se vacía la cuenta abierta.</p>
     <div id="estadoCatalogo" class="mut" role="status" aria-live="polite"></div>
   </section>
 
@@ -476,20 +476,21 @@ $('filasCatalogo').oninput = () => { dirty = true; };
 // «1,000» is a thousand to the writer and 1.00 after replacing the comma: refused (null) instead.
 const cents = (v) => /,\d{3}/.test(v) ? null : Math.round(Number(v.replace(',', '.')) * 100);
 const draftRows = () => [...$('filasCatalogo').children].filter((r) => !r.dataset.removed);
-// A dictated command only fills the draft, all or nothing; «Guardar» is still what stores it. Rules first; what they do
-// not understand goes to the AI, which also only proposes.
+const draftSnapshot = () => JSON.stringify(draftRows().map((r) => [r.children[0].value, r.children[1].value]));
+// A dictated command only fills the draft, all or nothing. Rules first; what they do not understand goes to the AI, which
+// also only proposes. True if the draft changed.
 async function applyVoice(heard) {
   if (!heard) { $('resumenCambios').textContent = 'No te escuché.'; return; }
   const rows = draftRows();
   let { changes, error } = parseCatalogCommand(heard, rows.map((r) => ({ name: r.children[0].value }))), by = '';
   if (error && agentInfo.ai) {
-    const draft = () => JSON.stringify(draftRows().map((r) => [r.children[0].value, r.children[1].value])), before = draft();
+    const before = draftSnapshot();
     $('resumenCambios').textContent = 'Pensando…';
     try {
       const items = rows.map((r) => ({ name: r.children[0].value, priceCents: r.children[1].value ? cents(r.children[1].value) : null }));
       ({ changes } = await api('/catalog/command', { method: 'POST', body: JSON.stringify({ text: heard, items }) }));
       if (cancelled) return;
-      error = draft() === before ? null : 'No cambié nada: el borrador cambió mientras pensaba. Repítelo.'; by = ' (con IA)';
+      error = draftSnapshot() === before ? null : 'No cambié nada: el borrador cambió mientras pensaba. Repítelo.'; by = ' (con IA)';
     } catch (e) { error = e.message; }
   }
   if (error) { $('resumenCambios').textContent = error; speak(error); return; }
@@ -502,7 +503,40 @@ async function applyVoice(heard) {
   });
   dirty = true;
   $('resumenCambios').textContent = `Cambios sin guardar${by}:\n${lines.join('\n')}`;
-  speak(`${lines.join('. ').replace(/→/g, 'a')}. Revisa y toca Guardar.`);
+  return true;
+}
+// What «Guardar» would store compared with the saved catalog: everything, however it got into the draft.
+function draftChanges() {
+  const lines = [], kept = new Set();
+  let missing = '';
+  for (const r of draftRows()) {
+    const name = r.children[0].value.trim(), c = cents(r.children[1].value), old = catalog.find((i) => i.id === r.dataset.id);
+    if (old) kept.add(old.id);
+    if (!(c > 0)) missing ||= name || 'un producto nuevo';
+    if (!old) lines.push(`nuevo: ${name}, ${pesos(c ?? 0)}`);
+    else {
+      if (old.name !== name) lines.push(`${old.name} ahora se llama ${name}`);
+      if (old.priceCents !== c) lines.push(`${name} de ${pesos(old.priceCents)} a ${pesos(c ?? 0)}`);
+    }
+  }
+  for (const i of catalog) if (!kept.has(i.id)) lines.push(`se quita ${i.name}`);
+  return { lines, missing };
+}
+// Saving by voice: the whole difference is read aloud, then only «guarda los cambios», in time and on the same draft, saves.
+async function confirmSave() {
+  const end = async (msg) => { $('estadoCatalogo').textContent = msg; if (!cancelled) await say(msg); };
+  const { lines, missing } = draftChanges();
+  if (!lines.length) return end('No hay cambios que guardar.');
+  if (missing) return end(`Falta el precio o el nombre de ${missing}. No guardé.`);
+  if (lines.length > 6) return end('Son muchos cambios: revísalos en la pantalla y toca Guardar.'); // too long to hear and check
+  const before = draftSnapshot(), emptied = ticketLines().length ? ' Al guardar se vacía la cuenta abierta.' : '';
+  $('estadoCatalogo').textContent = 'Para guardar, di: guarda los cambios.';
+  await sayOrStop(`${lines.join('. ')}.${emptied} Para guardar, di: guarda los cambios.`);
+  if (cancelled) return;
+  const asked = Date.now(), c = parseIntent(await listen(15000), 'save');
+  if (cancelled) return;
+  if (c.kind !== 'save' || Date.now() - asked > 15000 || draftSnapshot() !== before) return end('No guardé. Los cambios siguen en la pantalla.');
+  return end((await saveCatalog()) ? 'Guardado.' : `No se pudo guardar: ${$('estadoCatalogo').textContent}`);
 }
 // Photo of the menu: reduced here to a JPEG the server accepts; what it reads only fills the draft, for «Guardar».
 async function shrink(file) {
@@ -541,14 +575,16 @@ $('foto').onchange = async () => {
   } catch (e) { $('resumenCambios').textContent = e.message; } finally { $('fotoBtn').disabled = false; }
 };
 $('agregarProducto').onclick = () => { dirty = true; addRow(); $('filasCatalogo').lastChild.firstChild.focus(); };
-$('guardarCatalogo').onclick = async () => {
+async function saveCatalog() {
   const items = [...$('filasCatalogo').children].filter((r) => !r.dataset.removed).map((r) => ({ id: r.dataset.id || undefined, name: r.children[0].value, priceCents: cents(r.children[1].value) }));
   $('guardarCatalogo').disabled = true;
   try {
     await api('/catalog', { method: 'PUT', body: JSON.stringify({ version: draftVersion, items }) });
     clearTicket(); await editCatalog(); $('estadoCatalogo').textContent = 'Guardado.';
-  } catch (e) { $('estadoCatalogo').textContent = e.message; if (/cambió/.test(e.message)) dirty = false; } finally { $('guardarCatalogo').disabled = false; }
-};
+    return true;
+  } catch (e) { $('estadoCatalogo').textContent = e.message; if (/cambió/.test(e.message)) dirty = false; return false; } finally { $('guardarCatalogo').disabled = false; }
+}
+$('guardarCatalogo').onclick = saveCatalog;
 // Asks the server what `text` names and adds it to the account, or takes it out if the phrase starts with «quita…».
 // Returns the proposal, or null if it failed or the ticket changed meanwhile.
 async function proposeText(text) {
@@ -670,7 +706,7 @@ if (SR && 'speechSynthesis' in window) {
   $('micCatalogo').onclick = async () => {
     if (flowOn) return stopVoice();
     flowOn = true; cancelled = false; $('micCatalogo').textContent = '⏹ Detener';
-    try { $('resumenCambios').textContent = '🎙 Escuchando'; const heard = await listen(15000); if (!cancelled) await applyVoice(heard); } catch (e) { $('resumenCambios').textContent = 'La voz falló: ' + e.message; } finally {
+    try { $('resumenCambios').textContent = '🎙 Escuchando'; const heard = await listen(15000); if (!cancelled && (parseIntent(heard, 'save').kind === 'save' || (await applyVoice(heard)))) await confirmSave(); } catch (e) { $('resumenCambios').textContent = 'La voz falló: ' + e.message; } finally {
       flowOn = false; $('micCatalogo').textContent = '🎙 Dictar cambios';
     }
   };
