@@ -94,6 +94,8 @@ function priceCents(tokens) {
   const cents = Math.round(base * 100) + extra;
   return cents >= 1 && cents <= 100000 ? cents : null;
 }
+// Said around a product, not part of its name: «el jugo del inventario», «el precio del café».
+const WHERE = / (?:del|de la|al|a la|en el|en la) (?:inventario|men[uú]|cat[aá]logo|lista)$/i, PRICE_OF = /^precio (?:del |de (?:la |los |las )?)/i;
 // rows: [{name}] of the draft. Returns { changes: [{index, priceCents} | {index, remove} | {name, priceCents}] } or { error }.
 export function parseCatalogCommand(raw, rows) {
   const tokens = String(raw ?? '').trim().split(/\s+/).map((x) => x.replace(/^[¿¡"«(]+|[.,;:!?"»)]+$/g, '')).filter(Boolean);
@@ -111,7 +113,9 @@ export function parseCatalogCommand(raw, rows) {
     const verb = plain(order[0]), rest = order.slice(1), a = rest.map(plain).lastIndexOf('a');
     const nameTokens = DROP.test(verb) ? rest : rest.slice(0, Math.max(a, 0));
     if (/^(el|la|los|las|un|una)$/.test(plain(nameTokens[0] ?? ''))) nameTokens.shift();
-    const name = nameTokens.join(' '), key = plain(name);
+    let name = nameTokens.join(' ').replace(WHERE, '');
+    if (!DROP.test(verb) && !ADD.test(verb)) name = name.replace(PRICE_OF, ''); // «quita el precio del jugo» must not drop the juice
+    const key = plain(name);
     const found = live.filter((r) => { const k = plain(r.name.trim()); return key && (key === k || key === k + 's' || key === k + 'es'); });
     const price = DROP.test(verb) ? 0 : a < 0 ? null : priceCents(rest.slice(a + 1).map(plain));
     if (!name || name.length > 30 || price === null || (ADD.test(verb) ? found.length : found.length !== 1)) return { error: said };

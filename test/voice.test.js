@@ -70,7 +70,10 @@ test('catalog by voice: all or nothing, never a plausible wrong price', () => {
   assert.deepEqual(run('baja el café frío a 28 pesos con 50 centavos').changes, [{ index: 1, priceCents: 2850 }]);
   assert.equal(run('sube el café a quinientos').changes[0].priceCents, 50000);
   assert.deepEqual(run('agrega pan de muerto a mil').changes, [{ name: 'Pan de muerto', priceCents: 100000 }]);
-  for (const s of ['sube el café a 28 50', 'sube el café a 1,000', 'sube el café a 1001', 'sube el café a 0', 'sube el café a 28 con 150',
+  assert.deepEqual(run('Sube el precio del café a 20').changes, [{ index: 0, priceCents: 2000 }]);
+  for (const s of ['elimina el jugo del inventario', 'quita el jugo del menú']) assert.deepEqual(run(s).changes, [{ index: 2, remove: true }], s);
+  assert.deepEqual(run('agrega té al menú a 20').changes, [{ name: 'Té', priceCents: 2000 }]);
+  for (const s of ['quita el precio del jugo', 'sube el café a 28 50', 'sube el café a 1,000', 'sube el café a 1001', 'sube el café a 0', 'sube el café a 28 con 150',
     'sube el frío a 20', 'agrega jugo a 20', 'sube el té a 20', 'sube el café a 28 y el jugo a 20', 'el café a 28', 'quita',
     'sube el café a 28 quita la torta']) assert.match(run(s).error, /^No cambié nada/, s);
 });
@@ -112,7 +115,7 @@ test('voice flow: if the total or the question cannot be spoken, nothing is char
   assert.deepEqual([shorter.charges, shorter.proposed], [['codi'], ['un café']]);
   const cash = await run(true, ['un café', 'efectivo', 'confirmo']);
   assert.deepEqual(cash.charges, ['cash']);
-  assert.ok(cash.said.includes('¿Confirmo el registro en efectivo?'));
+  assert.ok(cash.said.includes('Para el registro en efectivo, di: confirmo.'));
   // Card is not offered: asked once more, and nothing is charged unless another method is named.
   const card = await run(true, ['un café', 'tarjeta', 'tarjeta', 'confirmo']);
   assert.deepEqual(card.charges, []);
