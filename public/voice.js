@@ -14,7 +14,7 @@ const METHOD_FILLER = /\b(con|en|por|de|la|el|va|a|y|pago|paga|pagar|sera|favor|
 const asOrder = (raw) => { const text = String(raw).trim(); return text.length > MAX_TEXT ? { kind: 'long' } : { kind: 'text', text }; };
 
 // step: 'order' | 'method' | 'confirm' | 'next' | 'edit' | 'save'. Returns { kind, ... }; kinds: text | long | method | confirm | cancel |
-// noise | unknown | done | mixed | remove | save.
+// noise | unknown | done | mixed | remove | save. 'save' also returns text/long.
 export function parseIntent(raw, step) {
   const t = fold(raw);
   if (step === 'edit') { // typed or dictated capture: does it add or take out?
@@ -22,6 +22,11 @@ export function parseIntent(raw, step) {
     return rest && !UNCLEAR.test(rest) ? { kind: 'remove', text: rest } : { kind: 'add', text: String(raw ?? '').replace(ADD_VERB, '') };
   }
   if (t.length < 2) return { kind: 'noise' };
+  if (step === 'save') { // only the phrase saves; another change may be dictated instead
+    if (/^(?:si )?guarda(?:r|me)? (?:los )?cambios(?: por favor)?$/.test(t)) return { kind: 'save' };
+    if (/^(no|cancela\w*|olvidalo)\b/.test(t)) return { kind: 'cancel' };
+    return /^(si|ok|dale|va|confirmo|guarda\w*)$/.test(t) ? { kind: 'unknown' } : asOrder(raw);
+  }
   if (step === 'next') { // «¿algo más o cómo paga?»
     if (/\b(cancela\w*|olvidalo)\b/.test(t)) return { kind: 'cancel' };
     if (DONE.test(t)) return { kind: 'done' };
@@ -34,7 +39,6 @@ export function parseIntent(raw, step) {
     return asOrder(raw);
   }
   if (NO.test(t) && step !== 'order') return { kind: 'cancel' }; // any «no» ends it: a doubtful phrase never confirms
-  if (step === 'save') return /^(?:si )?guarda(?:r)? (?:los )?cambios$/.test(t) ? { kind: 'save' } : { kind: 'unknown' }; // as strict as a charge
   if (step === 'order') {
     if (/^(cancela\w*|olvidalo|nada|no)$/.test(t)) return { kind: 'cancel' };
     if (t.length < 3) return { kind: 'noise' };

@@ -523,20 +523,30 @@ function draftChanges() {
   return { lines, missing };
 }
 // Saving by voice: the whole difference is read aloud, then only «guarda los cambios», in time and on the same draft, saves.
+// Another change dictated instead goes into the draft and everything is read again.
 async function confirmSave() {
   const end = async (msg) => { $('estadoCatalogo').textContent = msg; if (!cancelled) await say(msg); };
-  const { lines, missing } = draftChanges();
-  if (!lines.length) return end('No hay cambios que guardar.');
-  if (missing) return end(`Falta el precio o el nombre de ${missing}. No guardé.`);
-  if (lines.length > 6) return end('Son muchos cambios: revísalos en la pantalla y toca Guardar.'); // too long to hear and check
-  const before = draftSnapshot(), emptied = ticketLines().length ? ' Al guardar se vacía la cuenta abierta.' : '';
-  $('estadoCatalogo').textContent = 'Para guardar, di: guarda los cambios.';
-  await sayOrStop(`${lines.join('. ')}.${emptied} Para guardar, di: guarda los cambios.`);
-  if (cancelled) return;
-  const asked = Date.now(), c = parseIntent(await listen(15000, 'estadoCatalogo'), 'save');
-  if (cancelled) return;
-  if (c.kind !== 'save' || Date.now() - asked > 15000 || draftSnapshot() !== before) return end('No guardé. Los cambios siguen en la pantalla.');
-  return end((await saveCatalog()) ? 'Guardado.' : `No se pudo guardar: ${$('estadoCatalogo').textContent}`);
+  let note = '', misses = 0;
+  for (let n = 0; n < 6; n++) {
+    const { lines, missing } = draftChanges();
+    if (!lines.length) return end('No hay cambios que guardar.');
+    if (missing) return end(`Falta el precio o el nombre de ${missing}. No guardé.`);
+    if (lines.length > 6) return end('Son muchos cambios: revísalos en la pantalla y toca Guardar.'); // too long to hear and check
+    const before = draftSnapshot(), emptied = ticketLines().length ? ' Al guardar se vacía la cuenta abierta.' : '';
+    await sayOrStop(`${note}${lines.join('. ')}.${emptied} Di otro cambio, o: guarda los cambios.`);
+    if (cancelled) return;
+    const asked = Date.now(), heard = await listen(15000, 'estadoCatalogo'), c = parseIntent(heard, 'save');
+    if (cancelled) return;
+    if (c.kind === 'save') {
+      if (Date.now() - asked > 15000 || draftSnapshot() !== before) return end('No guardé: pasó mucho tiempo o cambió el borrador.');
+      return end((await saveCatalog()) ? 'Guardado.' : `No se pudo guardar: ${$('estadoCatalogo').textContent}`);
+    }
+    if (c.kind === 'cancel') break;
+    if (c.kind === 'text') { note = (await applyVoice(c.text)) ? '' : `${$('resumenCambios').textContent} `; if (cancelled) return; continue; }
+    if (++misses > 1) return end(`No guardé. Oí: «${heard}». Los cambios siguen en la pantalla.`);
+    note = heard ? `Oí: ${heard}. ` : 'No te escuché. ';
+  }
+  return end('No guardé. Los cambios siguen en la pantalla.');
 }
 // Photo of the menu: reduced here to a JPEG the server accepts; what it reads only fills the draft, for «Guardar».
 async function shrink(file) {

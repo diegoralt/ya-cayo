@@ -112,13 +112,19 @@ test('cashier.html: saving by voice reads every change and needs the exact phras
       listen: async () => { meanwhile?.(els); return heard; }, saveCatalog: async () => { out.saved++; return true; },
     });
     vm.runInContext(code, ctx);
+    ctx.applyVoice = async () => { els[0].children[1].value = '40'; return true; };
+    if (Array.isArray(heard)) ctx.listen = async () => heard.shift() ?? '';
     await ctx.confirmSave();
     return out;
   };
   const ok = await run();
   assert.equal(ok.saved, 1);
-  assert.equal(ok.said[0], 'Café de 30 pesos a 35 pesos. nuevo: Té, 20 pesos. se quita Jugo. Para guardar, di: guarda los cambios.');
+  assert.equal(ok.said[0], 'Café de 30 pesos a 35 pesos. nuevo: Té, 20 pesos. se quita Jugo. Di otro cambio, o: guarda los cambios.');
   assert.equal((await run({ heard: 'sí' })).saved, 0);
+  // Another change instead of the phrase: applied, read again in full, and then saved.
+  const again = await run({ heard: ['sube el café a 40', 'guarda los cambios'] });
+  assert.deepEqual([again.saved, again.said.length], [1, 3]);
+  assert.match(again.said[1], /a 40 pesos/);
   assert.equal((await run({ meanwhile: (els) => { els[0].children[1].value = '99'; } })).saved, 0);
   assert.equal((await run({ rows: [['cafe', 'Café', '']] })).saved, 0);
   assert.equal((await run({ rows: Array.from({ length: 6 }, (_, i) => ['', `P${i}`, '10']) })).saved, 0); // 6 new + 2 removed: too many

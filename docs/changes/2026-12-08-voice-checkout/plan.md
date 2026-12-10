@@ -99,7 +99,7 @@ Detalle, hallazgos y capturas: [ux-review.md](ux-review.md) (la «Segunda ronda�
 - Las reglas van primero (gratis y sin cambios). Solo si fallan y hay IA, la caja manda lo dictado y el borrador a `POST /api/catalog/command` (con PIN).
 - La IA propone `price`, `add` y `remove` sobre las filas enviadas. El servidor valida todo o nada: referencia conocida y sin repetir, precio de $0.01 a $1000, nombre nuevo válido, no repetido y dicho en la frase, y sin dudas.
 - Solo llena el borrador; descarta la respuesta si el borrador cambió.
-- **Guardar por voz (aprobado por Diego el 10-dic):** la caja lee toda la diferencia entre el borrador y el catálogo guardado y solo escribe si oye «guarda los cambios» en 15 s con el borrador igual. «Sí» no basta. Si no puede leerla, falta un precio o son más de 6 cambios, no guarda por voz. El botón sigue igual.
+- **Guardar por voz (aprobado por Diego el 10-dic):** la caja lee toda la diferencia entre el borrador y el catálogo guardado y solo escribe si oye «guarda los cambios» en 15 s con el borrador igual. «Sí» no basta; otro cambio dictado en ese momento entra al borrador y se vuelve a leer todo. Si no puede leerla, falta un precio o son más de 6 cambios, no guarda por voz. El botón sigue igual.
 - Mismo modelo, candado y presupuesto que la captura. Revisión: pendiente antes del PR (Claude; cuota de Codex agotada).
 
 ## Condicionales (cada uno exige anexar su diseño a `plan.md` y repetir la fase 2)

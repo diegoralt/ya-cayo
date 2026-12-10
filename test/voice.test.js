@@ -43,7 +43,9 @@ test('confirm step: only an explicit phrase confirms; «sí» alone, noise and a
 
 test('save step: only the explicit phrase saves', () => {
   for (const t of ['guarda los cambios', 'Sí, guarda los cambios.', 'guardar cambios']) assert.equal(k(t, 'save'), 'save', t);
-  for (const t of ['sí', 'guarda', 'confirmo', 'guarda los cambios y quita el jugo']) assert.equal(k(t, 'save'), 'unknown', t);
+  assert.equal(k('guarda los cambios por favor', 'save'), 'save');
+  for (const t of ['sí', 'guarda', 'confirmo']) assert.equal(k(t, 'save'), 'unknown', t);
+  for (const t of ['ya no vendo jugo', 'agrega pan para llevar a 20', 'guarda los cambios y quita el jugo']) assert.equal(k(t, 'save'), 'text', t);
   assert.equal(k('no guarda los cambios', 'save'), 'cancel');
 });
 
