@@ -100,7 +100,7 @@ Detalle, hallazgos y capturas: [ux-review.md](ux-review.md) (la «Segunda ronda�
 - La IA propone `price`, `add` y `remove` sobre las filas enviadas. El servidor valida todo o nada: referencia conocida y sin repetir, precio de $0.01 a $1000, nombre nuevo válido, no repetido y dicho en la frase, y sin dudas.
 - Solo llena el borrador; descarta la respuesta si el borrador cambió.
 - **Guardar por voz (aprobado por Diego el 10-dic):** la caja lee toda la diferencia entre el borrador y el catálogo guardado y solo escribe si oye «guarda los cambios» en 15 s con el borrador igual. «Sí» no basta; otro cambio dictado en ese momento entra al borrador y se vuelve a leer todo. Si no puede leerla, falta un precio o son más de 6 cambios, no guarda por voz. El botón sigue igual.
-- Mismo modelo, candado y presupuesto que la captura. Revisión: pendiente antes del PR (Claude; cuota de Codex agotada).
+- Mismo modelo, candado y presupuesto que la captura. Revisión: [review-7.2-claude.md](review-7.2-claude.md).
 
 ## Condicionales (cada uno exige anexar su diseño a `plan.md` y repetir la fase 2)
 
@@ -138,8 +138,8 @@ En este orden y solo si H1–H4 están en verde antes de congelar:
 - [x] H2 (10-dic) Venta única, efectivo y transferencia, monto que no coincide y corte · valida: `node --test && sh scripts/py-test.sh`
 - [x] H2b (9-dic) Componentes: textos y piezas de producto final, sin «Entregar», sin Métricas ni Recomendación, rótulo de prueba solo cuando aplica · valida: `node --test && sh scripts/py-test.sh` + recorrido a 390 px
 - [x] H2c (9-dic) Pestañas Cobrar / Reportes / Productos y reportes · valida: `node --test && sh scripts/py-test.sh` + prueba de Diego
-- [ ] H3 (11-dic) Cuenta por voz y voz del catálogo · valida: `node --test && sh scripts/py-test.sh` + prueba manual de Diego con ruido
-- [ ] H4 (11-dic) Foto del menú · valida: `node --test && sh scripts/py-test.sh` + 3 fotos de Diego (impresa, a mano, ilegible), anotando el costo real que reporte OpenRouter
+- [x] H3 (10-dic) Cuenta por voz y voz del catálogo · valida: `node --test && sh scripts/py-test.sh` + prueba manual de Diego con ruido · Diego: «Todo está funcionando sin problema»; prueba con ruido no declarada
+- [ ] H4 (11-dic) Foto del menú · valida: `node --test && sh scripts/py-test.sh` + 3 fotos de Diego (impresa, a mano, ilegible), anotando el costo real que reporte OpenRouter · 10-dic: una llamada en logs, 356/124 tokens, 85 µUSD (reserva 3000); faltan confirmar las otras fotos y la ilegible
 - [ ] H5 (12-dic) Guía, recorrido completo en el celular de los criterios de «terminado» y congelar · valida: manual de Diego
 
 ## Sin verificar

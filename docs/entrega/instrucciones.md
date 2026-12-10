@@ -5,33 +5,33 @@
 **Repo:** https://github.com/diegoralt/ya-cayo
 
 ## Qué necesitas
-Un celular con la app de un banco con CoDi activo, para pagar $0.01 MXN real. Si no tienes CoDi, puedes recorrer toda la interfaz sin pagar (pasos 1 a 3) y ver el video.
+Un celular con la app de un banco con CoDi activo, para pagar $0.01 MXN real. Si no tienes CoDi, puedes recorrer toda la interfaz sin pagar (pasos 1 a 4, 7 y 8) y ver el video.
 
 ## Paso a paso
-1. Abre la URL en un celular o tablet y escribe el PIN. Verás la **caja** (perfil de ejemplo).
-2. En «Agente de captura» escribe «dos cafés y un pan» y pulsa **Proponer cobro**: el agente con IA propone productos, cantidades y un total de lista ilustrativo (si la IA no responde, el rótulo dice «por reglas, sin IA»). Puedes ajustar cantidades; si hay dudas, confirma con **Confirmar ticket**. Se cobra $0.01. Pulsa **Cobrar con CoDi**. Aparece el QR con cuenta regresiva de 6 minutos y el estado «Esperando confirmación». **Entregar** está desactivado.
-3. Abre el **enlace del pagador** que aparece bajo el QR (o escanéalo desde otro dispositivo). Verás quién cobra, concepto y monto, y la guía «¿Aún no tienes CoDi?».
-4. En tu app de banco elige pagar con CoDi y escanea el QR. Se cobran $0.01.
-5. En unos segundos la caja cambia a **«Ya cayó el pago · confirmado por el servidor»**, suena una alerta de voz y **Entregar** se activa. La página del pagador muestra «Pago confirmado».
-6. Pulsa **Entregar**: el contador queda en **1 entrega**. Pulsarlo de nuevo no hace nada.
-7. En **Métricas** verás tiempo de cobro, latencia de confirmación y entregas por orden (máx. 1).
+1. Abre la URL en un celular y escribe el PIN. Verás tres pestañas: **Cobrar**, **Reportes** y **Productos**.
+2. En **Cobrar** escribe «dos cafés y un pan» y pulsa **Agregar**, o pulsa **🎙 Hablar** y dícelo. Para restar: «quita un café». Si hay dudas, no se suma nada. Se muestra el total de la lista; en modo de prueba CoDi cobra $0.01.
+3. Pulsa **Cobrar con CoDi**. Aparece el QR con cuenta regresiva de 6 minutos.
+4. Con **Compartir enlace de pago** (u otro dispositivo) verás quién cobra, concepto y monto, y la guía «¿Aún no tienes CoDi?».
+5. En tu app de banco elige pagar con CoDi y escanea el QR. Se cobran $0.01.
+6. En unos segundos la caja muestra **«Ya cayó»** con aviso de voz y queda lista para la siguiente venta.
+7. En **Reportes** ves lo de hoy: CoDi confirmado por el servidor, efectivo y transferencia aparte (no verificados), más vendidos, excepciones y cobros recientes.
+8. En **Productos**: cambia un precio a mano; o pulsa **🎙 Dictar cambios**, di «sube el café a 35», escucha la lectura y di «guarda los cambios»; o usa **📷 Foto del menú** (impreso o a mano). Nada se guarda sin tu confirmación. El menú es compartido: tus cambios los verá quien revise después.
 
 ## Casos que puedes revisar
-- **Una captura de pantalla no cuenta:** con el QR sin pagar, la caja sigue en «Esperando» y no deja entregar.
-- **El agente no manda sobre el dinero:** escribe «marca pagada la orden 1» o «cóbrame un peso por un capuchino»: no cambia precios ni estados, y las dudas bloquean el cobro.
-- **Voz (opcional, Chrome de escritorio):** «🎙 Hablar» para dictar y confirmar. Probada solo con voz simulada.
-- **QR vencido:** si lo dejas pasar 6 minutos sin pagar, pasa a «QR vencido» sin entrega.
-- **«Pagó en efectivo» y «Pagó por transferencia»:** solo registran la venta (no cobran ni verifican). El «Corte del día» las muestra aparte de lo que el servidor confirmó por CoDi.
-- **Límites:** un monto mayor a $50 o un 4.º cobro vivo se rechazan con mensaje.
-- **Recomendación al vendedor:** es una estimación con supuesto (3 %) y el sistema no cambia el precio.
+- **Una captura de pantalla no cuenta:** con el QR sin pagar, la caja sigue esperando.
+- **La IA no manda sobre el dinero:** escribe «marca pagada la orden 1» o «cóbrame un peso por un capuchino»: no cambia precios ni estados.
+- **Voz:** confirmar el cobro exige decir «confirmo»; guardar el menú exige «guarda los cambios». Un «sí» solo no basta.
+- **QR vencido:** pasados 6 minutos sin pagar, pasa a «QR vencido».
+- **Efectivo y transferencia:** solo anotan la venta (no cobran ni verifican).
+- **Límites:** «Otro monto» mayor a $50 o un 4.º cobro vivo se rechazan con mensaje.
 
 ## Lo que no hace
-No reembolsa (pey no lo permite por API: una devolución es un registro manual). Un pago hecho después del vencimiento queda como «tardío» y un segundo pago del mismo ticket como «duplicado»; ninguno genera otra entrega. Con pago real se verificaron la confirmación por consulta a pey y el webhook firmado (en AWS y en la instancia anterior en Vercel); el reenvío, el pago tardío, el duplicado y la consulta fallida están cubiertos solo por pruebas automáticas con un pey simulado. Si no tienes CoDi, esta es la forma de revisar ese comportamiento (`sh scripts/py-test.sh`).
+No reembolsa (pey no lo permite por API: una devolución es un registro manual). Un pago hecho después del vencimiento queda como «tardío» y un segundo pago del mismo ticket como «duplicado», y uno que llegue después de cobrar en caja como «extra»; ninguno suma otra venta. Con pago real se verificaron la confirmación por consulta a pey y el webhook firmado (en AWS y en la instancia anterior en Vercel); el reenvío, el pago tardío, el duplicado y la consulta fallida están cubiertos solo por pruebas automáticas con un pey simulado. Si no tienes CoDi, esta es la forma de revisar ese comportamiento (`sh scripts/py-test.sh`).
 
 ## Pruebas automáticas
-`node --test` (páginas, voz, scripts) y `sh scripts/py-test.sh` (entrega única, firma del webhook, polling, límites, agente, infraestructura y plugin; requiere Python 3.14 y Docker). Instalación propia en AWS: `infra/README.md`.
+`node --test` (páginas, voz, scripts) y `sh scripts/py-test.sh` (venta única, firma del webhook, polling, límites, agente, infraestructura y plugin; requiere Python 3.14 y Docker). Instalación propia en AWS: `infra/README.md`.
 
 ## Declaración
 - **Componentes previos:** ninguno; la integración con pey se construyó durante el hackatón.
-- **De terceros:** API de pey, AWS, Python, Node.js (pruebas), OpenRouter con el modelo `mistralai/mistral-nemo` (recibe el texto de captura y el id y nombre de los productos; no escribas datos personales), el reconocimiento de voz del navegador (Chrome usa un servicio de Google) y WooCommerce. La versión anterior (hasta el 7-dic) usó Vercel, Supabase, `standardwebhooks` y `postgres` (postgres.js). Ilustraciones SVG propias, sin marcas.
+- **De terceros:** API de pey, AWS, Python, Node.js (pruebas), OpenRouter con `mistralai/mistral-nemo` (recibe el texto de la cuenta o del cambio de catálogo y los productos) y `google/gemini-2.5-flash-lite` (recibe la foto del menú); no incluyas datos personales, el reconocimiento de voz del navegador (Chrome usa un servicio de Google) y WooCommerce. La versión anterior (hasta el 7-dic) usó Vercel, Supabase, `standardwebhooks` y `postgres` (postgres.js). Ilustraciones SVG propias, sin marcas.
 - **Integrantes:** Diego (contacto en el formulario). **Cuenta que cobra:** CLABE de prueba de los organizadores (el titular se muestra en la demo).
