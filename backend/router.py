@@ -15,7 +15,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from agent import PHOTO_MAX_BYTES, PHOTO_MAX_SIDE, Agent, config_from_env, jpeg_size
-from catalog import CAP_CENTS, build_ticket, charge_mode_of, clean_catalog, load_catalog, save_catalog, text_too_long
+from catalog import CAP_CENTS, MAX_NAME, MAX_PRICE_CENTS, MAX_PRODUCTS, build_ticket, charge_mode_of, clean_catalog, load_catalog, save_catalog, text_too_long
 from core import collect_by_hand, count_failure, create_order, day_cut, deliver, get_order, get_record, metrics, now_sec, \
     order_by, order_view, qr_image, recent_orders, reconcile, record_sale, refund_attempt
 from reconciliation import handle_webhook, reconcile_marking, reconcile_on_read, sweep
@@ -221,6 +221,18 @@ def make_handler(db, pey, secret, pin, holder="[titular por declarar]", fee=0.03
             remaining = context and (lambda: context.get_remaining_time_in_millis() / 1000)
             r = agent.read_menu(photo, remaining)
             return _resp(503 if "error" in r else 200, r)
+        if method == "POST" and path == "/api/catalog/command":  # proposes changes to the editor's draft; «Guardar» still writes
+            b = _json(event)
+            text, rows = b.get("text"), b.get("items")
+            if text_too_long(text):
+                return _resp(400, {"error": "texto de hasta 300 caracteres"})
+            if not (isinstance(rows, list) and len(rows) <= MAX_PRODUCTS and all(
+                    isinstance(r, dict) and isinstance(r.get("name"), str) and len(r["name"]) <= MAX_NAME
+                    and (r.get("priceCents") is None or type(r["priceCents"]) is int and 0 <= r["priceCents"] <= MAX_PRICE_CENTS) for r in rows)):
+                return _resp(400, {"error": f"revisa el borrador: hasta {MAX_PRODUCTS} productos con nombre y precio válidos"})
+            remaining = context and (lambda: context.get_remaining_time_in_millis() / 1000)
+            r = agent.edit_catalog(text, rows, remaining)
+            return _resp({None: 200, "unclear": 422, "unavailable": 503}[r.get("code")], r)
         if method == "GET" and path == "/api/orders":
             # Capacity (10 RCU/WCU provisioned, polled every 2 s; budget in backend/tests/test_capacity.py): an eventually
             # consistent listing of what is shown, and reconciliation only of pending charges live or just expired (each

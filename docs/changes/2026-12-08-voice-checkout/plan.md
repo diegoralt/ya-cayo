@@ -94,6 +94,13 @@ Detalle, hallazgos y capturas: [ux-review.md](ux-review.md) (la «Segunda ronda�
 
 **Decidido por Diego (9-dic):** los pedidos de la tienda WooCommerce no entran en Reportes ni en cobros recientes (la tienda lleva su propio corte); se siguen conciliando igual.
 
+### 7.2 IA para el catálogo (pedido de Diego del 10-dic; sustituye el «sin IA» de 7.1.4)
+
+- Las reglas van primero (gratis y sin cambios). Solo si fallan y hay IA, la caja manda lo dictado y el borrador a `POST /api/catalog/command` (con PIN).
+- La IA propone `price`, `add` y `remove` sobre las filas enviadas. El servidor valida todo o nada: referencia conocida y sin repetir, precio de $0.01 a $1000, nombre nuevo válido, no repetido y dicho en la frase, y sin dudas.
+- Solo llena el borrador; «Guardar» sigue escribiendo. La caja lee en voz los cambios y descarta la respuesta si el borrador cambió.
+- Mismo modelo, candado y presupuesto que la captura. Revisado por Claude (cuota de Codex agotada).
+
 ## Condicionales (cada uno exige anexar su diseño a `plan.md` y repetir la fase 2)
 
 En este orden y solo si H1–H4 están en verde antes de congelar:

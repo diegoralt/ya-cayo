@@ -26,7 +26,7 @@ Cuenta en plan PAID sin créditos: solo cuentan los límites siempre gratuitos. 
 | CloudWatch Logs (7 días) | MB | 5 GB (siempre) | $0 |
 | KMS, clave administrada `aws/ssm` (un `Decrypt` por parámetro leído en cada arranque en frío) | peor caso ≈ 35 mil (un arranque en frío por barrido × 4 parámetros); la key de IA se lee solo desde las dos rutas del agente en la caja, cada 5 min por instancia (≈ 9 mil/mes con una caja abierta todo el mes) | 20 mil solicitudes/mes (siempre) | < $0.05 ($0.03 por 10 mil) |
 | SSM Parameter Store estándar (`/yacayo/pey-api-key`, `/yacayo/webhook-secret`, `/yacayo/pin`, `/yacayo/store-secret`, `/yacayo/openrouter-api-key`) | 5 SecureString, clave `aws/ssm` | gratis | $0 |
-| OpenRouter (fuera de AWS; no lo ven los presupuestos de AWS) | hasta 500 capturas/día | presupuesto del servidor: 200 µUSD reservados por llamada, 100000 por 24 h; foto del menú (`google/gemini-2.5-flash-lite`): aparte, 3000 por foto y 100000 por 24 h | ≤ $6.00 (≤ $0.20/día) |
+| OpenRouter (fuera de AWS; no lo ven los presupuestos de AWS) | hasta 500 capturas/día | presupuesto del servidor (captura y cambios de catálogo por voz): 200 µUSD reservados por llamada, 100000 por 24 h; foto del menú (`google/gemini-2.5-flash-lite`): aparte, 3000 por foto y 100000 por 24 h | ≤ $6.00 (≤ $0.20/día) |
 | Dominio propio de HTTP API y certificado ACM público | 1 de cada uno | sin cargo | $0 |
 | AWS Budgets `yacayo-stack-monthly` | 1 presupuesto sin acciones | gratis | $0 |
 | Bucket S3 y rol del bootstrap de CDK | KB de assets | sin capa siempre gratuita | < $0.01 |

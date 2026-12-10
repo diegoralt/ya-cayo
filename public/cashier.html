@@ -157,7 +157,7 @@
   <section id="productos" class="card ancho" hidden>
     <h2>Mis productos y precios</h2>
     <button type="button" id="micCatalogo" class="p" hidden style="margin-bottom:6px">🎙 Dictar cambios</button>
-    <p class="demo" id="ayudaVoz" hidden>Di, por ejemplo: «sube el café a 28 agrega té a 20 quita el jugo». Tu navegador procesa la voz y solo escucha mientras ves «Escuchando».</p>
+    <p class="demo" id="ayudaVoz" hidden>Di, por ejemplo: «sube el café a 28 agrega té a 20 quita el jugo». Tu navegador procesa la voz y solo escucha mientras ves «Escuchando». Si la frase no es directa, la interpreta una IA (OpenRouter recibe lo dictado y tus precios).</p>
     <input type="file" id="foto" accept="image/*" capture="environment" hidden>
     <button type="button" id="fotoBtn" hidden style="width:100%;margin-bottom:6px">📷 Foto del menú</button>
     <p class="demo" id="fotoAviso" hidden style="margin-bottom:6px">OpenRouter recibe la foto. Que no salgan personas ni datos personales.</p>
@@ -473,12 +473,26 @@ async function editCatalog() {
   await loadCatalog(); draftVersion = catalogVersion; $('filasCatalogo').innerHTML = ''; catalog.forEach(addRow); dirty = false; $('resumenCambios').textContent = '';
 }
 $('filasCatalogo').oninput = () => { dirty = true; };
-// A dictated command only fills the draft, all or nothing; «Guardar» is still what stores it.
-function applyVoice(heard) {
+// «1,000» is a thousand to the writer and 1.00 after replacing the comma: refused (null) instead.
+const cents = (v) => /,\d{3}/.test(v) ? null : Math.round(Number(v.replace(',', '.')) * 100);
+const draftRows = () => [...$('filasCatalogo').children].filter((r) => !r.dataset.removed);
+// A dictated command only fills the draft, all or nothing; «Guardar» is still what stores it. Rules first; what they do
+// not understand goes to the AI, which also only proposes.
+async function applyVoice(heard) {
   if (!heard) { $('resumenCambios').textContent = 'No te escuché.'; return; }
-  const rows = [...$('filasCatalogo').children].filter((r) => !r.dataset.removed);
-  const { changes, error } = parseCatalogCommand(heard, rows.map((r) => ({ name: r.children[0].value })));
-  if (error) { $('resumenCambios').textContent = error; return; }
+  const rows = draftRows();
+  let { changes, error } = parseCatalogCommand(heard, rows.map((r) => ({ name: r.children[0].value }))), by = '';
+  if (error && agentInfo.ai) {
+    const draft = () => JSON.stringify(draftRows().map((r) => [r.children[0].value, r.children[1].value])), before = draft();
+    $('resumenCambios').textContent = 'Pensando…';
+    try {
+      const items = rows.map((r) => ({ name: r.children[0].value, priceCents: r.children[1].value ? cents(r.children[1].value) : null }));
+      ({ changes } = await api('/catalog/command', { method: 'POST', body: JSON.stringify({ text: heard, items }) }));
+      if (cancelled) return;
+      error = draft() === before ? null : 'No cambié nada: el borrador cambió mientras pensaba. Repítelo.'; by = ' (con IA)';
+    } catch (e) { error = e.message; }
+  }
+  if (error) { $('resumenCambios').textContent = error; speak(error); return; }
   const lines = changes.map((c) => {
     if (c.index === undefined) { addRow(c); $('filasCatalogo').lastChild.dataset.changed = '1'; return `Nuevo: ${c.name} ${pesos(c.priceCents)}`; }
     const row = rows[c.index], name = row.children[0].value;
@@ -487,7 +501,8 @@ function applyVoice(heard) {
     return `${name}: $${before} → ${pesos(c.priceCents)}`;
   });
   dirty = true;
-  $('resumenCambios').textContent = `Cambios sin guardar:\n${lines.join('\n')}`;
+  $('resumenCambios').textContent = `Cambios sin guardar${by}:\n${lines.join('\n')}`;
+  speak(`${lines.join('. ').replace(/→/g, 'a')}. Revisa y toca Guardar.`);
 }
 // Photo of the menu: reduced here to a JPEG the server accepts; what it reads only fills the draft, for «Guardar».
 async function shrink(file) {
@@ -527,8 +542,6 @@ $('foto').onchange = async () => {
 };
 $('agregarProducto').onclick = () => { dirty = true; addRow(); $('filasCatalogo').lastChild.firstChild.focus(); };
 $('guardarCatalogo').onclick = async () => {
-  // «1,000» is a thousand to the writer and 1.00 after replacing the comma: refused (null) instead.
-  const cents = (v) => /,\d{3}/.test(v) ? null : Math.round(Number(v.replace(',', '.')) * 100);
   const items = [...$('filasCatalogo').children].filter((r) => !r.dataset.removed).map((r) => ({ id: r.dataset.id || undefined, name: r.children[0].value, priceCents: cents(r.children[1].value) }));
   $('guardarCatalogo').disabled = true;
   try {
@@ -633,8 +646,8 @@ async function voiceFlow() {
   if (!m || m.kind !== 'method') return end('Cancelado.');
   if (listCents() === 0) return end('La cuenta está vacía. No se cobró nada.');
   const cm = m.method;
-  const what = cm === 'codi' ? 'el cobro con CoDi' + (chargeMode === 'live' ? '' : '. En modo de prueba se cobra un centavo') : `el registro en ${cm === 'cash' ? 'efectivo' : 'transferencia'}`;
-  await sayOrStop(`Para ${what}, di: confirmo.`); // a yes-or-no question invited «sí», which never confirms
+  const ask2 = cm === 'codi' ? (chargeMode === 'live' ? '' : 'En modo de prueba se cobra un centavo. ') + 'Para cobrar con CoDi' : `Para el registro en ${cm === 'cash' ? 'efectivo' : 'transferencia'}`;
+  await sayOrStop(`${ask2}, di: confirmo.`); // a yes-or-no question invited «sí», which never confirms
   if (cancelled) return;
   const asked = Date.now(), c = parseIntent(await listen(15000), 'confirm');
   if (cancelled) return;
@@ -657,7 +670,7 @@ if (SR && 'speechSynthesis' in window) {
   $('micCatalogo').onclick = async () => {
     if (flowOn) return stopVoice();
     flowOn = true; cancelled = false; $('micCatalogo').textContent = '⏹ Detener';
-    try { $('resumenCambios').textContent = '🎙 Escuchando'; const heard = await listen(15000); if (!cancelled) applyVoice(heard); } catch (e) { $('resumenCambios').textContent = 'La voz falló: ' + e.message; } finally {
+    try { $('resumenCambios').textContent = '🎙 Escuchando'; const heard = await listen(15000); if (!cancelled) await applyVoice(heard); } catch (e) { $('resumenCambios').textContent = 'La voz falló: ' + e.message; } finally {
       flowOn = false; $('micCatalogo').textContent = '🎙 Dictar cambios';
     }
   };

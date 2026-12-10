@@ -77,3 +77,24 @@ test('cashier.html: a menu photo only fills the draft: updates known names, adds
   assert.equal(ctx.dirty, true);
   assert.match(note.textContent, /Nuevo: Torta \(falta el precio\)/);
 });
+
+test('cashier.html: what the rules do not understand goes to the AI, fills the draft, and a stale answer is dropped', async () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  const code = html.slice(html.indexOf('const cents ='), html.indexOf('// Photo of the menu'));
+  const rows = [{ children: [{ value: 'Café' }, { value: '30' }], dataset: {} }], note = {}, sent = [];
+  let meanwhile = () => {};
+  const ctx = vm.createContext({
+    $: (id) => (id === 'filasCatalogo' ? { children: rows } : note), pesos: (c) => '$' + (c / 100).toFixed(2), agentInfo: { ai: true }, cancelled: false,
+    speak() {}, dirty: false, parseCatalogCommand: () => ({ error: 'No cambié nada.' }),
+    api: async (route, init) => { sent.push([route, JSON.parse(init.body)]); meanwhile(); return { changes: [{ index: 0, priceCents: 3500 }] }; },
+  });
+  vm.runInContext(code, ctx);
+  await ctx.applyVoice('súbele cinco al café');
+  assert.deepEqual(sent[0], ['/catalog/command', { text: 'súbele cinco al café', items: [{ name: 'Café', priceCents: 3000 }] }]);
+  assert.equal(rows[0].children[1].value, '35.00');
+  assert.match(note.textContent, /con IA/);
+  meanwhile = () => { rows[0].children[1].value = '40'; };
+  await ctx.applyVoice('súbele cinco al café');
+  assert.equal(rows[0].children[1].value, '40');
+  assert.match(note.textContent, /cambió mientras pensaba/);
+});
