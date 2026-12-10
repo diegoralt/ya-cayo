@@ -9,7 +9,7 @@ import sys
 import threading
 import time
 
-from catalog import CATALOG, MAX_DOUBT_LEN, MAX_DOUBTS, MAX_LINES, MAX_QTY, _qty, propose_by_rules, shape_proposal
+from catalog import CATALOG, MAX_DOUBT_LEN, MAX_DOUBTS, MAX_LINES, MAX_QTY, _fold, _qty, propose_by_rules, shape_proposal
 from core import now_sec, release, reserve, reserve_spend
 
 HOST, PATH = "openrouter.ai", "/api/v1/chat/completions"
@@ -20,6 +20,8 @@ MAX_TOKENS, MAX_RESPONSE = 300, 64 * 1024
 # USD per million tokens = micro-USD per token. OpenRouter only routes to providers at or under it, so
 # (input tokens + output tokens) * price bounds one call; input tokens <= bytes sent + template overhead.
 PRICE, OVERHEAD_TOKENS = 0.03, 64
+# Wider than the page's own list of removal verbs: a false positive only costs a doubt.
+REMOVAL = re.compile(r"\b(no|sin|menos|quit\w*|sac\w*|elimin\w*|borr\w*)\b", re.ASCII)
 KEY_TTL_S, KEY_RETRY_S = 300, 60  # a deleted or rotated key stops being used within KEY_TTL_S
 
 SYSTEM = ('Eres un capturador de tickets de un negocio. Recibes un JSON con "catalog" (productos permitidos) y "text" (lo que dijo el cajero). '
@@ -170,6 +172,13 @@ class Agent:
 
     def propose(self, text, charge_mode="test", remaining=None, catalog=CATALOG):
         """The single response shape of POST /api/agent. remaining() -> seconds left of the Lambda invocation."""
+        p = self._propose(text, charge_mode, remaining, catalog)
+        # A capture only adds. Words that may mean «take it out» make it doubtful, whoever read them: AI or rules.
+        if "error" not in p and REMOVAL.search(_fold("" if text is None else str(text))):
+            p = {**p, "incomplete": True, "doubts": ["¿quitar o agregar? Para quitar di «quita …»", *p["doubts"]][:MAX_DOUBTS]}
+        return p
+
+    def _propose(self, text, charge_mode, remaining, catalog):
         def rules(why=None):
             return shape_proposal(propose_by_rules(text, catalog), charge_mode, notice=f"por reglas, sin IA: {why}" if why else "por reglas, sin IA",
                                   catalog=catalog)

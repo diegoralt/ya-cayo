@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseIntent, spokenTotal } from '../public/voice.js';
+import { parseIntent, spokenTotal, parseCatalogCommand } from '../public/voice.js';
 
 const k = (t, s) => parseIntent(t, s).kind;
 
@@ -43,6 +43,35 @@ test('confirm step: only an explicit phrase confirms; «sí» alone, noise and a
 
 test('nothing confirms outside the confirm step', () => {
   for (const s of ['order', 'method', 'other']) assert.notEqual(k('sí, cobra', s), 'confirm', s);
+});
+
+test('edit and next steps: removal only at the start, a method only when nothing else was said', () => {
+  assert.deepEqual(parseIntent('Quítale un café', 'edit'), { kind: 'remove', text: 'un cafe' });
+  assert.deepEqual(parseIntent('ya no quiere el pan', 'edit'), { kind: 'remove', text: 'el pan' });
+  for (const s of ['un pan y quita el café', 'saca el café', 'quita el pan y quita el café', 'dos cafés']) assert.equal(k(s, 'edit'), 'add', s);
+  for (const s of ['no', 'No, gracias', 'nada más', 'es todo']) assert.equal(k(s, 'next'), 'done', s);
+  assert.equal(parseIntent('en efectivo', 'next').method, 'cash');
+  assert.equal(parseIntent('con tarjeta de débito', 'next').method, 'card');
+  assert.equal(parseIntent('por código QR', 'next').method, 'codi');
+  for (const s of ['un pan y en efectivo', 'no quiere el pan', 'no, quita el pan', 'saca el café', 'codi o efectivo']) assert.equal(k(s, 'next'), 'mixed', s);
+  assert.deepEqual(parseIntent('agrega un pan', 'next'), { kind: 'text', text: 'un pan' });
+  assert.deepEqual(parseIntent('quita un pan', 'next'), { kind: 'text', text: 'quita un pan' });
+  assert.equal(k('un café para llevar', 'next'), 'text');
+  assert.equal(k('cancela', 'next'), 'cancel');
+});
+
+test('catalog by voice: all or nothing, never a plausible wrong price', () => {
+  const rows = [{ name: 'Café' }, { name: 'Café frío' }, { name: 'Jugo' }, { name: 'Coca 600' }];
+  const run = (s) => parseCatalogCommand(s, rows);
+  assert.deepEqual(run('sube el café a 28 agrega té a treinta y cinco y quita el jugo').changes,
+    [{ index: 0, priceCents: 2800 }, { name: 'Té', priceCents: 3500 }, { index: 2, remove: true }]);
+  assert.deepEqual(run('Pon la Coca 600 a 25.').changes, [{ index: 3, priceCents: 2500 }]);
+  assert.deepEqual(run('cambia los jugos a $28.50').changes, [{ index: 2, priceCents: 2850 }]);
+  assert.deepEqual(run('baja el café frío a 28 pesos con 50 centavos').changes, [{ index: 1, priceCents: 2850 }]);
+  assert.deepEqual(run('agrega pan de muerto a mil').changes, [{ name: 'Pan de muerto', priceCents: 100000 }]);
+  for (const s of ['sube el café a 28 50', 'sube el café a 1,000', 'sube el café a 1001', 'sube el café a 0', 'sube el café a 28 con 150',
+    'sube el frío a 20', 'agrega jugo a 20', 'sube el té a 20', 'sube el café a 28 y el jugo a 20', 'el café a 28', 'quita',
+    'sube el café a 28 quita la torta']) assert.match(run(s).error, /^No cambié nada/, s);
 });
 
 // The page's own voice flow in a sandbox: a synthesis that never speaks must not reach a charge (Codex, PR #19).

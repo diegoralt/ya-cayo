@@ -5,17 +5,39 @@ const NO = /\b(no|nel|cancela\w*|cancelar|espera|detente|alto|para|olvidalo)\b/;
 const MAX_TEXT = 300; // same cap as the server's capture text
 const METHODS = { codi: /\b(codi|cody|kodi|cobi|qr)\b/, cash: /\befectivo\b/, transfer: /\btransferencia\b/, card: /\b(tarjeta|debito|credito)\b/ };
 
-// step: 'order' | 'method' | 'confirm'. Returns { kind, ... }; kinds: text | long | method | confirm | cancel | noise | unknown.
+// A phrase takes products out only if it starts with one of these; anywhere else the server marks it doubtful.
+const REMOVE = /^(?:quita(?:le|me)?|elimina|borra|sin|menos|ya no (?:quiere|quiero))\b\s*/;
+const UNCLEAR = /\b(no|sin|menos|quit\w*|sac\w*|elimin\w*|borr\w*)\b/;
+const DONE = /^(?:no|no gracias|nada mas|es todo|eso es todo|seria todo)$/;
+const METHOD_FILLER = /\b(con|en|por|de|la|el|va|a|y|pago|paga|pagar|sera|favor|codigo|debito|credito)\b/g;
+const asOrder = (raw) => { const text = String(raw).trim(); return text.length > MAX_TEXT ? { kind: 'long' } : { kind: 'text', text }; };
+
+// step: 'order' | 'method' | 'confirm' | 'next' | 'edit'. Returns { kind, ... }; kinds: text | long | method | confirm | cancel |
+// noise | unknown | done | mixed | remove.
 export function parseIntent(raw, step) {
   const t = fold(raw);
+  if (step === 'edit') { // typed or dictated capture: does it add or take out?
+    const rest = REMOVE.test(t) ? t.replace(REMOVE, '') : '';
+    return rest && !UNCLEAR.test(rest) ? { kind: 'remove', text: rest } : { kind: 'add', text: String(raw ?? '') };
+  }
   if (t.length < 2) return { kind: 'noise' };
+  if (step === 'next') { // «¿algo más o cómo paga?»
+    if (/\b(cancela\w*|olvidalo)\b/.test(t)) return { kind: 'cancel' };
+    if (DONE.test(t)) return { kind: 'done' };
+    if (REMOVE.test(t)) return asOrder(raw);
+    if (UNCLEAR.test(t)) return { kind: 'mixed' };
+    const found = Object.entries(METHODS).filter(([, words]) => words.test(t));
+    // A method only when nothing else was said: «un pan y en efectivo» must not drop the bread.
+    if (found.length) return found.length === 1 && !t.replace(new RegExp(found[0][1], 'g'), '').replace(METHOD_FILLER, '').trim()
+      ? { kind: 'method', method: found[0][0] } : { kind: 'mixed' };
+    return asOrder(String(raw).replace(/^\s*(?:y\s+)?(?:agrega|añade|ponle|dame)(?:me)?\s+/i, ''));
+  }
   if (NO.test(t) && step !== 'order') return { kind: 'cancel' }; // any «no» ends it: a doubtful phrase never confirms
   if (step === 'order') {
     if (/^(cancela\w*|olvidalo|nada|no)$/.test(t)) return { kind: 'cancel' };
     if (t.length < 3) return { kind: 'noise' };
-    const text = String(raw).trim();
     // Never truncated: a cut could drop products and the server would see a complete-looking order (Codex, PR #19).
-    return text.length > MAX_TEXT ? { kind: 'long' } : { kind: 'text', text };
+    return asOrder(raw);
   }
   if (step === 'method') {
     const found = Object.entries(METHODS).filter(([, words]) => words.test(t));
@@ -35,4 +57,73 @@ export function spokenTotal(cents) {
   const pesos = Math.floor(cents / 100), c = cents % 100;
   const p = pesos === 1 ? 'Es 1 peso' : `Son ${pesos} pesos`;
   return c ? (pesos === 0 ? `Son ${c} centavos` : `${p} con ${c} centavos`) : p;
+}
+
+// ---- catalog by voice: «sube el café a 28 agrega té a 20 quita el jugo». Rules only, no AI; all or nothing. ----------------
+const plain = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const VERB = /^(sube|baja|cambia|pon|agrega|anade|quita|borra|elimina)$/, DROP = /^(quita|borra|elimina)$/, ADD = /^(agrega|anade)$/;
+const words = (list) => Object.fromEntries(list.split(' ').map((w, i) => [w, i + 1]));
+const SMALL = { ...words('uno dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince dieciseis diecisiete dieciocho diecinueve veinte veintiuno veintidos veintitres veinticuatro veinticinco veintiseis veintisiete veintiocho veintinueve'), un: 1, una: 1 };
+const TENS = { treinta: 30, cuarenta: 40, cincuenta: 50, sesenta: 60, setenta: 70, ochenta: 80, noventa: 90 };
+const HUNDREDS = { ciento: 100, doscientos: 200, trescientos: 300, cuatrocientos: 400, quinientos: 500, seiscientos: 600, setecientos: 700, ochocientos: 800, novecientos: 900 };
+// 1..1000 in words, strictly: any leftover or repeated number is null.
+function spoken(w) {
+  const t = w.join(' ');
+  if (t === 'mil') return 1000;
+  if (t === 'cien') return 100;
+  if (w[0] in HUNDREDS) { const rest = w.length > 1 ? spoken(w.slice(1)) : null; return rest > 0 && rest < 100 ? HUNDREDS[w[0]] + rest : null; }
+  if (w.length === 1) return SMALL[w[0]] ?? TENS[w[0]] ?? null;
+  if (w.length === 3 && w[0] in TENS && w[1] === 'y' && SMALL[w[2]] <= 9) return TENS[w[0]] + SMALL[w[2]];
+  return null;
+}
+// «28», «$28.50», «treinta y cinco», «28 con 50 centavos», «28 pesos»; null when anything is left over.
+function priceCents(tokens) {
+  let w = tokens.filter((x, i) => !(x === 'pesos' && tokens.indexOf(x) === i)), extra = 0;
+  const con = w.lastIndexOf('con');
+  if (con > 0) {
+    const tail = w.slice(con + 1);
+    if (tail.at(-1) === 'centavos') tail.pop();
+    extra = tail.length === 1 && /^\d{1,2}$/.test(tail[0]) ? Number(tail[0]) : spoken(tail);
+    if (!(extra >= 1 && extra <= 99)) return null;
+    w = w.slice(0, con);
+  }
+  const digits = w.length === 1 && /^\$?(\d+(?:\.\d{1,2})?)$/.exec(w[0]);
+  const base = digits ? Number(digits[1]) : spoken(w);
+  if (base == null || (extra && !Number.isInteger(base))) return null;
+  const cents = Math.round(base * 100) + extra;
+  return cents >= 1 && cents <= 100000 ? cents : null;
+}
+// rows: [{name}] of the draft. Returns { changes: [{index, priceCents} | {index, remove} | {name, priceCents}] } or { error }.
+export function parseCatalogCommand(raw, rows) {
+  const tokens = String(raw ?? '').trim().split(/\s+/).map((x) => x.replace(/^[¿¡"«(]+|[.,;:!?"»)]+$/g, '')).filter(Boolean);
+  const orders = [];
+  for (const token of tokens) {
+    if (VERB.test(plain(token))) orders.push([token]);
+    else if (orders.length) orders.at(-1).push(token);
+    else return { error: `No cambié nada. No entendí «${tokens.join(' ')}».` };
+  }
+  if (!orders.length) return { error: 'No cambié nada. Di, por ejemplo, «sube el café a 28».' };
+  const live = rows.map((r, index) => ({ index, name: r.name })), changes = [];
+  for (const [n, order] of orders.entries()) {
+    if (n < orders.length - 1 && plain(order.at(-1)) === 'y') order.pop(); // «… a 28 y quita …»
+    const said = `No cambié nada. No pude aplicar «${order.join(' ')}».`;
+    const verb = plain(order[0]), rest = order.slice(1), a = rest.map(plain).lastIndexOf('a');
+    const nameTokens = DROP.test(verb) ? rest : rest.slice(0, Math.max(a, 0));
+    if (/^(el|la|los|las|un|una)$/.test(plain(nameTokens[0] ?? ''))) nameTokens.shift();
+    const name = nameTokens.join(' '), key = plain(name);
+    const found = live.filter((r) => { const k = plain(r.name.trim()); return key && (key === k || key === k + 's' || key === k + 'es'); });
+    const price = DROP.test(verb) ? 0 : a < 0 ? null : priceCents(rest.slice(a + 1).map(plain));
+    if (!name || name.length > 30 || price === null || (ADD.test(verb) ? found.length : found.length !== 1)) return { error: said };
+    if (ADD.test(verb)) {
+      const label = name[0].toUpperCase() + name.slice(1);
+      live.push({ name: label, added: changes.length });
+      changes.push({ name: label, priceCents: price });
+      continue;
+    }
+    const row = found[0];
+    if (row.index === undefined) return { error: said }; // changing what this same phrase just added: say it once
+    if (DROP.test(verb)) { changes.push({ index: row.index, remove: true }); live.splice(live.indexOf(row), 1); }
+    else changes.push({ index: row.index, priceCents: price });
+  }
+  return { changes };
 }

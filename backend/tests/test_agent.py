@@ -83,6 +83,13 @@ class Propose(unittest.TestCase):
         self.assertEqual((self.sent[0][1], self.spent(), self.free()), (KEY, 50, True))
         self.assertLessEqual(self.sent[0][2], 15)
 
+    def test_removal_words_are_never_a_clean_addition(self):
+        for a in (self.agent(), self.agent(daily=0)):  # AI and rules
+            for text in ("quita un café", "saca el café", "no quiere el pan", "Quítale un café"):
+                p = a.propose(text)
+                self.assertTrue(p["incomplete"] and p["doubts"][0].startswith("¿quitar o agregar?"), (text, p))
+        self.assertFalse(self.agent().propose("dos cafés")["incomplete"])  # «uno», «bueno», «nopal» are whole words
+
     def test_cost_bound(self):
         # the plan's margin: 300 accented characters still fit in 50 micro-USD (fails if the prompt grows too much)
         self.assertLessEqual(max_cost_microusd(request_body(CONFIG["model"], "é" * 300)), 50)
