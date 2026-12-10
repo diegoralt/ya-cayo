@@ -50,7 +50,7 @@ class Photo(unittest.TestCase):
         self.assertIsNone(self.db.get("CATALOG"))
         sent, timeout = self.sent[0]
         self.assertEqual((sent["model"], sent["provider"]["max_price"]), (agent.PHOTO_MODEL, {"prompt": 0.1, "completion": 0.4}))
-        self.assertTrue(sent["messages"][1]["content"][0]["image_url"]["url"].startswith("data:image/jpeg;base64,/9j/"))
+        self.assertTrue(sent["messages"][1]["content"][1]["image_url"]["url"].startswith("data:image/jpeg;base64,/9j/"))
         self.assertLessEqual(timeout, 18)
         self.assertEqual(int(self.db.get("LIMIT#photo:spend")["value"]), 3000)
         self.assertEqual(self.logs, ["agent: photo:spend prompt_tokens=2500 completion_tokens=90 cost=0.000286"])

@@ -129,7 +129,7 @@ def photo_body(jpeg):
     return {"model": PHOTO_MODEL, "max_tokens": 1500, "temperature": 0, "response_format": {"type": "json_object"},
             "reasoning": {"enabled": False},
             "messages": [{"role": "system", "content": PHOTO_SYSTEM},
-                         {"role": "user", "content": [{"type": "image_url", "image_url": {"url": url}}]}],
+                         {"role": "user", "content": [{"type": "text", "text": "Foto del menú:"}, {"type": "image_url", "image_url": {"url": url}}]}],
             "provider": {"max_price": {"prompt": 0.1, "completion": 0.4}, "require_parameters": True}}
 
 
