@@ -14,7 +14,7 @@ import uuid
 from decimal import Decimal
 from pathlib import Path
 
-from agent import Agent, config_from_env
+from agent import PHOTO_MAX_BYTES, PHOTO_MAX_SIDE, Agent, config_from_env, jpeg_size
 from catalog import CAP_CENTS, build_ticket, charge_mode_of, clean_catalog, load_catalog, save_catalog, text_too_long
 from core import collect_by_hand, count_failure, create_order, day_cut, deliver, get_order, get_record, metrics, now_sec, \
     order_by, order_view, qr_image, recent_orders, reconcile, record_sale, refund_attempt
@@ -85,10 +85,10 @@ def _page(name):
     return base64.b64encode(gzip.compress((PUBLIC / name).read_bytes(), 9, mtime=0)).decode()
 
 
-def _raw(event):
+def _raw(event, limit=MAX_BODY):
     b = event.get("body") or ""
     raw = base64.b64decode(b) if event.get("isBase64Encoded") else b.encode()
-    if len(raw) > MAX_BODY:
+    if len(raw) > limit:
         raise TooLarge()
     return raw
 
@@ -213,6 +213,14 @@ def make_handler(db, pey, secret, pin, holder="[titular por declarar]", fee=0.03
                 return _resp(400, {"error": "texto de hasta 300 caracteres"})  # never truncated: it could drop products
             remaining = context and (lambda: context.get_remaining_time_in_millis() / 1000)
             return _resp(200, agent.propose(text, charge_mode, remaining, load_catalog(db)[1]))
+        if method == "POST" and path == "/api/catalog/photo":  # the only route with a larger body, and only after the PIN
+            photo = _raw(event, PHOTO_MAX_BYTES)
+            size = jpeg_size(photo)
+            if not size or not all(0 < s <= PHOTO_MAX_SIDE for s in size):
+                return _resp(400, {"error": f"manda una foto JPEG de hasta {PHOTO_MAX_SIDE} px por lado"})
+            remaining = context and (lambda: context.get_remaining_time_in_millis() / 1000)
+            r = agent.read_menu(photo, remaining)
+            return _resp(503 if "error" in r else 200, r)
         if method == "GET" and path == "/api/orders":
             # Capacity (10 RCU/WCU provisioned, polled every 2 s; budget in backend/tests/test_capacity.py): an eventually
             # consistent listing of what is shown, and reconciliation only of pending charges live or just expired (each

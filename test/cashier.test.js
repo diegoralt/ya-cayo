@@ -64,3 +64,16 @@ test('cashier.html: editing a complete proposal blocks «Cobrar» until it is co
   run('pending = { title: "x", doubts: [] }; gate();');
   assert.equal($('cobrar').disabled, true);
 });
+
+test('cashier.html: a menu photo only fills the draft: updates known names, adds new ones, removes none', () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  const code = html.slice(html.indexOf('const plain'), html.indexOf("$('fotoBtn').onclick"));
+  const row = (name, price) => ({ children: [{ value: name }, { value: price }], dataset: {} });
+  const rows = [row('Café', '30'), row('Jugo', '25')], box = { children: rows, get lastChild() { return rows.at(-1); } }, note = {};
+  const ctx = vm.createContext({ $: (id) => (id === 'filasCatalogo' ? box : note), addRow: (p) => rows.push(row(p.name, p.priceCents ?? '')), dirty: false });
+  vm.runInContext(code, ctx);
+  ctx.fillFromPhoto([{ name: 'cafe', priceCents: 2800 }, { name: 'Jugo', priceCents: null }, { name: 'Torta', priceCents: null }]);
+  assert.deepEqual(rows.map((r) => [r.children[0].value, r.children[1].value]), [['Café', '28.00'], ['Jugo', '25'], ['Torta', '']]);
+  assert.equal(ctx.dirty, true);
+  assert.match(note.textContent, /Nuevo: Torta \(falta el precio\)/);
+});

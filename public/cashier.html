@@ -158,6 +158,10 @@
     <h2>Mis productos y precios</h2>
     <button type="button" id="micCatalogo" class="p" hidden style="margin-bottom:6px">🎙 Dictar cambios</button>
     <p class="demo" id="ayudaVoz" hidden>Di, por ejemplo: «sube el café a 28 agrega té a 20 quita el jugo». Tu navegador procesa la voz y solo escucha mientras ves «Escuchando».</p>
+    <input type="file" id="foto" accept="image/*" capture="environment" hidden>
+    <button type="button" id="fotoBtn" hidden style="width:100%;margin-bottom:6px">📷 Foto del menú</button>
+    <p class="demo" id="fotoAviso" hidden style="margin-bottom:6px">OpenRouter recibe la foto. Que no salgan personas ni datos personales.</p>
+    <img id="fotoVista" alt="Tu foto del menú" hidden style="display:block;max-width:100%;max-height:40vh;margin:0 auto 6px">
     <div id="resumenCambios" class="mut" role="status" aria-live="polite"></div>
     <div id="filasCatalogo"></div>
     <button type="button" id="agregarProducto" style="width:100%;margin-bottom:6px">＋ Agregar producto</button>
@@ -188,7 +192,7 @@ const pesos = (c) => '$' + (c / 100).toFixed(2);
 let pin = ''; try { pin = sessionStorage.getItem('pin') ?? ''; } catch {}
 let orders = [], selId = null, voiceOn = true, previous = {};
 async function api(route, init = {}) {
-  const r = await fetch('/api' + route, { ...init, headers: { 'x-pin': pin, 'content-type': 'application/json' } });
+  const r = await fetch('/api' + route, { ...init, headers: { 'x-pin': pin, 'content-type': 'application/json', ...init.headers } });
   // A 429 is the PIN limiter only if it carries our «error»; API Gateway's throttling 429 is a transient failure.
   if (r.status === 401 || (r.status === 429 && (await r.clone().json().catch(() => ({}))).error)) { pin = ''; try { sessionStorage.removeItem('pin'); } catch {} $('loginerr').textContent = r.status === 429 ? 'Demasiados intentos. Espera un minuto.' : 'PIN incorrecto. Inténtalo de nuevo.'; show(); $('pin').value = ''; $('pin').focus(); throw new Error('PIN rechazado'); }
   const d = await r.json().catch(() => ({}));
@@ -389,7 +393,7 @@ async function loadCatalog() {
   // A cart whose total was shown with other prices (saved elsewhere, or before a reload) is reviewed before charging.
   if (catalogVersion !== null && c.version !== catalogVersion && Object.values(qty).some((n) => n > 0)) { blocked = true; doubts = ['Cambiaron los productos o precios: revisa el total.']; }
   catalog = c.items; catalogVersion = c.version; chargeMode = c.chargeMode; agentInfo = c.agent ?? { ai: false };
-  $('aiNotice').hidden = !agentInfo.ai; $('manualNota').textContent = chargeMode === 'live' ? '' : '· prueba: CoDi cobra $0.01';
+  $('aiNotice').hidden = $('fotoBtn').hidden = $('fotoAviso').hidden = !agentInfo.ai; $('manualNota').textContent = chargeMode === 'live' ? '' : '· prueba: CoDi cobra $0.01';
   paintAgent();
 }
 const ticketLines = () => catalog.filter((i) => qty[i.id] > 0).map((i) => ({ id: i.id, qty: qty[i.id] }));
@@ -485,6 +489,42 @@ function applyVoice(heard) {
   dirty = true;
   $('resumenCambios').textContent = `Cambios sin guardar:\n${lines.join('\n')}`;
 }
+// Photo of the menu: reduced here to a JPEG the server accepts; what it reads only fills the draft, for «Guardar».
+async function shrink(file) {
+  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); // blob: URLs are blocked by the CSP
+  const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  for (const q of [0.8, 0.6, 0.4]) {
+    const blob = await new Promise((res) => c.toBlob(res, 'image/jpeg', q));
+    if (blob && blob.size <= 480 * 1024) return { blob, url: c.toDataURL('image/jpeg', q) };
+  }
+  throw new Error('la foto pesa demasiado; toma una con menos detalle');
+}
+const plain = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase();
+// Known names take the price read; new ones are added; nothing is removed. An unreadable price stays empty to be typed.
+function fillFromPhoto(items) {
+  const rows = [...$('filasCatalogo').children].filter((r) => !r.dataset.removed), lines = [];
+  for (const it of items) {
+    const row = rows.find((r) => plain(r.children[0].value) === plain(it.name)), shown = it.priceCents == null ? '' : (it.priceCents / 100).toFixed(2);
+    if (!row) { addRow(it); $('filasCatalogo').lastChild.dataset.changed = '1'; lines.push(`Nuevo: ${it.name} ${shown ? '$' + shown : '(falta el precio)'}`); continue; }
+    const before = row.children[1].value;
+    if (!shown || Math.round(Number(before) * 100) === it.priceCents) continue;
+    row.children[1].value = shown; row.dataset.changed = '1'; lines.push(`${row.children[0].value}: $${before} → $${shown}`);
+  }
+  if (lines.length) dirty = true;
+  $('resumenCambios').textContent = lines.length ? `Revisa contra la foto; sin guardar:\n${lines.join('\n')}` : items.length ? 'La foto no cambia nada.' : 'No encontré productos en la foto.';
+}
+$('fotoBtn').onclick = () => $('foto').click();
+$('foto').onchange = async () => {
+  const file = $('foto').files[0]; $('foto').value = ''; // the same photo can be chosen again
+  if (!file) return;
+  $('fotoBtn').disabled = true; $('resumenCambios').textContent = 'Leyendo la foto…';
+  try {
+    const { blob, url } = await shrink(file);
+    $('fotoVista').src = url; $('fotoVista').hidden = false;
+    fillFromPhoto((await api('/catalog/photo', { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: blob })).items);
+  } catch (e) { $('resumenCambios').textContent = e.message; } finally { $('fotoBtn').disabled = false; }
+};
 $('agregarProducto').onclick = () => { dirty = true; addRow(); $('filasCatalogo').lastChild.firstChild.focus(); };
 $('guardarCatalogo').onclick = async () => {
   // «1,000» is a thousand to the writer and 1.00 after replacing the comma: refused (null) instead.
