@@ -129,3 +129,13 @@ test('cashier.html: saving by voice reads every change and needs the exact phras
   assert.equal((await run({ rows: [['cafe', 'Café', '']] })).saved, 0);
   assert.equal((await run({ rows: Array.from({ length: 6 }, (_, i) => ['', `P${i}`, '10']) })).saved, 0); // 6 new + 2 removed: too many
 });
+
+test('cashier.html: a long read-back is not given up while it is still being spoken', () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  const code = html.slice(html.indexOf('const say = (txt)'), html.indexOf('// The prompts of the flow'));
+  let waited;
+  const ctx = vm.createContext({ SpeechSynthesisUtterance: class {}, speechSynthesis: { cancel() {}, speak() {} }, setTimeout: (_, ms) => { waited = ms; } });
+  const text = 'Café de 30 pesos a 35 pesos. '.repeat(10); // about 20 s of speech
+  vm.runInContext(code + '\nsay(text)', Object.assign(ctx, { text }));
+  assert.ok(waited >= text.length * 90);
+});
