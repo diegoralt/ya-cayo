@@ -18,7 +18,7 @@ Sin celular con CoDi puedes recorrer los pasos 1 a 3 y ver el video; el pago rea
 4. Pulsa **Compartir enlace de pago** o escanea el QR con la app de tu banco con CoDi activo y paga $0.01.
 5. En unos segundos la caja muestra el sello **«Ya cayó»** con aviso de voz y queda lista para la siguiente venta.
 6. En **Reportes** ves lo de hoy: CoDi confirmado, aparte efectivo y transferencia (no verificados), más vendidos, excepciones y cobros recientes.
-7. En **Productos** edita precios a mano, por voz («sube el café a 35»; para guardar di «guarda los cambios») o con **📷 Foto del menú**. La foto y la voz solo llenan el borrador: nada cambia hasta guardar. Si cambias el menú, lo ven los siguientes revisores.
+7. En **Productos** edita precios a mano, por voz («sube el café a 35»; para guardar di «guarda los cambios») o con **📷 Foto del menú**. La foto y la voz solo llenan el borrador: nada cambia hasta guardar. Ajusta el menú a tu gusto; es compartido y lo verán los siguientes revisores.
 
 **Casos que puedes revisar:** un QR sin pagar pasa a «Vencido» a los 6 minutos; **Efectivo** y **Transferencia** anotan la venta sin verificarla; «Otro monto» mayor a $50 y un 4.º cobro vivo se rechazan con mensaje.
 
