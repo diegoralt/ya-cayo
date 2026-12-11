@@ -242,3 +242,23 @@ test('cashier.html: sign-in uses PKCE; a code with another state is never exchan
   assert.deepEqual([calls.length, store.pkce, replaced], [sent, undefined, 1]);
   assert.equal(els.loginerr.textContent, 'No se pudo entrar. Inténtalo de nuevo.');
 });
+
+test('cashier.html: a 401 or no_merchant answer signs out, and the reloaded page starts without a cart', async () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  const code = html.slice(html.indexOf("let token = ''; try"), html.indexOf('// Three tabs;'));
+  const restore = html.slice(html.indexOf('try { if (!token) sessionStorage'), html.indexOf('finishSignIn().catch(failSignIn);\nshow()'));
+  for (const [status, body, notice] of [[401, {}, 'Tu sesión terminó. Entra de nuevo.'], [403, { code: 'no_merchant', error: 'Sin negocio' }, 'Sin negocio']]) {
+    const store = { token: 'T', cart: '{"qty":{"cafe":1}}' }, els = {};
+    let reloads = 0;
+    const page = () => vm.createContext({
+      $: (id) => (els[id] ??= {}), location: { reload: () => { reloads++; } },
+      sessionStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: (k) => { delete store[k]; } },
+      fetch: async () => ({ ok: false, status, json: async () => body }),
+    });
+    await assert.rejects(vm.runInContext(code + ";api('/orders')", page()), { message: notice });
+    assert.deepEqual([reloads, store.token], [1, undefined]);
+    const next = page();
+    vm.runInContext('let qty = {}, sale, blocked, doubts, proposed, pending, catalogVersion;' + code + restore, next);
+    assert.deepEqual([store.cart, JSON.stringify(vm.runInContext('qty', next)), els.loginerr.textContent], [undefined, '{}', notice]);
+  }
+});
