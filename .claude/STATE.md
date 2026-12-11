@@ -5,10 +5,10 @@
 ## Siguiente acción
 **Nuevo (Diego, 10-dic): varios negocios en el mismo sistema, antes y dentro de la entrega** (`docs/changes/2026-12-10-merchant-accounts/intent.md`, rama `feat/merchant-accounts`). Plan aprobado.
 0. Acceso usable (decisión 13): falta que Diego vea la recuperación y la invitación en español y «Salir».
-1. Seguir `docs/changes/2026-12-10-merchant-accounts/plan.md` en H4. Corte: 13-dic 12:00. Si no está probado, se entrega `114e64f`.
-   - Antes de desplegar H3: revisión de Codex del PR #41 (`@codex review`) y sí de Diego (`cdk diff` debe mostrar solo código de la Lambda).
+   - Tras desplegar H4, en el celular: primer acceso, retorno a la caja, «Salir» y luego Atrás, y cancelar en Cognito (si ofrece volver) para ver el aviso.
+1. Seguir `docs/changes/2026-12-10-merchant-accounts/plan.md` en H5. Corte: 13-dic 12:00. Si no está probado, se entrega `114e64f`.
+   - Pruebas de Diego pendientes: la caja carga con su sesión tras H3; si hay un segundo negocio creado antes de H3, repetir `merchant.py add <id> <correo>` (pide el titular).
    - Contrato de H2: `USER#<sub>` = `{merchant}` y `MERCHANT#<id>` = `{on: true}`, sin prefijo; el negocio actual (`""`) también necesita su `MERCHANT#` o recibe 403. Solo `https://pey.drkingsia.com/` inicia sesión. Sesión de 12 h sin renovación.
-   - H4: si Cognito vuelve con `?error=`, limpiar la URL y mostrar el aviso.
    - Antes de entregar (H5): README/instrucciones (aún dicen PIN), escenario de capacidad con dos negocios (decisión 12) y un cobro real de $0.01 con la sesión iniciada.
 2. Antes del primer negocio externo: consultar a legal@pey.mx.
 

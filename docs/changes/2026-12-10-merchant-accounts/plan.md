@@ -35,7 +35,7 @@ Redesplegar `114e64f`: los datos del negocio actual no cambiaron y el PIN vuelve
 - [x] H1 (11-dic) Dos negocios aislados en la misma tabla y los datos actuales intactos · valida: `node --test && sh scripts/py-test.sh`
 - [x] H2 (11-dic) La API de caja solo acepta una identidad asociada · valida: `node --test && sh scripts/py-test.sh`
 - [x] H3 (11-dic) Cobro, webhook, pagador y barrido usan la credencial correcta, con cruces denegados · valida: `node --test && sh scripts/py-test.sh`
-- [ ] H4 (12-dic) Entrada y salida en el celular, sin restos de la sesión anterior · valida: `node --test && sh scripts/py-test.sh`
+- [x] H4 (11-dic) Entrada y salida en el celular, sin restos de la sesión anterior · valida: `node --test && sh scripts/py-test.sh`
 - [ ] H5 (13-dic antes de 12:00) PR revisado, `cdk diff`, despliegue con sí de Diego, smoke, pago real de $0.01 con webhook y recorrido en el celular · valida: manual de Diego
 
 ## Producción

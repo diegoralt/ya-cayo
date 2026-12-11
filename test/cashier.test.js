@@ -200,12 +200,12 @@ test('cashier.html: losing the server disables the four charge buttons until it 
 test('cashier.html: sign-in uses PKCE; a code with another state is never exchanged', async () => {
   const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
   const code = html.slice(html.indexOf('// Sign-in:'), html.indexOf('function label('));
-  const store = {}, calls = [];
-  let sentTo;
+  const store = {}, calls = [], els = {};
+  let sentTo, reloads = 0, replaced = 0;
   const ctx = vm.createContext({
-    $: () => ({}), show() {}, refresh() {}, crypto, btoa, TextEncoder, URLSearchParams, history: { replaceState() {} },
+    $: (id) => (els[id] ??= {}), show() {}, refresh() {}, crypto, btoa, TextEncoder, URLSearchParams, history: { replaceState() { replaced++; } },
     sessionStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: (k) => { delete store[k]; } },
-    location: { origin: 'https://caja', search: '', assign: (u) => { sentTo = new URL(u); } },
+    location: { origin: 'https://caja', search: '', assign: (u) => { sentTo = new URL(u); }, reload: () => { reloads++; } },
     fetch: async (url, init) => { calls.push([url, init]); return { ok: true, json: async () => (url === '/config' ? { authUrl: 'https://auth', clientId: 'c1' } : { access_token: 'T' }) }; },
   });
   const run = (src) => vm.runInContext(src, ctx);
@@ -217,7 +217,7 @@ test('cashier.html: sign-in uses PKCE; a code with another state is never exchan
   assert.equal(sentTo.searchParams.get('lang'), 'es'); // managed login in Spanish
 
   ctx.location.search = '?code=abc&state=forged';
-  await run('finishSignIn()');
+  await run('finishSignIn().catch(failSignIn)');
   assert.equal(calls.filter(([u]) => u.endsWith('/oauth2/token')).length, 0);
   assert.equal(store.pkce, undefined); // single use
 
@@ -230,4 +230,15 @@ test('cashier.html: sign-in uses PKCE; a code with another state is never exchan
   store.cart = '{}';
   await run('signOut()');
   assert.deepEqual([store.token, store.cart, sentTo.pathname], [undefined, undefined, '/logout']);
+
+  ctx.onpageshow({ persisted: false });
+  ctx.onpageshow({ persisted: true }); // restored by «Atrás»
+  assert.equal(reloads, 1);
+
+  store.pkce = JSON.stringify(saved); els.loginerr = {}; replaced = 0;
+  const sent = calls.length;
+  ctx.location.search = `?error=access_denied&error_description=EVIL&state=${saved.state}`;
+  await run('finishSignIn().catch(failSignIn)');
+  assert.deepEqual([calls.length, store.pkce, replaced], [sent, undefined, 1]);
+  assert.equal(els.loginerr.textContent, 'No se pudo entrar. Inténtalo de nuevo.');
 });

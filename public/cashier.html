@@ -227,10 +227,10 @@ async function signIn() {
     code_challenge_method: 'S256', code_challenge: base64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))) }));
 }
 async function finishSignIn() {
-  const q = new URLSearchParams(location.search), code = q.get('code'); if (!code) return;
+  const q = new URLSearchParams(location.search), code = q.get('code'), error = q.has('error'); if (!code && !error) return;
   const saved = JSON.parse(sessionStorage.getItem('pkce') ?? 'null'); sessionStorage.removeItem('pkce');
-  history.replaceState(null, '', '/'); // the code never stays in the address bar or history
-  if (!saved || q.get('state') !== saved.state) return;
+  history.replaceState(null, '', '/'); // neither the code nor Cognito's error stays in the address bar or history
+  if (error || !saved || q.get('state') !== saved.state) throw new Error('sign-in'); // fixed message: the URL text is never shown
   const { authUrl, clientId } = await authConfig();
   const r = await fetch(authUrl + '/oauth2/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ grant_type: 'authorization_code', client_id: clientId, redirect_uri: location.origin + '/', code, code_verifier: saved.verifier }) });
@@ -247,6 +247,8 @@ async function signOut() {
   location.assign(authUrl + '/logout?' + new URLSearchParams({ client_id: clientId, logout_uri: location.origin + '/' }));
 }
 $('signOut').onclick = $('otherAccount').onclick = () => signOut().catch(() => location.reload());
+// «Atrás» can bring the page back from memory with the previous account still painted.
+globalThis.onpageshow = (e) => { if (e.persisted) location.reload(); };
 
 function label(o) {
   if (o.status === 'delivered') return o.duplicate ? 'Entregado + duplicado' : 'Entregado';
