@@ -144,3 +144,23 @@ test('cashier.html: the previous charge no longer dominates; «En espera» bring
   $('espera').children[0].onclick(); // and the QR is one tap away, without touching the account
   assert.equal($('detalle').hidden, false);
 });
+
+// H2: the bottom bar carries the mic and «Cobrar $X con CoDi»; it follows the sale and gives way to a charge on screen.
+test('cashier.html: the bottom bar shows the total to charge, and leaves while a charge is on screen', async () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  const code = html.split('<script type="module">')[1].split('</script>')[0].replace(/^import .*$/m, '');
+  const el = () => ({ children: [], dataset: {}, style: {}, textContent: '', set innerHTML(_) { this.children = []; }, append(...c) { this.children.push(...c); }, setAttribute() {}, scrollIntoView() {}, focus() {} });
+  const fetch = async (url) => ({ ok: true, status: 200, json: async () => (url === '/api/catalog' ? { version: 0, chargeMode: 'live', items: [{ id: 'cafe', name: 'Café', plural: 'Cafés', priceCents: 3000 }] } : url === '/api/orders' ? [] : {}) });
+  const els = {}, $ = (id) => (els[id] ??= el());
+  vm.runInContext(code, vm.createContext({
+    ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window: {}, setInterval() {}, document: { getElementById: $, createElement: el, addEventListener() {} },
+    sessionStorage: { getItem: (k) => (k === 'token' ? '1' : null), setItem() {}, removeItem() {} },
+  }));
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal($('cobrar').hidden, true); // nothing to charge yet
+  assert.match($('agres').children[0].textContent, /toca un producto/i); // the empty state says what to do
+  $('menu').children[0].onclick(); $('menu').children[0].onclick();
+  assert.equal($('cobrar').hidden, false);
+  assert.equal($('cobrar').textContent, 'Cobrar $60.00 con CoDi');
+  assert.equal($('accion').hidden, false);
+});
