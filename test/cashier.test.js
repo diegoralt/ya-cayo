@@ -1,7 +1,7 @@
 import vm from 'node:vm';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseIntent, spokenTotal } from '../public/voice.js';
+import { parseIntent, splitEdits, spokenTotal } from '../public/voice.js';
 import { readFileSync } from 'node:fs';
 
 test('cashier.html: proposals come from POST /api/agent; no rules engine left in the browser', () => {
@@ -152,4 +152,27 @@ test('cashier.html: after a menu photo the first «Guardar» only asks to check 
   assert.match($('estadoCatalogo').textContent, /borra con ✕/);
   $('guardarCatalogo').onclick();
   assert.equal(saved, 1);
+});
+
+test('cashier.html: a phrase that takes out and adds applies every part or none (PR #40)', async () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  const cut = (a, b) => html.slice(html.indexOf(a), html.indexOf(b));
+  const els = {}, $ = (id) => (els[id] ??= { disabled: false, textContent: '', value: '' });
+  let second = 'ok'; // what the server answers for the part that adds
+  const api = async (_, { body }) => {
+    const id = /caf/.test(JSON.parse(body).text) ? 'cafe' : 'pan';
+    if (id === 'pan' && second === 'fail') throw new Error('Sin conexión');
+    return id === 'pan' && second === 'doubt' ? { lines: [], incomplete: true, doubts: ['no reconocí'] } : { lines: [{ id, qty: 1 }], incomplete: false, doubts: [] };
+  };
+  const ctx = vm.createContext({ $, api, parseIntent, splitEdits, catalog: [{ id: 'cafe', name: 'Café' }, { id: 'pan', name: 'Pan' }], paintAgent() {} });
+  const run = (src) => vm.runInContext(src, ctx);
+  run('let qty, ver = 0, proposed = false, notice;' + cut('let doubts = [], blocked', 'function paintAgent') + cut('async function proposeText', "$('agbtn').onclick"));
+  const say = async (answer) => { second = answer; await run('qty = { cafe: 2, pan: 1 }; pending = null; proposeText("quita un café y agrega un pan")'); run('gate()'); return run('JSON.stringify(qty)'); };
+  assert.equal(await say('ok'), '{"cafe":1,"pan":2}');
+  assert.equal($('cobrar').disabled, false);
+  assert.equal(await say('doubt'), '{"cafe":2,"pan":1}');
+  assert.equal(run('pending.title'), 'No cambié nada');
+  assert.equal($('cobrar').disabled, true);
+  assert.equal(await say('fail'), '{"cafe":2,"pan":1}');
+  assert.equal($('err').textContent, 'Sin conexión');
 });
