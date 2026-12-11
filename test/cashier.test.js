@@ -176,3 +176,23 @@ test('cashier.html: a phrase that takes out and adds applies every part or none 
   assert.equal(await say('fail'), '{"cafe":2,"pan":1}');
   assert.equal($('err').textContent, 'Sin conexión');
 });
+
+test('cashier.html: losing the server disables the four charge buttons until it answers again (PR #40)', async () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  const cut = (a, b) => html.slice(html.indexOf(a), html.indexOf(b));
+  const els = {}, $ = (id) => (els[id] ??= { disabled: false });
+  let online = true;
+  const fetch = async () => { if (!online) throw new TypeError('Failed to fetch'); return { ok: true, status: 200, json: async () => [] }; };
+  const ctx = vm.createContext({ $, fetch, catalog: [{}], paintList() {}, paintDetail() {} });
+  const run = (src) => vm.runInContext(src, ctx);
+  run("let pin = '1', orders = [], selId = null, previous = {};" + cut('async function api(', '// Three tabs') + cut('let doubts = [], blocked', 'function paintAgent') + cut('let busy = false', '// The sale id stays'));
+  const off = () => ['cobrar', 'efectivo', 'transferencia', 'chargeManual'].map((id) => $(id).disabled);
+  online = false; await run('refresh()');
+  assert.deepEqual(off(), [true, true, true, true]);
+  await assert.rejects(run("api('/orders')"), /Sin conexión con el servidor/);
+  online = true; await run('refresh()');
+  assert.deepEqual(off(), [false, false, false, false]);
+  online = false; await run('refresh()'); run('pending = { doubts: [] }');
+  online = true; await run('refresh()');
+  assert.deepEqual(off(), [true, true, true, false]); // doubts still block the ticket, not the manual charge
+});
