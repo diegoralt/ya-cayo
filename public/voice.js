@@ -16,6 +16,8 @@ const NOISE = /^(?:eh+|este|pues|bueno|ya|ok|gracias|porfa|mm+|si|quiero|quisier
 function orderBesideMethod(raw, method) {
   const w = String(raw).trim().split(/\s+/), f = w.map(fold), gone = f.map((x) => METHODS[method].test(x) || /\b(?:debito|credito)\b/.test(x));
   const FILL = /^(?:con|en|por|de|la|el|va|a|y|pago|paga|pagar|sera|favor|codigo)$/;
+  // «con una transferencia», «por transferencia bancaria»: words that only dress the method itself.
+  f.forEach((x, i) => { if ((x === 'una' && method === 'transfer' && gone[i + 1]) || (/^bancari[ao]$/.test(x) && gone[i - 1])) gone[i] = true; });
   for (let moved = true; moved;) { moved = false; for (let i = 0; i < w.length; i++) if (!gone[i] && (FILL.test(f[i]) || NOISE.test(f[i])) && (gone[i - 1] || gone[i + 1])) { gone[i] = moved = true; } }
   const rest = w.filter((_, i) => !gone[i]).join(' ');
   return fold(rest).split(' ').every((x) => !x || NOISE.test(x) || FILL.test(x)) ? null : rest;
