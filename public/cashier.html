@@ -186,13 +186,14 @@
   <button type="button" id="t-products">Productos</button>
 </nav>
 <script type="module">
-import { parseIntent, spokenTotal, parseCatalogCommand } from '/voice.js';
+import { parseIntent, splitEdits, spokenTotal, parseCatalogCommand } from '/voice.js';
 const $ = (id) => document.getElementById(id);
 const pesos = (c) => '$' + (c / 100).toFixed(2);
 let pin = ''; try { pin = sessionStorage.getItem('pin') ?? ''; } catch {}
 let orders = [], selId = null, voiceOn = true, previous = {};
 async function api(route, init = {}) {
-  const r = await fetch('/api' + route, { ...init, headers: { 'x-pin': pin, 'content-type': 'application/json', ...init.headers } });
+  const r = await fetch('/api' + route, { ...init, headers: { 'x-pin': pin, 'content-type': 'application/json', ...init.headers } })
+    .catch(() => { throw new Error('Sin conexión con el servidor. Revisa la señal e inténtalo de nuevo.'); }); // never the browser's «Failed to fetch»
   // A 429 is the PIN limiter only if it carries our «error»; API Gateway's throttling 429 is a transient failure.
   if (r.status === 401 || (r.status === 429 && (await r.clone().json().catch(() => ({}))).error)) { pin = ''; try { sessionStorage.removeItem('pin'); } catch {} $('loginerr').textContent = r.status === 429 ? 'Demasiados intentos. Espera un minuto.' : 'PIN incorrecto. Inténtalo de nuevo.'; show(); $('pin').value = ''; $('pin').focus(); throw new Error('PIN rechazado'); }
   const d = await r.json().catch(() => ({}));
@@ -280,18 +281,17 @@ function paintDetail() {
   $('conciliar').hidden = !(n === 'Esperando' || n === 'Vencido' || n === 'Pago tardío');
   $('porCaja').hidden = o.status !== 'pending' || !!o.manual_method || o.attempt.startsWith('wc-') || failed;
 }
-let failed = false;
 let busy = false; // una consulta a la vez: evita que una respuesta lenta pise a otra más nueva
 async function refresh() {
   if (!pin || busy) return;
-  busy = true;
+  busy = true; const was = failed;
   try {
     if (!catalog.length) await loadCatalog();
     orders = await api('/orders'); failed = false;
     for (const o of orders) { if (previous[o.id] === 'pending' && o.status === 'paid') speak('Ya cayó el pago de ' + pesos(o.amount_cents).replace('$', '') + ' pesos'); previous[o.id] = o.status; }
     if (selId == null && orders[0]) selId = orders[0].id;
     paintList(); paintDetail();
-  } catch (e) { if (pin) { failed = true; paintDetail(); } } finally { busy = false; }
+  } catch (e) { if (pin) { failed = true; paintDetail(); } } finally { busy = false; if (failed !== was) gate(); } // only on a change: a charge in flight keeps its buttons off
 }
 
 // The sale id stays with the cart until it is charged or emptied, whatever the method: a retry or a lost response never makes
@@ -413,8 +413,8 @@ function paintLabel() {
 }
 // `blocked`: the account itself needs a look (edited, or prices changed) until «Confirmar ticket». `pending`: a doubtful
 // proposal, which changed nothing, until the next one, a tap on a product, «Descartar» or «Vaciar». Both block the charge.
-let doubts = [], blocked = false, pending = null;
-const gate = () => { for (const b of ['cobrar', 'efectivo', 'transferencia']) $(b).disabled = blocked || !!pending; };
+let doubts = [], blocked = false, pending = null, failed = false; // failed: no answer from the server
+const gate = () => { for (const b of ['cobrar', 'efectivo', 'transferencia', 'chargeManual']) $(b).disabled = failed || (b !== 'chargeManual' && (blocked || !!pending)); };
 // A proposal adds to (sign 1) or takes out of (sign -1) the account, whole or not at all; it never replaces it.
 function mergeLines(cur, p, sign, nameOf) {
   const next = { ...cur }, found = p.lines.map((l) => `${l.qty} ${nameOf(l.id, l.qty)}`).join(', '), problems = [];
@@ -606,12 +606,19 @@ $('guardarCatalogo').onclick = () => {
 // Returns the proposal, or null if it failed or the ticket changed meanwhile.
 async function proposeText(text) {
   const b = $('agbtn'), mine = ++ver; // any later edit bumps ver: this response then no longer applies
-  const say = parseIntent(text, 'edit'), sign = say.kind === 'remove' ? -1 : 1;
+  const parts = splitEdits(text);
   b.disabled = true; $('err').textContent = ''; $('agentStatus').textContent = 'Pensando…';
   try {
-    const p = await api('/agent', { method: 'POST', body: JSON.stringify({ text: say.text }) });
-    if (mine !== ver) { $('agentStatus').textContent = 'Se descartó la propuesta: el ticket cambió mientras se pensaba. Vuelve a proponer si la quieres.'; return null; }
-    const m = mergeLines(qty, p, sign, (id, n) => { const i = catalog.find((x) => x.id === id); return i ? ((n > 1 && i.plural) || i.name).toLowerCase() : 'producto'; });
+    const nameOf = (id, n) => { const i = catalog.find((x) => x.id === id); return i ? ((n > 1 && i.plural) || i.name).toLowerCase() : 'producto'; };
+    let p = { lines: [] }, m = { next: qty };
+    if (!parts?.length) m = { pending: { title: 'No cambié nada', doubts: ['di menos cambios a la vez'] } };
+    else for (const part of parts) { // in order, on a copy of the account: all of the parts or none
+      const say = parseIntent(part, 'edit');
+      p = await api('/agent', { method: 'POST', body: JSON.stringify({ text: say.text }) });
+      if (mine !== ver) { $('agentStatus').textContent = 'Se descartó la propuesta: el ticket cambió mientras se pensaba. Vuelve a proponer si la quieres.'; return null; }
+      m = mergeLines(m.next, p, say.kind === 'remove' ? -1 : 1, nameOf);
+      if (m.pending) { if (parts.length > 1) m.pending.title = 'No cambié nada'; break; }
+    }
     notice = p.notice; pending = m.pending ?? null; if (m.next) { qty = m.next; proposed = true; $('agtxt').value = ''; } // added once: the phrase must not be added again
     $('agentStatus').textContent = ''; paintAgent(); return p;
   } catch (e) { $('agentStatus').textContent = ''; $('err').textContent = e.message; return null; } finally { b.disabled = false; }
