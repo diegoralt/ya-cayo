@@ -136,3 +136,10 @@ test('voice flow: if the total or the question cannot be spoken, nothing is char
   assert.deepEqual((await run(true, ['un café', 'un pastel', 'efectivo', 'confirmo'])).charges, []);
   assert.deepEqual((await run(true, ['un café', 'un pan y en efectivo', 'cancela'])).charges, []);
 });
+
+test('save step: repeats still save; a near miss is asked again instead of being read as a change', () => {
+  for (const s of ['guarda los cambios guarda los cambios', 'Guardar el cambio.', 'ok guarda cambios']) assert.equal(parseIntent(s, 'save').kind, 'save', s);
+  for (const s of ['guarda los campos', 'los cambios', 'sí']) assert.equal(parseIntent(s, 'save').kind, 'unknown', s);
+  assert.equal(parseIntent('no guardes los cambios', 'save').kind, 'cancel');
+  assert.equal(parseIntent('sube el café a 30', 'save').kind, 'text');
+});

@@ -538,6 +538,7 @@ async function confirmSave() {
     if (cancelled) return;
     const asked = Date.now(), heard = await listen(15000, 'estadoCatalogo'), c = parseIntent(heard, 'save');
     if (cancelled) return;
+    $('estadoCatalogo').textContent = heard ? `Oí: «${heard}»` : 'No te escuché.'; // seen on screen: why it did or did not save
     if (c.kind === 'save') {
       if (Date.now() - asked > 15000 || draftSnapshot() !== before) return end('No guardé: pasó mucho tiempo o cambió el borrador.');
       return end((await saveCatalog()) ? 'Guardado.' : `No se pudo guardar: ${$('estadoCatalogo').textContent}`);

@@ -23,9 +23,12 @@ export function parseIntent(raw, step) {
   }
   if (t.length < 2) return { kind: 'noise' };
   if (step === 'save') { // only the phrase saves; another change may be dictated instead
-    if (/^(?:si )?guarda(?:r|me)? (?:los )?cambios(?: por favor)?$/.test(t)) return { kind: 'save' };
+    // Phones sometimes repeat the phrase or hear «el cambio»; anything else around it still does not save.
+    if (/^(?:(?:si|ok|y) )?(?:guarda(?:r|me)? (?:(?:los|el) )?cambios?(?: por favor)?(?: |$))+$/.test(t)) return { kind: 'save' };
     if (/^(no|cancela\w*|olvidalo)\b/.test(t)) return { kind: 'cancel' };
-    return /^(si|ok|dale|va|confirmo|guarda\w*)$/.test(t) ? { kind: 'unknown' } : asOrder(raw);
+    // A short phrase that sounds like the order to save is asked again, not read as another change.
+    const nearly = t.split(' ').length <= 5 && /\b(guarda\w*|cambios)\b/.test(t);
+    return nearly || /^(si|ok|dale|va|confirmo)$/.test(t) ? { kind: 'unknown' } : asOrder(raw);
   }
   if (step === 'next') { // «¿algo más o cómo paga?»
     if (/\b(cancela\w*|olvidalo)\b/.test(t)) return { kind: 'cancel' };
