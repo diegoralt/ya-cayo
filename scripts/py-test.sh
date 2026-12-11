@@ -7,7 +7,8 @@
 set -eu
 if [ "${1:-}" = "--smoke" ]; then
   URL="${2:?uso: sh scripts/py-test.sh --smoke <url>}"
-  for check in /health=200 /=200 /api/orders=401; do
+  # /api/payment/…=404 comes from the Lambda: a 401 would mean the sign-in covers the payer route.
+  for check in /health=200 /=200 /config=200 /api/orders=401 /api/payment/smoke-check=404; do
     path=${check%=*}
     got=$(curl -s -o /dev/null -w '%{http_code}' --max-time 35 "${URL%/}$path") || got="error de curl $?"
     echo "$path -> $got"

@@ -9,7 +9,7 @@ test('cashier.html: one sale id per cart, and a changed catalog is reviewed befo
   const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
   const code = html.split('<script type="module">')[1].split('</script>')[0].replace(/^import .*$/m, '');
   const el = () => ({ children: [], dataset: {}, style: {}, textContent: '', set innerHTML(_) { this.children = []; }, append(...c) { this.children.push(...c); }, setAttribute() {}, scrollIntoView() {} });
-  const store = { pin: '1' }, sent = [];
+  const store = { token: '1' }, sent = [];
   let version = 0, next = null;
   const fetch = async (url, init) => {
     const reply = (status, d) => ({ ok: status < 300, status, json: async () => d });
@@ -20,7 +20,7 @@ test('cashier.html: one sale id per cart, and a changed catalog is reviewed befo
   const boot = async () => {
     const els = {}, $ = (id) => (els[id] ??= el());
     vm.runInContext(code, vm.createContext({
-      ...voice, fetch, crypto, navigator: {}, window: {}, setInterval() {}, document: { getElementById: $, createElement: el, addEventListener() {} },
+      ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window: {}, setInterval() {}, document: { getElementById: $, createElement: el, addEventListener() {} },
       sessionStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: (k) => { delete store[k]; } },
     }));
     await new Promise((r) => setTimeout(r, 20));

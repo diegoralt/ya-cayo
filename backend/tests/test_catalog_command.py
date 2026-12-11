@@ -3,7 +3,7 @@ import json
 import unittest
 
 from agent import Agent, command_body, max_cost_microusd, validate_changes
-from helpers import FakePey, new_db
+from helpers import claims, FakePey, new_db
 from router import make_handler
 from test_webhook import SECRET
 
@@ -41,15 +41,15 @@ class Command(unittest.TestCase):
             sent.append(json.loads(body))
             return 200, json.dumps({"choices": [{"message": {"content": answer(GOOD)}, "finish_reason": "stop"}]}).encode()
 
-        def post(h, body, pin="1234"):
-            r = h({"requestContext": {"http": {"method": "POST", "path": "/api/catalog/command", "sourceIp": "203.0.113.7"}},
-                   "rawPath": "/api/catalog/command", "headers": {"x-pin": pin}, "body": json.dumps(body)}, None)
+        def post(h, body, sub="owner"):
+            r = h({"requestContext": {"http": {"method": "POST", "path": "/api/catalog/command", "sourceIp": "203.0.113.7"}, **claims(sub)},
+                   "rawPath": "/api/catalog/command", "headers": {}, "body": json.dumps(body)}, None)
             return r["statusCode"], json.loads(r["body"])
 
         ai = Agent(db, {"model": "m", "daily": 400, "max_call": 200}, lambda: "k", send=send)
-        h = make_handler(db, FakePey(), SECRET, "1234", agent=ai)
+        h = make_handler(db, FakePey(), SECRET, agent=ai)
         ok = {"text": TEXT, "items": ROWS}
-        self.assertEqual(post(h, ok, pin="0000")[0], 401)
+        self.assertEqual(post(h, ok, sub="")[0], 401)
         for body in ({"text": "x" * 301, "items": ROWS}, {"text": TEXT}, {"text": TEXT, "items": ROWS * 16},
                      {"text": TEXT, "items": [{"name": "a", "priceCents": 1.5}]}):
             self.assertEqual(post(h, body)[0], 400, body)
@@ -59,7 +59,7 @@ class Command(unittest.TestCase):
         self.assertIsNone(db.get("CATALOG"))
         self.assertEqual(post(h, ok)[0], 200)
         self.assertEqual((post(h, ok)[0], len(sent)), (503, 2))  # the daily budget is shared with the capture
-        self.assertEqual(post(make_handler(db, FakePey(), SECRET, "1234"), ok)[0], 503)
+        self.assertEqual(post(make_handler(db, FakePey(), SECRET), ok)[0], 503)
 
 
 if __name__ == "__main__":

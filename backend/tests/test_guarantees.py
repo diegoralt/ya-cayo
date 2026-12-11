@@ -7,8 +7,8 @@ import unittest
 from botocore.exceptions import ClientError
 
 import core
-from core import (adjust, apply_transactions, count_deliveries, count_failure, create_order, deliver, get_order,
-                  is_event_processed, order_view, refund_attempt, release, reserve, reserve_spend)
+from core import (adjust, apply_transactions, count_deliveries, create_order, deliver, get_order,
+                  is_event_processed, order_view, release, reserve, reserve_spend)
 from helpers import FakePey, LostResponse, new_db, once_before_tx, paid
 from reconciliation import handle_webhook, reconcile_on_read, sweep
 from router import make_handler
@@ -63,7 +63,7 @@ class Guarantees(unittest.TestCase):
         v = order_view(self.db, r["id"])
         self.assertEqual((v["status"], [t["classification"] for t in v["transactions"]]), ("pending", ["extra"]))
         self.assertFalse(deliver(self.db, r["id"])["ok"])
-        h = make_handler(self.db, FakePey(), SECRET, "1234", log=lambda m: None)
+        h = make_handler(self.db, FakePey(), SECRET, log=lambda m: None)
         body = json.loads(h({"requestContext": {"http": {"method": "GET", "path": f"/api/payment/{v['token']}", "sourceIp": "x"}}})["body"])
         self.assertEqual((body["paidAtCounter"], body["qrImage"], body["qrString"]), (True, None, None))
 
@@ -247,12 +247,8 @@ class Guarantees(unittest.TestCase):
         self.assertTrue(release(self.db, "recon:1", new))
         self.assertTrue(reserve(self.db, "recon:1", 30, now=NOW + 31))
 
-    # ventanas PIN/presupuesto con TTL aún presente
-    def test_pin_and_budget_windows_expire_while_item_still_present(self):
-        self.assertEqual(count_failure(self.db, "1.2.3.4", 60, now=NOW), (1, NOW + 60))
-        self.assertEqual(count_failure(self.db, "1.2.3.4", 60, now=NOW + 59)[0], 2)
-        self.assertGreater(int(self.db.get("LIMIT#pin:1.2.3.4")["ttl"]), NOW + 60)  # TTL has not deleted it
-        self.assertEqual(count_failure(self.db, "1.2.3.4", 60, now=NOW + 60), (1, NOW + 120))  # business clock resets
+    # ventana de presupuesto con TTL aún presente
+    def test_budget_window_expires_while_item_still_present(self):
         self.assertTrue(reserve_spend(self.db, "spend", 100, 100, 3600, now=NOW))
         self.assertFalse(reserve_spend(self.db, "spend", 1, 100, 3600, now=NOW + 3599))
         self.assertTrue(reserve_spend(self.db, "spend", 100, 100, 3600, now=NOW + 3600))
@@ -335,20 +331,6 @@ class Guarantees(unittest.TestCase):
         self.db.update("LIMIT#spend", "SET #value = :v", v=90)
         racer = lambda: reserve_spend(self.db, "spend", 10, 100, 3600, now=NOW)  # noqa: E731
         self.assertEqual(sorted(burst(2, lambda _: racer())), [False, True])
-
-    # PIN en ráfaga y devolución en ventana vieja
-    def test_pin_burst_and_refund_in_old_window(self):
-        ns = burst(12, lambda _: count_failure(self.db, "9.9.9.9", 60, now=NOW)[0])
-        self.assertEqual(sorted(ns), list(range(1, 13)))  # each attempt reserved exactly one slot
-        refund_attempt(self.db, "9.9.9.9", NOW + 60)
-        self.assertEqual(count_failure(self.db, "9.9.9.9", 60, now=NOW)[0], 12)
-        n, until = count_failure(self.db, "9.9.9.9", 60, now=NOW + 60)  # new window
-        refund_attempt(self.db, "9.9.9.9", NOW + 60)  # a refund from the old window
-        self.assertEqual(count_failure(self.db, "9.9.9.9", 60, now=NOW + 61), (n + 1, until))
-        refund_attempt(self.db, "9.9.9.9", until)
-        refund_attempt(self.db, "9.9.9.9", until)
-        refund_attempt(self.db, "9.9.9.9", until)
-        self.assertEqual(int(self.db.get("LIMIT#pin:9.9.9.9")["value"]), 0)  # never below zero
 
 
 if __name__ == "__main__":

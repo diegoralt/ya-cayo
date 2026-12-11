@@ -19,6 +19,6 @@ Pagos reales de $0.01 confirmados por consulta a pey en AWS (6-dic), por webhook
 
 **Alcance:** una instancia con un único titular (CLABE de prueba de los organizadores; el titular se muestra en la demo); cada comercio despliega la suya con su propia cuenta y API key. Sin reembolso por API.
 
-**Acceso:** https://pey.drkingsia.com; PIN de la caja en el formulario de entrega.
+**Acceso:** https://pey.drkingsia.com; entrada con correo y contraseña, en el formulario de entrega.
 
 **Tecnología:** Python y AWS (Lambda, HTTP API, DynamoDB, CDK), OpenRouter, HTML y JS sin framework. Hecho con Claude Code y Codex.

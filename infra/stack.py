@@ -1,12 +1,15 @@
+import base64
 import shutil
 import tempfile
 from pathlib import Path
 
 import aws_cdk as cdk
 from aws_cdk import aws_apigatewayv2 as apigw
+from aws_cdk import aws_apigatewayv2_authorizers as authorizers
 from aws_cdk import aws_apigatewayv2_integrations as integ
 from aws_cdk import aws_budgets as budgets
 from aws_cdk import aws_certificatemanager as acm
+from aws_cdk import aws_cognito as cognito
 from aws_cdk import aws_dynamodb as ddb
 from aws_cdk import aws_iam as iam
 from aws_cdk import aws_lambda as lambda_
@@ -33,6 +36,22 @@ THROTTLE = {"rate_limit": 2, "burst_limit": 10}  # cost guard: bounds requests r
 DOMAIN = "pey.drkingsia.com"  # DNS lives in Cloudflare (DNS only); Diego points the CNAME at the CnameTarget output.
 
 
+def login_style():
+    """The cashier's colors (public/cashier.html) on Cognito's sign-in pages; anything not set keeps Cognito's default."""
+    ink, page, pink, dark_pink, white = "1d1a2fff", "e9e6f2ff", "d6246eff", "a8174fff", "ffffffff"
+    button = lambda color: {"backgroundColor": color, "textColor": white}
+    return {
+        "categories": {"global": {"colorSchemeMode": "LIGHT"}},
+        "components": {
+            "pageBackground": {"image": {"enabled": False}, "lightMode": {"color": page}},
+            "form": {"logo": {"enabled": True}},
+            "pageText": {"lightMode": {"headingColor": ink}},
+            "primaryButton": {"lightMode": {"defaults": button(pink), "hover": button(dark_pink), "active": button(dark_pink)}},
+        },
+        "componentClasses": {"link": {"lightMode": {"defaults": {"textColor": dark_pink}, "hover": {"textColor": ink}}}},
+    }
+
+
 class YaCayoStack(cdk.Stack):
     def __init__(self, scope: Construct, id: str, **kw) -> None:
         super().__init__(scope, id, **kw)
@@ -54,6 +73,38 @@ class YaCayoStack(cdk.Stack):
             removal_policy=cdk.RemovalPolicy.RETAIN,  # money records survive `cdk destroy`; provisioned capacity bills hourly even idle (free only within 25/25 per account)
         )
 
+        # Cashier sign-in. Accounts are created only by an administrator; Cognito's managed login does email + password
+        # and recovery, in Spanish (`lang=es`, sent by the cashier page). ESSENTIALS (required by it): free up to 10k monthly users.
+        users = cognito.UserPool(
+            self, "Users", self_sign_up_enabled=False, sign_in_aliases=cognito.SignInAliases(email=True),
+            auto_verify=cognito.AutoVerifiedAttrs(email=True), account_recovery=cognito.AccountRecovery.EMAIL_ONLY,
+            feature_plan=cognito.FeaturePlan.ESSENTIALS, removal_policy=cdk.RemovalPolicy.RETAIN,
+            user_invitation=cognito.UserInvitationConfig(
+                email_subject="Tu acceso a la caja de Ya Cayó",
+                email_body=f"Entra en https://{DOMAIN}/ con tu correo ({{username}}) y esta contraseña temporal: {{####}}<br>"
+                           "Al entrar te pedirá elegir una contraseña nueva."),
+            user_verification=cognito.UserVerificationConfig(  # also the password recovery code
+                email_subject="Tu código de Ya Cayó", email_body="Tu código para la caja de Ya Cayó es {####}"),
+        )
+        # Domain prefixes are global per region: a piece of the stack id keeps ours unique without the account id.
+        suffix = cdk.Fn.select(0, cdk.Fn.split("-", cdk.Fn.select(2, cdk.Fn.split("/", self.stack_id))))
+        login = users.add_domain("Login", cognito_domain=cognito.CognitoDomainOptions(domain_prefix=f"yacayo-{suffix}"),
+                                 managed_login_version=cognito.ManagedLoginVersion.NEWER_MANAGED_LOGIN)
+        home = f"https://{DOMAIN}/"  # the only callback: the execute-api URL cannot sign in
+        web = users.add_client(
+            "Web", generate_secret=False, prevent_user_existence_errors=True,
+            access_token_validity=cdk.Duration.hours(12),  # one shift; the page keeps no refresh token
+            o_auth=cognito.OAuthSettings(flows=cognito.OAuthFlows(authorization_code_grant=True),
+                                         scopes=[cognito.OAuthScope.OPENID], callback_urls=[home], logout_urls=[home]),
+        )
+        # Without a style for the client, managed login serves an error page.
+        cognito.CfnManagedLoginBranding(
+            self, "LoginStyle", user_pool_id=users.user_pool_id, client_id=web.user_pool_client_id, settings=login_style(),
+            assets=[cognito.CfnManagedLoginBranding.AssetTypeProperty(
+                category="FORM_LOGO", color_mode="LIGHT", extension="SVG",
+                bytes=base64.b64encode((ROOT / "infra" / "logo.svg").read_bytes()).decode())],
+        )
+
         log_group = logs.LogGroup(self, "RouterLogs", retention=logs.RetentionDays.ONE_WEEK, removal_policy=cdk.RemovalPolicy.DESTROY)
         # One function for the HTTP API and the scheduled sweep (backend/router.py). Timeout under the 30 s HTTP API cap:
         # worst case is a pey create (15 s) or a read budget (8 s) plus one pey query (12 s).
@@ -71,17 +122,24 @@ class YaCayoStack(cdk.Stack):
             # Amounts in micro-USD: 200 reserved per call (a full 30-product catalog fits), 100000 (US$0.10) per 24 h.
             environment={"TABLE_NAME": table.table_name, "SSM_PREFIX": SSM_PREFIX, "AGENT_MODEL": "mistralai/mistral-nemo",
                          "AGENT_DAILY_BUDGET_MICROUSD": "100000", "AGENT_MAX_CALL_MICROUSD": "200",
-                         "HOLDER_NAME": holder.value_as_string},
+                         "HOLDER_NAME": holder.value_as_string,
+                         "COGNITO_URL": login.base_url(), "COGNITO_CLIENT_ID": web.user_pool_client_id},
         )
         table.grant_read_write_data(fn)
-        # SecureString with the AWS managed key aws/ssm: no kms:Decrypt grant needed. Names: pey-api-key, webhook-secret, pin; optional: store-secret, openrouter-api-key.
+        # SecureString with the AWS managed key aws/ssm: no kms:Decrypt grant needed. Names: pey-api-key, webhook-secret; optional: store-secret, openrouter-api-key.
         fn.add_to_role_policy(iam.PolicyStatement(
             actions=["ssm:GetParameter", "ssm:GetParameters"],
             resources=[self.format_arn(service="ssm", resource="parameter", resource_name=SSM_PREFIX.strip("/") + "/*")],
         ))
 
-        api = apigw.HttpApi(self, "Api", create_default_stage=False,
-                            default_integration=integ.HttpLambdaIntegration("RouterInt", fn))  # $default route: the router owns 404s
+        router = integ.HttpLambdaIntegration("RouterInt", fn)
+        api = apigw.HttpApi(self, "Api", create_default_stage=False, default_integration=router)  # $default: the router owns 404s
+        # Cashier API behind the JWT; the router also demands the claims, so $default cannot get around it.
+        api.add_routes(path="/api/{proxy+}", methods=[apigw.HttpMethod.ANY], integration=router,
+                       authorizer=authorizers.HttpUserPoolAuthorizer("Cashier", users, user_pool_clients=[web]))
+        # Payer (token) and store (signature) have no user.
+        api.add_routes(path="/api/payment/{token}", methods=[apigw.HttpMethod.GET], integration=router)
+        api.add_routes(path="/api/store", methods=[apigw.HttpMethod.POST], integration=router)
         # Regional custom domain without mapping key (a key would prefix every path). The execute-api URL stays on: plugin and rollback use it.
         domain = apigw.DomainName(self, "Domain", domain_name=DOMAIN, certificate=acm.Certificate.from_certificate_arn(self, "Cert", cert_arn.value_as_string))
         stage = apigw.HttpStage(self, "Stage", http_api=api, stage_name="$default", auto_deploy=True, throttle=apigw.ThrottleSettings(**THROTTLE),
@@ -113,4 +171,6 @@ class YaCayoStack(cdk.Stack):
         )
 
         cdk.CfnOutput(self, "ApiUrl", value=stage.url)
+        cdk.CfnOutput(self, "UserPoolId", value=users.user_pool_id)  # both read by scripts/merchant.py
+        cdk.CfnOutput(self, "TableName", value=table.table_name)
         cdk.CfnOutput(self, "CnameTarget", value=domain.regional_domain_name)

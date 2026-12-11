@@ -185,7 +185,7 @@ test('cashier.html: losing the server disables the four charge buttons until it 
   const fetch = async () => { if (!online) throw new TypeError('Failed to fetch'); return { ok: true, status: 200, json: async () => [] }; };
   const ctx = vm.createContext({ $, fetch, catalog: [{}], paintList() {}, paintDetail() {} });
   const run = (src) => vm.runInContext(src, ctx);
-  run("let pin = '1', orders = [], selId = null, previous = {};" + cut('async function api(', '// Three tabs') + cut('let doubts = [], blocked', 'function paintAgent') + cut('let busy = false', '// The sale id stays'));
+  run("let token = '1', orders = [], selId = null, previous = {};" + cut('async function api(', '// Three tabs') + cut('let doubts = [], blocked', 'function paintAgent') + cut('let busy = false', '// The sale id stays'));
   const off = () => ['cobrar', 'efectivo', 'transferencia', 'chargeManual'].map((id) => $(id).disabled);
   online = false; await run('refresh()');
   assert.deepEqual(off(), [true, true, true, true]);
@@ -195,4 +195,70 @@ test('cashier.html: losing the server disables the four charge buttons until it 
   online = false; await run('refresh()'); run('pending = { doubts: [] }');
   online = true; await run('refresh()');
   assert.deepEqual(off(), [true, true, true, false]); // doubts still block the ticket, not the manual charge
+});
+
+test('cashier.html: sign-in uses PKCE; a code with another state is never exchanged', async () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  const code = html.slice(html.indexOf('// Sign-in:'), html.indexOf('function label('));
+  const store = {}, calls = [], els = {};
+  let sentTo, reloads = 0, replaced = 0;
+  const ctx = vm.createContext({
+    $: (id) => (els[id] ??= {}), show() {}, refresh() {}, crypto, btoa, TextEncoder, URLSearchParams, history: { replaceState() { replaced++; } },
+    sessionStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: (k) => { delete store[k]; } },
+    location: { origin: 'https://caja', search: '', assign: (u) => { sentTo = new URL(u); }, reload: () => { reloads++; } },
+    fetch: async (url, init) => { calls.push([url, init]); return { ok: true, json: async () => (url === '/config' ? { authUrl: 'https://auth', clientId: 'c1' } : { access_token: 'T' }) }; },
+  });
+  const run = (src) => vm.runInContext(src, ctx);
+  run("let token = '';" + code);
+  await run('signIn()');
+  const saved = JSON.parse(store.pkce);
+  const sha = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(saved.verifier))).toString('base64url');
+  assert.deepEqual([sentTo.pathname, sentTo.searchParams.get('code_challenge'), sentTo.searchParams.get('state')], ['/oauth2/authorize', sha, saved.state]);
+  assert.equal(sentTo.searchParams.get('lang'), 'es'); // managed login in Spanish
+
+  ctx.location.search = '?code=abc&state=forged';
+  await run('finishSignIn().catch(failSignIn)');
+  assert.equal(calls.filter(([u]) => u.endsWith('/oauth2/token')).length, 0);
+  assert.equal(store.pkce, undefined); // single use
+
+  store.pkce = JSON.stringify(saved);
+  ctx.location.search = `?code=abc&state=${saved.state}`;
+  await run('finishSignIn()');
+  assert.equal(calls.at(-1)[1].body.get('code_verifier'), saved.verifier);
+  assert.equal(store.token, 'T');
+
+  store.cart = '{}';
+  await run('signOut()');
+  assert.deepEqual([store.token, store.cart, sentTo.pathname], [undefined, undefined, '/logout']);
+
+  ctx.onpageshow({ persisted: false });
+  ctx.onpageshow({ persisted: true }); // restored by «Atrás»
+  assert.equal(reloads, 1);
+
+  store.pkce = JSON.stringify(saved); els.loginerr = {}; replaced = 0;
+  const sent = calls.length;
+  ctx.location.search = `?error=access_denied&error_description=EVIL&state=${saved.state}`;
+  await run('finishSignIn().catch(failSignIn)');
+  assert.deepEqual([calls.length, store.pkce, replaced], [sent, undefined, 1]);
+  assert.equal(els.loginerr.textContent, 'No se pudo entrar. Inténtalo de nuevo.');
+});
+
+test('cashier.html: a 401 or no_merchant answer signs out, and the reloaded page starts without a cart', async () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  const code = html.slice(html.indexOf("let token = ''; try"), html.indexOf('// Three tabs;'));
+  const restore = html.slice(html.indexOf('try { if (!token) sessionStorage'), html.indexOf('finishSignIn().catch(failSignIn);\nshow()'));
+  for (const [status, body, notice] of [[401, {}, 'Tu sesión terminó. Entra de nuevo.'], [403, { code: 'no_merchant', error: 'Sin negocio' }, 'Sin negocio']]) {
+    const store = { token: 'T', cart: '{"qty":{"cafe":1}}' }, els = {};
+    let reloads = 0;
+    const page = () => vm.createContext({
+      $: (id) => (els[id] ??= {}), location: { reload: () => { reloads++; } },
+      sessionStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: (k) => { delete store[k]; } },
+      fetch: async () => ({ ok: false, status, json: async () => body }),
+    });
+    await assert.rejects(vm.runInContext(code + ";api('/orders')", page()), { message: notice });
+    assert.deepEqual([reloads, store.token], [1, undefined]);
+    const next = page();
+    vm.runInContext('let qty = {}, sale, blocked, doubts, proposed, pending, catalogVersion;' + code + restore, next);
+    assert.deepEqual([store.cart, JSON.stringify(vm.runInContext('qty', next)), els.loginerr.textContent], [undefined, '{}', notice]);
+  }
 });

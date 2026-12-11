@@ -1,29 +1,31 @@
 """HTTP API v2 router for the cashier/payer API (port of src/server.js over core.py).
 Contracts: test/contracts/http.json. /api/agent: agent.py (rules without configuration or key). Pages: only /, /pay/<token> and /voice.js.
-The IP comes only from requestContext.http.sourceIp (API Gateway sets it; client headers are forgeable)."""
+Cashier identity: only the `sub` of the JWT that API Gateway verified (requestContext.authorizer), looked up in
+USER#<sub> -> MERCHANT#<id> (both without merchant prefix). Headers and bodies never choose a merchant.
+Public routes name it: /webhook/<id> and /pay/<id>.<token>; without <id> they are the installation's own. Naming one only
+picks whose secret verifies the signature or whose partition holds the token."""
 import base64
 import functools
 import gzip
-import hmac
 import json
 import math
 import os
 import re
 import sys
+import time
 import uuid
 from decimal import Decimal
 from pathlib import Path
 
 from agent import PHOTO_MAX_BYTES, PHOTO_MAX_SIDE, Agent, config_from_env, jpeg_size
 from catalog import CAP_CENTS, MAX_NAME, MAX_PRICE_CENTS, MAX_PRODUCTS, build_ticket, charge_mode_of, clean_catalog, load_catalog, save_catalog, text_too_long
-from core import collect_by_hand, count_failure, create_order, day_cut, deliver, get_order, get_record, metrics, now_sec, \
-    order_by, order_view, qr_image, recent_orders, reconcile, record_sale, refund_attempt
-from reconciliation import handle_webhook, reconcile_marking, reconcile_on_read, sweep
+from core import MAX_MERCHANTS, MERCHANT_ID, collect_by_hand, create_order, day_cut, deliver, get_order, get_record, metrics, now_sec, \
+    order_by, order_view, qr_image, recent_orders, reconcile, record_sale
+from reconciliation import BUDGET_S, handle_webhook, reconcile_marking, reconcile_on_read, sweep
 import store
 
 MAX_BODY = 64 * 1024
 MAX_LIVE = 3
-MAX_FAILURES, WINDOW_S = 10, 60  # PIN: 10 failures per minute per IP
 LISTED = 20  # orders the cashier shows
 BY_HAND = ("cash", "transfer")
 METRICS_TTL_S = 30  # /api/metrics reads both whole partitions; the cashier asks every 2 s
@@ -37,9 +39,10 @@ SECURITY = {
                                "img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
 }
 ATTEMPT = re.compile(r"[\w-]{8,64}", re.ASCII)
-PAYMENT = re.compile(r"/api/payment/([\w-]+)", re.ASCII)
+PAYMENT = re.compile(r"/api/payment/(?:([a-z0-9]{1,12})\.)?([\w-]+)", re.ASCII)
+WEBHOOK = re.compile(r"/webhook(?:/([a-z0-9]{1,12}))?", re.ASCII)
 ORDER = re.compile(r"/api/orders/(\d+)(?:/(deliver|reconcile|manual))?", re.ASCII)
-PAY_PAGE = re.compile(r"/pay/[\w-]+", re.ASCII)
+PAY_PAGE = re.compile(r"/pay/(?:[a-z0-9]{1,12}\.)?[\w-]+", re.ASCII)
 # In the Lambda package the pages sit next to this file (infra/stack.py copies them); in the repo, in ../public.
 _HERE = Path(__file__).resolve().parent
 PUBLIC = _HERE / "public" if (_HERE / "public").is_dir() else _HERE.parent / "public"
@@ -57,6 +60,9 @@ class TooLarge(Exception):
 
 def _resp(code, obj=None, headers=None):
     h = {**SECURITY, **(headers or {})}
+    cognito = os.environ.get("COGNITO_URL")
+    if cognito:  # the page exchanges the sign-in code with Cognito itself
+        h["content-security-policy"] = h["content-security-policy"].replace("connect-src 'self'", f"connect-src 'self' {cognito}")
     if obj is None:
         return {"statusCode": code, "headers": h, "body": ""}
     h["content-type"] = "application/json"
@@ -69,6 +75,8 @@ def _static(method, path):
         return None
     if path == "/health":
         return _resp(200, {"ok": True, "app": "ya-cayo"})
+    if path == "/config":  # public by nature: what the browser needs to start the sign-in
+        return _resp(200, {"authUrl": os.environ.get("COGNITO_URL"), "clientId": os.environ.get("COGNITO_CLIENT_ID")})
     name = "cashier.html" if path == "/" else "pay.html" if PAY_PAGE.fullmatch(path) else "voice.js" if path == "/voice.js" else None
     if not name:
         return None
@@ -114,6 +122,8 @@ def _cashier(db, order_id, o=None):
     v = order_view(db, order_id, now, o=o)
     if v and _live(v, now):
         v["qr_image"] = qr_image(db, v.get("qr_id"))
+    if v and db.prefix:  # the shared link names its merchant; the stored TOKEN# key does not
+        v["token"] = f"{db.prefix[2:-1]}.{v['token']}"
     return v and {**v, "transactions": len(v["transactions"])}
 
 
@@ -144,7 +154,9 @@ def _js_round_cents(amount):
     return math.floor(x + 0.5) if math.isfinite(x) else None
 
 
-def make_handler(db, pey, secret, pin, holder="[titular por declarar]", fee=0.03, charge_mode=None, log=None, store_secret=None, agent=None):
+def make_handler(db, pey, secret, holder="[titular por declarar]", fee=0.03, charge_mode=None, log=None, store_secret=None, agent=None, peers=None):
+    """db: one merchant's view; public routes always serve it. peers(merchant_id) -> that merchant's handler or None."""
+    own, directory = db.prefix[2:-1], db.for_merchant("")
     charge_mode = charge_mode_of(charge_mode)  # unknown = 'test' ($0.01)
     log = log or (lambda m: print(m, file=sys.stderr))
     agent = agent or Agent(db)  # no key: rules
@@ -162,15 +174,22 @@ def make_handler(db, pey, secret, pin, holder="[titular por declarar]", fee=0.03
         r = _static(method, path)
         if r:
             return r
-        if method == "POST" and path == "/webhook":
+        hook = WEBHOOK.fullmatch(path) if method == "POST" else None
+        pay = PAYMENT.fullmatch(path) if method == "GET" else None
+        public = hook or pay
+        if public and (public[1] or "") != own:
+            # Also a switched-off merchant: its issued QRs can still be paid, and the payment must be recorded.
+            mid = public[1]
+            other = peers(mid) if peers and mid and directory.get(f"MERCHANT#{mid}", consistent=False) else None
+            return other(event, context) if other else _resp(404)
+        if hook:
             stale()
             return _resp(handle_webhook(db, pey, secret, _raw(event), headers))
         if method == "POST" and path == "/api/store":  # store server, signed; never behind the cashier PIN
             stale()
             return _resp(*store.handle(db, pey, store_secret, _raw(event), headers))
-        m = PAYMENT.fullmatch(path)
-        if method == "GET" and m:
-            o = order_by(db, f"TOKEN#{m[1]}")
+        if pay:
+            o = order_by(db, f"TOKEN#{pay[2]}")
             if not o:
                 return _resp(404, {"error": "no existe"})
             done = reconcile_on_read(db, pey, [o])  # webhook backup without a background process
@@ -180,15 +199,20 @@ def make_handler(db, pey, secret, pin, holder="[titular por declarar]", fee=0.03
         if not path.startswith("/api/"):
             return _resp(404)
 
-        # Cashier: everything else requires the PIN. Reserve the attempt before checking it.
-        ip, now = http["sourceIp"], now_sec()
-        n, until = count_failure(db, ip, WINDOW_S, now)
-        if n > MAX_FAILURES:
-            refund_attempt(db, ip, until)  # the rejected one verifies nothing and releases its reservation
-            return _resp(429, {"error": "demasiados intentos; espera un minuto"}, {"retry-after": str(max(1, until - now))})
-        if not hmac.compare_digest(headers.get("x-pin", "").encode(), pin.encode()):
-            return _resp(401, {"error": "PIN incorrecto"})
-        refund_attempt(db, ip, until)  # good PIN: not a failure
+        # Cashier: everything else requires a signed-in user of an enabled merchant.
+        claims = ((event["requestContext"].get("authorizer") or {}).get("jwt") or {}).get("claims") or {}
+        if not claims.get("sub"):
+            return _resp(401, {"error": "inicia sesión"})
+        user = directory.get(f"USER#{claims['sub']}", consistent=False) or {}
+        mid = user.get("merchant")  # never defaulted: "" is a real merchant
+        known = isinstance(mid, str) and (mid == "" or MERCHANT_ID.fullmatch(mid))
+        enabled = known and (directory.get(f"MERCHANT#{mid}", consistent=False) or {}).get("on") is True
+        other = peers(mid) if enabled and mid != own and peers else None
+        if other:
+            return other(event, context)
+        if not enabled or mid != own:
+            return _resp(403, {"error": "tu cuenta no tiene un negocio activo", "code": "no_merchant"})
+        now = now_sec()
 
         if method == "GET" and path == "/api/metrics":
             if cached["at"] is None or now - cached["at"] >= METRICS_TTL_S:
@@ -368,7 +392,31 @@ def _key_loader(ssm, name):
     return load
 
 
-_app = None  # {"db", "pey", "http"}; built once per Lambda instance
+def sweep_all(directory, context, now=None, budget_s=BUDGET_S, log=None):
+    """The scheduled sweep for the installation's merchant and every switched-on one, sharing one time budget. Each run
+    starts with a different one, and one that fails does not stop the rest. context(id) -> {"db", "pey"} or None."""
+    now = now or now_sec()
+    log = log or (lambda m: print(m, file=sys.stderr))
+    on = lambda mid: (directory.get(f"MERCHANT#{mid}", consistent=False) or {}).get("on") is True  # noqa: E731
+    ids = [""] + [i["sk"] for i in directory.query("MERCHANTS", consistent=False) if on(i["sk"])][:MAX_MERCHANTS - 1]
+    start = now // 300 % len(ids)  # the schedule runs every 5 min
+    ids = ids[start:] + ids[:start]
+    deadline = time.monotonic() + budget_s
+    for n, mid in enumerate(ids):
+        left = deadline - time.monotonic()
+        if left <= 0:
+            break
+        try:
+            c = context(mid)
+            if c:
+                sweep(c["db"], c["pey"], now, budget_s=left / (len(ids) - n), log=lambda m, who=mid or "-": log(f"[{who}] {m}"))  # order ids repeat across merchants
+        except Exception as e:  # never the message: it could carry credentials
+            log(f"sweep merchant {mid or '-'}: {type(e).__name__}")
+
+
+MERCHANT_TTL_S = 300  # a rotated or deleted credential stops being used within this
+MERCHANT_PARAMS = ("pey-api-key", "webhook-secret", "holder")
+_app = None  # {"db", "http", "context"}; built once per Lambda instance
 
 
 def _load():
@@ -390,10 +438,36 @@ def _load():
         # The AI key is optional and read lazily by the agent with a client of its own that gives up fast: a missing or
         # slow parameter never delays webhook, store, payer or sweep.
         quick = boto3.client("ssm", config=Config(connect_timeout=2, read_timeout=2, retries={"total_max_attempts": 1}))
-        _app = {"db": db, "pey": pey,
-                "http": make_handler(db, pey, get("webhook-secret"), get("pin"), os.environ.get("HOLDER_NAME") or "[titular por declarar]",
-                                     float(os.environ.get("CARD_FEE_RATE", "0.03")), os.environ.get("CHARGE_MODE"),
-                                     store_secret=store_secret, agent=Agent(db, config_from_env(os.environ), _key_loader(quick, p + "openrouter-api-key")))}
+        fee, mode = float(os.environ.get("CARD_FEE_RATE", "0.03")), os.environ.get("CHARGE_MODE")
+        config, ai_key = config_from_env(os.environ), _key_loader(quick, p + "openrouter-api-key")  # one AI key; budgets per merchant
+        loaded = {}  # merchant id -> (expires, context)
+
+        def context(mid):
+            """Another merchant's own database view, pey client and handler; None if any of its parameters is missing:
+            never the installation's. A failed read raises and is not remembered."""
+            if not mid:
+                return {"db": db, "pey": pey}
+            hit = loaded.get(mid)
+            if hit and time.monotonic() < hit[0]:
+                return hit[1]
+            names = [f"{p}merchants/{mid}/{n}" for n in MERCHANT_PARAMS]
+            found = {x["Name"]: x["Value"] for x in ssm.get_parameters(Names=names, WithDecryption=True)["Parameters"]}
+            if len(found) < len(names):
+                return None
+            key, secret, holder = (found[n] for n in names)
+            mdb, mpey = db.for_merchant(mid), PeyClient(key)
+            c = {"db": mdb, "pey": mpey,
+                 "http": make_handler(mdb, mpey, secret, holder, fee, mode, agent=Agent(mdb, config, ai_key))}
+            loaded[mid] = (time.monotonic() + MERCHANT_TTL_S, c)
+            return c
+
+        def peers(mid):
+            c = context(mid)
+            return c and c["http"]
+
+        _app = {"db": db, "context": context,
+                "http": make_handler(db, pey, get("webhook-secret"), os.environ.get("HOLDER_NAME") or "[titular por declarar]",
+                                     fee, mode, store_secret=store_secret, agent=Agent(db, config, ai_key), peers=peers)}
     return _app
 
 
@@ -404,7 +478,7 @@ def handler(event, context):
         if event.get("action") != "sweep":
             raise ValueError("unknown invocation")
         a = _load()
-        sweep(a["db"], a["pey"])
+        sweep_all(a["db"], a["context"])
         return {"ok": True}
     r = _static(event["requestContext"]["http"]["method"], event.get("rawPath") or "")
     return r or _load()["http"](event, context)  # pages and /health answer even before the SSM parameters exist

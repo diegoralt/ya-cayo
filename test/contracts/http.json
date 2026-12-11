@@ -8,28 +8,20 @@
     "Step \"parallel\": n sends n copies at once (\"{i}\" in path/body = 1..n); \"statuses\" = exact count per status code; \"count\" = how many response bodies match \"where\".",
     "Checks: \"status\" exact; \"bodyExcludes\" = raw text must not contain it; \"body\" matching: objects are subsets, arrays match length and each element, \"$absent\" = key missing, \"$any\" = present and not null, {\"$len\": n} = array length, scalars compared as strings (so ids saved from JSON match path segments). \"save\": {var: field} stores body[field]; \"{var}\" in path/body is replaced with it."
   ],
-  "config": { "pin": "1234", "holder": "Titular de prueba", "chargeMode": "live", "agent": "rules", "webhookSecretRaw": "secreto-de-prueba-0123456789abcdef" },
+  "config": { "holder": "Titular de prueba", "chargeMode": "live", "agent": "rules", "webhookSecretRaw": "secreto-de-prueba-0123456789abcdef" },
   "scenarios": [
     {
       "name": "health is public",
-      "steps": [{ "req": { "method": "GET", "path": "/health", "pin": "" }, "status": 200, "body": { "ok": true } }]
+      "steps": [{ "req": { "method": "GET", "path": "/health", "sub": "" }, "status": 200, "body": { "ok": true } }]
     },
     {
-      "name": "no PIN or a wrong PIN: 401 on cashier routes",
+      "name": "no identity: 401; a signed-in user without a merchant: 403",
       "steps": [
-        { "req": { "method": "GET", "path": "/api/orders", "pin": "" }, "status": 401 },
-        { "req": { "method": "GET", "path": "/api/orders", "pin": "mal" }, "status": 401 },
-        { "req": { "method": "GET", "path": "/api/metrics", "pin": "" }, "status": 401 },
-        { "req": { "method": "POST", "path": "/api/orders", "pin": "mal", "body": {} }, "status": 401 },
-        { "req": { "method": "POST", "path": "/api/agent", "pin": "", "body": { "text": "un café" } }, "status": 401 }
-      ]
-    },
-    {
-      "name": "PIN: after 10 failures it blocks with 429 even with the correct PIN",
-      "steps": [
-        { "repeat": 10, "req": { "method": "GET", "path": "/api/metrics", "pin": "mal" }, "status": 401 },
-        { "req": { "method": "GET", "path": "/api/metrics", "pin": "mal" }, "status": 429 },
-        { "req": { "method": "GET", "path": "/api/metrics" }, "status": 429 }
+        { "req": { "method": "GET", "path": "/api/orders", "sub": "" }, "status": 401 },
+        { "req": { "method": "GET", "path": "/api/metrics", "sub": "" }, "status": 401 },
+        { "req": { "method": "POST", "path": "/api/agent", "sub": "", "body": { "text": "un café" } }, "status": 401 },
+        { "req": { "method": "GET", "path": "/api/orders", "sub": "stranger" }, "status": 403, "body": { "code": "no_merchant" } },
+        { "req": { "method": "POST", "path": "/api/orders", "sub": "stranger", "body": {} }, "status": 403 }
       ]
     },
     {
@@ -45,11 +37,11 @@
       ]
     },
     {
-      "name": "the payer sees their charge by token without a PIN and without transactions or internal ids",
+      "name": "the payer sees their charge by token without signing in and without transactions or internal ids",
       "steps": [
         { "req": { "method": "POST", "path": "/api/orders", "body": { "concept": "t", "amount": 1 } }, "status": 201, "save": { "token": "token", "id": "id" } },
-        { "req": { "method": "GET", "path": "/api/payment/{token}", "pin": "" }, "status": 200, "body": { "holder": "Titular de prueba", "amountCents": 100, "status": "pending", "transactions": "$absent", "id": "$absent", "qr_id": "$absent" } },
-        { "req": { "method": "GET", "path": "/api/payment/{id}", "pin": "" }, "status": 404 }
+        { "req": { "method": "GET", "path": "/api/payment/{token}", "sub": "" }, "status": 200, "body": { "holder": "Titular de prueba", "amountCents": 100, "status": "pending", "transactions": "$absent", "id": "$absent", "qr_id": "$absent" } },
+        { "req": { "method": "GET", "path": "/api/payment/{id}", "sub": "" }, "status": 404 }
       ]
     },
     {
@@ -80,7 +72,7 @@
       "pey": { "txs": [{ "id": "T1", "status": "PAID", "amountCents": 100, "currency": "MXN", "datePaidOffset": 2 }] },
       "steps": [
         { "req": { "method": "POST", "path": "/api/orders", "body": { "concept": "t", "amount": 1 } }, "status": 201, "save": { "token": "token" } },
-        { "req": { "method": "GET", "path": "/api/payment/{token}", "pin": "" }, "status": 200, "body": { "status": "paid" } },
+        { "req": { "method": "GET", "path": "/api/payment/{token}", "sub": "" }, "status": 200, "body": { "status": "paid" } },
         { "req": { "method": "GET", "path": "/api/orders" }, "status": 200, "body": [{ "status": "paid" }] }
       ]
     },

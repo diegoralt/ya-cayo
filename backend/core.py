@@ -5,12 +5,14 @@ Single table, keys pk/sk, no GSI (provisioned 10/10). Item types:
   QRIMG#<qr_id> / _           QR PNG (real pey base64: 4.4–4.7 KB), apart so an order read stays under 4 KB = 1 RCU (it is ~1.1 KB)
   COUNTER / ORDER             numeric ids (keeps /api/orders/<n> and numRef = id % 10_000_000)
   ATTEMPT#<a>, TOKEN#<t>, QR#<q>, TX#<id>, DELIVERY#<order>, EVENT#<webhook-id> / _   uniqueness guards
-  SLOT#<1..MAX_LIVE> / _      live-charge quota; LIMIT#<key> / _ PIN, leases, spend; PENDREC#<order> / _
+  SLOT#<1..MAX_LIVE> / _      live-charge quota; LIMIT#<key> / _ leases, spend; PENDREC#<order> / _
   RECORD / <sale id>          cash or transfer collected by hand (not verified); the sale id is the `attempt`. A sale
                               without a QR also holds ATTEMPT#<sale id> (no order_id), so it never gets both
 Every order write is conditional on `ver` (optimistic lock, the SELECT … FOR UPDATE of Postgres).
 Business time is always expires_at/lease fields in conditions; `ttl` only garbage-collects LIMIT items.
 Money facts and idempotency guards never get a ttl.
+  USER#<sub>, MERCHANT#<id> / _   directory (never prefixed): which merchant a signed-in user belongs to; on/off
+Merchants: every pk above is prefixed M#<id># by Db, except the first merchant (id ""), whose keys stay as they are.
 """
 import math
 import re
@@ -24,6 +26,8 @@ CREATING_TIMEOUT_S = 30  # an attempt without qr_id older than this is stuck (pe
 MAX_LIVE = 3
 RETRIES = 5  # optimistic-lock retries before giving up (502); contention here means a burst on one order
 ONE = "_"
+MAX_MERCHANTS = 5  # the installation's own plus four: bounds sweep time and AI spend (plan merchant-accounts, decisions 6-7)
+MERCHANT_ID = re.compile(r"[a-z0-9]{1,12}", re.ASCII)  # no «#», so no id can reach another's keys
 
 
 def now_sec():
@@ -41,8 +45,20 @@ class Conflict(Exception):
 class Db:
     """Thin wrapper over a boto3 DynamoDB client from a resource (native Python types in and out)."""
 
-    def __init__(self, client, table):
-        self.c, self.table = client, table
+    def __init__(self, client, table, prefix=""):
+        self.c, self.table, self.prefix = client, table, prefix
+
+    def for_merchant(self, merchant_id):
+        """A view of one merchant's keys. "" is the installation's first merchant: no prefix, so nothing is migrated."""
+        if merchant_id and not MERCHANT_ID.fullmatch(merchant_id):
+            raise ValueError("invalid merchant id")
+        return Db(self.c, self.table, f"M#{merchant_id}#" if merchant_id else "")
+
+    def _key(self, pk, sk):
+        return {"pk": self.prefix + pk, "sk": sk}
+
+    def _item(self, item):
+        return {**item, "pk": self.prefix + item["pk"]}
 
     def _args(self, expr=None, cond=None, vals=None):
         a = {}
@@ -58,12 +74,12 @@ class Db:
         return a
 
     def get(self, pk, sk=ONE, consistent=True):
-        return self.c.get_item(TableName=self.table, Key={"pk": pk, "sk": sk}, ConsistentRead=consistent).get("Item")
+        return self.c.get_item(TableName=self.table, Key=self._key(pk, sk), ConsistentRead=consistent).get("Item")
 
     def update(self, pk, expr, cond=None, sk=ONE, **vals):
         """Conditional update; returns the new item, or None if the condition failed."""
         try:
-            return self.c.update_item(TableName=self.table, Key={"pk": pk, "sk": sk}, ReturnValues="ALL_NEW",
+            return self.c.update_item(TableName=self.table, Key=self._key(pk, sk), ReturnValues="ALL_NEW",
                                       **self._args(expr, cond, vals))["Attributes"]
         except ClientError as e:
             if e.response["Error"]["Code"] == "ConditionalCheckFailedException":
@@ -72,7 +88,7 @@ class Db:
 
     def put(self, item, cond="attribute_not_exists(pk)"):
         try:
-            self.c.put_item(TableName=self.table, Item=item, **self._args(cond=cond))
+            self.c.put_item(TableName=self.table, Item=self._item(item), **self._args(cond=cond))
             return True
         except ClientError as e:
             if e.response["Error"]["Code"] == "ConditionalCheckFailedException":
@@ -80,20 +96,20 @@ class Db:
             raise
 
     def delete(self, pk, sk=ONE):
-        self.c.delete_item(TableName=self.table, Key={"pk": pk, "sk": sk})
+        self.c.delete_item(TableName=self.table, Key=self._key(pk, sk))
 
     # Transaction items
     def t_put(self, item, cond="attribute_not_exists(pk)"):
-        return {"Put": {"TableName": self.table, "Item": item, **self._args(cond=cond)}}
+        return {"Put": {"TableName": self.table, "Item": self._item(item), **self._args(cond=cond)}}
 
     def t_update(self, pk, expr, cond=None, sk=ONE, **vals):
-        return {"Update": {"TableName": self.table, "Key": {"pk": pk, "sk": sk}, **self._args(expr, cond, vals)}}
+        return {"Update": {"TableName": self.table, "Key": self._key(pk, sk), **self._args(expr, cond, vals)}}
 
     def t_check(self, pk, cond, sk=ONE, **vals):
-        return {"ConditionCheck": {"TableName": self.table, "Key": {"pk": pk, "sk": sk}, **self._args(cond=cond, vals=vals)}}
+        return {"ConditionCheck": {"TableName": self.table, "Key": self._key(pk, sk), **self._args(cond=cond, vals=vals)}}
 
     def t_delete(self, pk, cond=None, sk=ONE, **vals):
-        return {"Delete": {"TableName": self.table, "Key": {"pk": pk, "sk": sk}, **self._args(cond=cond, vals=vals)}}
+        return {"Delete": {"TableName": self.table, "Key": self._key(pk, sk), **self._args(cond=cond, vals=vals)}}
 
     def tx(self, *items):
         """All-or-nothing. False if a condition failed or another transaction touched the same items (caller re-reads)."""
@@ -108,7 +124,7 @@ class Db:
 
     def query(self, pk, desc=False, limit=None, consistent=True, page=None):
         """limit: one read of at most that many items. page: every item, read lazily that many at a time."""
-        a = {"TableName": self.table, "KeyConditionExpression": "pk = :pk", "ExpressionAttributeValues": {":pk": pk},
+        a = {"TableName": self.table, "KeyConditionExpression": "pk = :pk", "ExpressionAttributeValues": {":pk": self.prefix + pk},
              "ConsistentRead": consistent, "ScanIndexForward": not desc}
         if limit or page:
             a["Limit"] = limit or page
@@ -199,10 +215,11 @@ def _claim(db, concept, amount_cents, ttl, now, attempt, max_live, extra=None):
                  "created_at": now, "expires_at": now + ttl, "token": str(uuid.uuid4()), "attempt": attempt,
                  "aws_attempt": f"{oid}.{uuid.uuid4().hex}",  # the only correlation sent to pey (metadata.awsAttempt)
                  "creating_since": now, "creator": creator, "status": "pending", "ver": 0, "txs": [], **(extra or {})}
+            if slot:
+                o["slot"] = slot  # before t_put, which copies the item
             items = [db.t_put(o), db.t_put({"pk": f"ATTEMPT#{attempt}", "sk": ONE, "order_id": oid}),
                      db.t_put({"pk": f"TOKEN#{o['token']}", "sk": ONE, "order_id": oid})]
             if slot:
-                o["slot"] = slot
                 items.append(_claim_slot(db, slot, oid, now, now + ttl))
             if db.tx(*items):
                 return {"order": _plain(o)}
@@ -395,26 +412,6 @@ def mark_processed(db, webhook_id, now=None):
 
 # ---- limits ----------------------------------------------------------------------------------------------
 GC_AFTER = 86_400  # ttl = business expiry + a day; deletion may lag days and never decides anything
-
-
-def count_failure(db, ip, window, now=None):
-    """PIN attempts per IP in a fixed window from the first one. Returns (n including this one, window end).
-    Atomic increment conditioned on a live window, else reset if missing/expired. Increment first: it is the common
-    case, and a failed conditional write still costs 1 WCU (the cashier sends ~1 request/s)."""
-    now = now or now_sec()
-    k = f"LIMIT#pin:{ip}"
-    for _ in range(RETRIES):
-        r = (db.update(k, "SET #value = #value + :one", "expires_at > :now", one=1, now=now)
-             or db.update(k, "SET #value = :one, expires_at = :e, #ttl = :t", "attribute_not_exists(pk) OR expires_at <= :now",
-                          one=1, e=now + window, t=now + window + GC_AFTER, now=now))
-        if r:
-            return int(r["value"]), int(r["expires_at"])
-    raise Conflict("count_failure")
-
-
-def refund_attempt(db, ip, until):
-    """Gives back a reserved attempt, only in the window that issued it and never below zero."""
-    db.update(f"LIMIT#pin:{ip}", "SET #value = #value - :one", "expires_at = :u AND #value > :zero", one=1, u=until, zero=0)
 
 
 def reserve(db, key, ttl, now=None):

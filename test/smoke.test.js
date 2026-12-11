@@ -13,7 +13,7 @@ async function smoke(t, truncate) {
       res.write('cut', () => res.destroy());
       return;
     }
-    res.writeHead(req.url === '/api/orders' ? 401 : 200).end('ok');
+    res.writeHead({ '/api/orders': 401, '/api/payment/smoke-check': 404 }[req.url] ?? 200).end('ok');
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   t.after(() => server.close());
