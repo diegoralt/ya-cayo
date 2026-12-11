@@ -6,7 +6,7 @@
 **En curso: cobro por voz con catálogo propio, antes del 15-dic** (`docs/changes/2026-12-08-voice-checkout/`, rama `feat/voice-checkout`, sin push ni PR). El código de H3, H4, la IA del catálogo y guardar por voz (`plan.md` §7.2) está escrito; H4 sigue abierto hasta confirmar las fotos.
 Diego probó en el celular (10-dic): todo funciona.
 1. Diego: probar guardar por voz con 5–6 cambios (corrección de lectura larga ya desplegada).
-2. H4: falta solo la foto ilegible (que no invente productos); impresa y a mano ya pasaron, y la voz con ruido moderado.
+2. H4: la foto ilegible agregó 2 productos que no eran. Instrucción ajustada en local: falta desplegar (con su sí) y repetir la foto.
 3. Antes del PR (12-dic congelar): H5, recorrido de los criterios de «terminado» en el celular; luego PR (con aprobación).
 - Decidido por Diego (10-dic): el jurado puede ajustar el catálogo a su gusto.
 - Vuelta atrás: desplegar `5cd3f30`, `1668d42` (sin guardar por voz) o `c41fc13`; nunca `main`.
