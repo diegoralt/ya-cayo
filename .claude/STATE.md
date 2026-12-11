@@ -7,7 +7,7 @@
 Diego probó en el celular (10-dic): todo funciona.
 1. Diego: probar guardar por voz con 5–6 cambios (corrección de lectura larga ya desplegada).
 2. H4: la foto ilegible agregó 2 productos que no eran. Límite aceptado por Diego: se añadió la revisión antes de guardar. Falta repetir una foto legible (a mano) para ver que la instrucción estricta no omite productos.
-3. Guardar por voz falló ~5 veces al reconocer la frase. Corrección en local (muestra lo que oyó y tolera variantes): falta desplegar (con su sí) y probar.
+3. Guardar por voz falló ~5 veces al reconocer la frase. Ahora muestra lo que oyó y tolera variantes: falta que Diego haga 5 intentos y diga qué muestra «Oí» en los fallidos.
 4. Antes del PR (12-dic congelar): H5, recorrido de los criterios de «terminado» en el celular; luego PR (con aprobación).
 - Decidido por Diego (10-dic): el jurado puede ajustar el catálogo a su gusto.
 - Vuelta atrás: desplegar `5cd3f30`, `1668d42` (sin guardar por voz) o `c41fc13`; nunca `main`.
