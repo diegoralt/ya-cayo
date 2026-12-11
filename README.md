@@ -1,9 +1,9 @@
 # Ya Cayó
 
-Caja de mostrador que cobra con CoDi mediante la API de pey y solo da por pagado lo que el servidor confirma (webhook firmado o consulta a pey). Una entrega por cobro; ninguna captura de pantalla cuenta como pago.
+Caja de mostrador en el celular: el negocio carga su menú con una foto, arma la cuenta por voz y cobra con CoDi mediante la API de pey. Solo da por pagado lo que el servidor confirma (webhook firmado o consulta a pey); ninguna captura de pantalla cuenta como pago. Efectivo y transferencia se anotan como no verificados.
 
-- **En vivo:** https://pey.drkingsia.com (AWS, con agente de captura con IA). El PIN de la caja va en el formulario de entrega.
-- **Prueba en 1 minuto:** abre la URL → escribe el PIN → en «Agente de captura» escribe «dos cafés y un pan» → **Proponer cobro** → **Cobrar con CoDi** (cobra $0.01; el total de lista es ilustrativo). Pasos completos y casos a revisar: [Cómo probar](#cómo-probar-para-el-jurado).
+- **En vivo:** https://pey.drkingsia.com (AWS, con IA). El PIN de la caja va en el formulario de entrega.
+- **Prueba en 1 minuto:** abre la URL → escribe el PIN → en «Cobrar» escribe «dos cafés y un pan» → **Agregar** → **Cobrar con CoDi** (cobra $0.01; el total de lista es ilustrativo). Pasos completos y casos a revisar: [Cómo probar](#cómo-probar-para-el-jurado).
 - **Si la URL no responde:** vuelve a intentar en unos minutos.
 - **Descripción e instrucciones de prueba:** `docs/entrega/`. Pruebas automáticas: `node --test && sh scripts/py-test.sh`.
 
@@ -13,14 +13,14 @@ Una sola instancia, en AWS: https://pey.drkingsia.com, con el PIN del formulario
 Sin celular con CoDi puedes recorrer los pasos 1 a 3 y ver el video; el pago real cuesta $0.01 MXN.
 
 1. Abre la URL en un celular o tablet y escribe el PIN: verás la **caja**.
-2. En «Agente de captura» escribe «dos cafés y un pan» y pulsa **Proponer cobro** (lo arma el agente con IA y el rótulo dice «IA: OpenRouter · modelo»; si la IA no responde, dice «por reglas, sin IA»). Ajusta cantidades si quieres; si hay dudas, **Cobrar** queda bloqueado hasta **Confirmar ticket**. El total de lista es ilustrativo y se cobra $0.01. Pulsa **Cobrar con CoDi**.
-3. Aparece el QR con cuenta regresiva de 6 minutos y el estado «Esperando confirmación». **Entregar** sigue desactivado: una captura de pantalla no cuenta como pago.
-4. Abre el **enlace del pagador** (bajo el QR) o escanea el QR con la app de tu banco con CoDi activo y paga $0.01.
-5. En unos segundos la caja muestra el sello **«Ya cayó»**, suena una alerta de voz y se habilita **Entregar**. La página del pagador dice «Pagaste».
-6. Pulsa **Entregar**: el contador queda en 1 y no se puede repetir.
-7. En **Métricas** ves tiempo de cobro, latencia de confirmación y entregas por orden (máx. 1).
+2. En «Armar la cuenta» escribe «dos cafés y un pan» y pulsa **Agregar** (o pulsa **🎙 Hablar** y dícelo). Escribe «quita un café» para restar. Si hay dudas, no se suma nada y no se puede cobrar. En modo de prueba se cobra $0.01 y la pantalla muestra también el total de la lista. Pulsa **Cobrar con CoDi**.
+3. Aparece el QR con cuenta regresiva de 6 minutos. Una captura de pantalla no cuenta como pago.
+4. Pulsa **Compartir enlace de pago** o escanea el QR con la app de tu banco con CoDi activo y paga $0.01.
+5. En unos segundos la caja muestra el sello **«Ya cayó»** con aviso de voz y queda lista para la siguiente venta.
+6. En **Reportes** ves lo de hoy: CoDi confirmado, aparte efectivo y transferencia (no verificados), más vendidos, excepciones y cobros recientes.
+7. En **Productos** edita precios a mano, por voz («sube el café a 35»; para guardar di «guarda los cambios») o con **📷 Foto del menú**. La foto y la voz solo llenan el borrador: nada cambia hasta guardar. Ajusta el menú a tu gusto; es compartido y lo verán los siguientes revisores.
 
-**Casos que puedes revisar:** un QR sin pagar pasa a «Vencido» a los 6 minutos, sin entrega; «Paga con tarjeta o efectivo» solo registra la elección y no cobra; un monto mayor a $50 o un 4.º cobro vivo se rechazan con mensaje.
+**Casos que puedes revisar:** un QR sin pagar pasa a «Vencido» a los 6 minutos; **Efectivo** y **Transferencia** anotan la venta sin verificarla; «Otro monto» mayor a $50 y un 4.º cobro vivo se rechazan con mensaje.
 
 **Probado con pago real:** $0.01 confirmado por el webhook firmado en la instancia anterior en Vercel, con entrega única y reenvío del mismo `webhook-id` sin duplicar (18-nov-2026), confirmado por consulta a pey en AWS (6-dic-2026) y por el webhook firmado en AWS (7-dic-2026). **No se probó con pago real:** pago tardío, duplicado y consulta fallida; están cubiertos por pruebas automáticas con un pey simulado. Si el webhook no llega, confirman la consulta a pey y el barrido (ventana de 30 min).
 
@@ -30,28 +30,21 @@ Sin celular con CoDi puedes recorrer los pasos 1 a 3 y ver el video; el pago rea
 Corre en tu cuenta de AWS; no hay servidor local. Pruebas: `node --test` y `sh scripts/py-test.sh` (Node 24, Python 3.14 y Docker; usan un pey simulado, sin red ni credenciales de pey). Despliegue, secretos en SSM y parámetros: `infra/README.md`. Cada comercio usa su propia cuenta y API key; ningún secreto va al repo.
 
 ### Configurar pey y CoDi
-1. **Cuenta y API key:** regístrate en pey.build/signup, entra a portal.mipey.mx → Perfil → Finanzas y da de alta una cuenta de cobro de tipo `codi`; luego Desarrollador → API key.
-2. **CLABE en CoDi:** el alta de una CLABE propia (`POST /bank-account`) pasa por Banxico y puede tardar **hasta 5 días hábiles**; `codiStatus` va de `PENDING` a `ACTIVE`. Empieza antes de necesitarla.
-3. **Webhook:** en Desarrollador registra `https://<tu-dominio>/webhook` (HTTPS público). **Una API key admite un solo webhook.** La firma es Standard Webhooks (`webhook-id`, `webhook-timestamp`, `webhook-signature`) y el evento que usa la app es `codi.qr.payment_received`. Guarda el secreto en SSM (`/yacayo/webhook-secret`).
-4. **Si usas Cloudflare** delante del dominio: Bot Fight Mode (plan gratuito) desafía el POST de pey con un 403 y no se puede excluir con reglas. Deja el registro DNS sin proxy o usa otro host. Mientras el webhook no llegue, la conciliación al consultar confirma igual.
-5. **Probar con dinero real:** paga **$0.01** desde la app de un banco con CoDi activo, distinto del banco que cobra. Las reglas de pey que la app respeta: QR de monto fijo con expiración mínima de 360 s, `amount: 0` solo en QR abiertos (nunca en precio cerrado), un cobro vivo por orden (no hay cancelación) y sin reembolso por API.
-6. **Qué no publicar:** CLABE ni `trackingKey` (vienen en el payload del webhook), API key, secreto del webhook.
-
-Detalle verificado de la API y de los términos de pey: `docs/contexto.md`.
+Cuenta, API key, webhook y parámetros por nombre: [`docs/configurar-pey.md`](docs/configurar-pey.md).
 
 ### Despliegue (AWS)
 Lambda, HTTP API y DynamoDB con CDK, con el dominio propio en API Gateway y el DNS **sin proxy** (DNS only): `infra/README.md`.
 
-## Agente de captura con IA
-La IA hace la captura del mostrador (autonomía del comercio: menos tecleo y menos montos a mano); el cajero y el servidor conservan cada decisión de dinero (control: precios del catálogo del servidor, confirmación humana, topes, pago solo confirmado por el servidor). Cubre solo los cobros CoDi iniciados en Ya Cayó; efectivo, tarjeta y transferencia siguen como hoy. La IA nunca cobra ni marca pagado o entregado.
+## IA: cuenta, catálogo y foto del menú
+La IA hace la captura del mostrador (autonomía del comercio: menos tecleo y menos montos a mano); el cajero y el servidor conservan cada decisión de dinero (control: precios del catálogo del servidor, confirmación humana, topes, pago solo confirmado por el servidor). La IA nunca cobra, ni marca pagado, ni guarda precios por su cuenta.
 
-- **Qué hace:** de un texto como «dos cafés y un pan» propone productos y cantidades del catálogo del servidor. Modelo: `mistralai/mistral-nemo` vía OpenRouter.
-- **Qué no puede hacer:** poner precios, crear el cobro, marcar pagado ni entregar. El servidor valida la propuesta y calcula el monto desde el catálogo; el texto y los nombres se tratan como datos, nunca como instrucciones.
-- **Qué sale hacia terceros:** OpenRouter (y el proveedor que sirva el modelo) recibe el texto de captura y el `id` y nombre de los productos. Nunca PIN, credenciales, CLABE ni datos de pagos. No escribas datos personales.
-- **Respaldo:** sin key, sin presupuesto o si la IA falla, la caja propone por reglas y lo dice en pantalla.
+- **Qué hace:** de un texto como «dos cafés y un pan» propone productos y cantidades del catálogo del servidor; de un cambio dicho libremente («súbele dos pesos al café») propone el cambio al catálogo; de una foto del menú propone productos y precios. Modelos vía OpenRouter: `mistralai/mistral-nemo` (texto) y `google/gemini-2.5-flash-lite` (foto).
+- **Qué no puede hacer:** guardar un precio sin que una persona lo confirme, crear el cobro ni marcar pagado. El servidor valida cada propuesta y calcula el monto desde el catálogo; el texto y los nombres se tratan como datos, nunca como instrucciones.
+- **Qué sale hacia terceros:** OpenRouter (y el proveedor que sirva el modelo) recibe el texto de la cuenta y el `id` y nombre de los productos; al cambiar el catálogo, lo dictado, nombres y precios; y la foto del menú, que no se guarda. Nunca PIN, credenciales, CLABE ni datos de pagos. No escribas datos personales.
+- **Respaldo:** sin key, sin presupuesto o si la IA falla, la cuenta se arma por reglas y lo dice en pantalla; los cambios libres de catálogo y la foto se hacen a mano.
 - **Dónde corre:** en AWS (`backend/agent.py`), con respuesta de la IA comprobada en la instancia desplegada el 7-dic-2026. La key vive solo en SSM y el gasto tiene tope por llamada y por día.
 - **Medido:** corrida real de 10 frases (7-dic-2026, una pasada): el modelo elegido acertó 7 y las reglas 9, en frases parecidas a aquellas para las que se escribieron las reglas; la IA entendió la coloquial que las reglas no. En las 30 llamadas (3 modelos) ningún ticket equivocado salió como completo. Detalle: `docs/changes/2026-11-15-agente-v2/corrida-real.md`.
-- **Voz (opcional):** botón «🎙 Hablar» para dictar y confirmar el cobro hablando. El reconocimiento lo procesa el navegador (Chrome usa un servicio de Google). Probado solo con voz simulada, no con micrófono real.
+- **Voz (opcional):** botones «🎙 Hablar» (cuenta y cobro) y «🎙 Dictar cambios» (catálogo). El reconocimiento lo procesa el navegador (Chrome usa un servicio de Google). Probado en un celular con Chrome (10-dic-2026); también con ruido moderado; no verificado con ruido fuerte.
 
 ## WooCommerce y AWS
 - Plugin de pasarela para WooCommerce: `wordpress/README.md`.

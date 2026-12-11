@@ -43,7 +43,9 @@ class Parity(unittest.TestCase):
         for text, sent in zip(TEXTS, js["bodies"], strict=True):
             mine = json.loads(agent._stringify(request_body(CONFIG["model"], text)))
             self.assertEqual(mine.pop("provider"), {"max_price": {"prompt": 0.03, "completion": 0.03}, "require_parameters": True})
-            self.assertEqual(mine, json.loads(sent), text[:20])
+            want = json.loads(sent)  # the only intended drift: the merchant is no longer assumed to be a coffee shop
+            want["messages"][0]["content"] = want["messages"][0]["content"].replace("de una cafetería", "de un negocio")
+            self.assertEqual(mine, want, text[:20])
         for content, want in zip(CONTENTS, js["valid"], strict=True):
             self.assertEqual(validate_ai(content), want, content[:80])
 
@@ -80,6 +82,13 @@ class Propose(unittest.TestCase):
                          ("ai", "IA: OpenRouter · mistralai/mistral-nemo", 6000, 1))
         self.assertEqual((self.sent[0][1], self.spent(), self.free()), (KEY, 50, True))
         self.assertLessEqual(self.sent[0][2], 15)
+
+    def test_removal_words_are_never_a_clean_addition(self):
+        for a in (self.agent(), self.agent(daily=0)):  # AI and rules
+            for text in ("quita un café", "saca el café", "no quiere el pan", "Quítale un café"):
+                p = a.propose(text)
+                self.assertTrue(p["incomplete"] and p["doubts"][0].startswith("¿quitar o agregar?"), (text, p))
+        self.assertFalse(self.agent().propose("dos cafés")["incomplete"])  # «uno», «bueno», «nopal» are whole words
 
     def test_cost_bound(self):
         # the plan's margin: 300 accented characters still fit in 50 micro-USD (fails if the prompt grows too much)

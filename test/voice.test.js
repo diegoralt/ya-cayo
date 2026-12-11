@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseIntent, spokenTotal } from '../public/voice.js';
+import { parseIntent, spokenTotal, parseCatalogCommand } from '../public/voice.js';
 
 const k = (t, s) => parseIntent(t, s).kind;
 
@@ -25,8 +25,10 @@ test('order step: text passes through (over the cap: «long»), cancel and noise
 test('method step: CoDi/QR vs other, ambiguity and no never guess', () => {
   assert.equal(parseIntent('con CoDi', 'method').method, 'codi');
   assert.equal(parseIntent('QR por favor', 'method').method, 'codi');
-  assert.equal(parseIntent('en efectivo', 'method').method, 'other');
-  assert.equal(parseIntent('con tarjeta de débito', 'method').method, 'other');
+  assert.equal(parseIntent('en efectivo', 'method').method, 'cash');
+  assert.equal(parseIntent('por transferencia', 'method').method, 'transfer');
+  assert.equal(parseIntent('con tarjeta de débito', 'method').method, 'card');
+  assert.equal(k('otro', 'method'), 'unknown');
   assert.equal(k('codi o efectivo', 'method'), 'unknown');
   assert.equal(k('no sé', 'method'), 'cancel');
   assert.equal(k('mmm', 'method'), 'unknown');
@@ -39,8 +41,49 @@ test('confirm step: only an explicit phrase confirms; «sí» alone, noise and a
   assert.equal(k('', 'confirm'), 'noise');
 });
 
+test('save step: only the explicit phrase saves', () => {
+  for (const t of ['guarda los cambios', 'Sí, guarda los cambios.', 'guardar cambios']) assert.equal(k(t, 'save'), 'save', t);
+  assert.equal(k('guarda los cambios por favor', 'save'), 'save');
+  for (const t of ['sí', 'guarda', 'confirmo']) assert.equal(k(t, 'save'), 'unknown', t);
+  for (const t of ['ya no vendo jugo', 'agrega pan para llevar a 20', 'guarda los cambios y quita el jugo']) assert.equal(k(t, 'save'), 'text', t);
+  assert.equal(k('no guarda los cambios', 'save'), 'cancel');
+});
+
 test('nothing confirms outside the confirm step', () => {
   for (const s of ['order', 'method', 'other']) assert.notEqual(k('sí, cobra', s), 'confirm', s);
+});
+
+test('edit and next steps: removal only at the start, a method only when nothing else was said', () => {
+  assert.deepEqual(parseIntent('Quítale un café', 'edit'), { kind: 'remove', text: 'un cafe' });
+  assert.deepEqual(parseIntent('ya no quiere el pan', 'edit'), { kind: 'remove', text: 'el pan' });
+  for (const s of ['un pan y quita el café', 'saca el café', 'quita el pan y quita el café', 'dos cafés']) assert.equal(k(s, 'edit'), 'add', s);
+  for (const s of ['no', 'No, gracias', 'nada más', 'es todo', 'es todo, gracias', 'ya es todo', 'listo']) assert.equal(k(s, 'next'), 'done', s);
+  assert.equal(parseIntent('en efectivo', 'next').method, 'cash');
+  assert.equal(parseIntent('con tarjeta de débito', 'next').method, 'card');
+  assert.equal(parseIntent('por código QR', 'next').method, 'codi');
+  for (const s of ['un pan y en efectivo', 'no quiere el pan', 'no, quita el pan', 'saca el café', 'codi o efectivo']) assert.equal(k(s, 'next'), 'mixed', s);
+  for (const s of ['agrega un pan', 'Agrégame un pan', 'y dame un pan']) assert.deepEqual(parseIntent(s, 'edit'), { kind: 'add', text: 'un pan' }, s);
+  assert.deepEqual(parseIntent('quita un pan', 'next'), { kind: 'text', text: 'quita un pan' });
+  assert.equal(k('un café para llevar', 'next'), 'text');
+  assert.equal(k('cancela', 'next'), 'cancel');
+});
+
+test('catalog by voice: all or nothing, never a plausible wrong price', () => {
+  const rows = [{ name: 'Café' }, { name: 'Café frío' }, { name: 'Jugo' }, { name: 'Coca 600' }];
+  const run = (s) => parseCatalogCommand(s, rows);
+  assert.deepEqual(run('sube el café a 28 agrega té a treinta y cinco y quita el jugo').changes,
+    [{ index: 0, priceCents: 2800 }, { name: 'Té', priceCents: 3500 }, { index: 2, remove: true }]);
+  assert.deepEqual(run('Pon la Coca 600 a 25.').changes, [{ index: 3, priceCents: 2500 }]);
+  assert.deepEqual(run('cambia los jugos a $28.50').changes, [{ index: 2, priceCents: 2850 }]);
+  assert.deepEqual(run('baja el café frío a 28 pesos con 50 centavos').changes, [{ index: 1, priceCents: 2850 }]);
+  assert.equal(run('sube el café a quinientos').changes[0].priceCents, 50000);
+  assert.deepEqual(run('agrega pan de muerto a mil').changes, [{ name: 'Pan de muerto', priceCents: 100000 }]);
+  assert.deepEqual(run('Sube el precio del café a 20').changes, [{ index: 0, priceCents: 2000 }]);
+  for (const s of ['elimina el jugo del inventario', 'quita el jugo del menú']) assert.deepEqual(run(s).changes, [{ index: 2, remove: true }], s);
+  assert.deepEqual(run('agrega té al menú a 20').changes, [{ name: 'Té', priceCents: 2000 }]);
+  for (const s of ['quita el precio del jugo', 'sube el café a 28 50', 'sube el café a 1,000', 'sube el café a 1001', 'sube el café a 0', 'sube el café a 28 con 150',
+    'sube el frío a 20', 'agrega jugo a 20', 'sube el té a 20', 'sube el café a 28 y el jugo a 20', 'el café a 28', 'quita',
+    'sube el café a 28 quita la torta']) assert.match(run(s).error, /^No cambié nada/, s);
 });
 
 // The page's own voice flow in a sandbox: a synthesis that never speaks must not reach a charge (Codex, PR #19).
@@ -48,7 +91,7 @@ test('voice flow: if the total or the question cannot be spoken, nothing is char
   const { readFileSync } = await import('node:fs');
   const vm = (await import('node:vm')).default;
   const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
-  const code = html.slice(html.indexOf('let recog = null'), html.indexOf('const SIMULATED'));
+  const code = html.slice(html.indexOf('let recog = null'), html.indexOf('if (SR && '));
   const run = async (speaks, heard = ['un café', 'CoDi', 'sí cobra']) => {
     const said = [], charges = [], proposed = [];
     const els = {}, $ = (id) => (els[id] ??= { textContent: '', hidden: false });
@@ -57,10 +100,10 @@ test('voice flow: if the total or the question cannot be spoken, nothing is char
       SR: class { start() { const t = heard.shift() ?? ''; setTimeout(() => { this.onresult?.({ results: [[{ transcript: t }]] }); this.onend(); }); } abort() {} },
       SpeechSynthesisUtterance: class { constructor(t) { this.text = t; } },
       speechSynthesis: { cancel() {}, speak(u) { said.push(u.text); setTimeout(() => (speaks ? u.onend() : u.onerror({ error: 'synthesis-failed' }))); } },
-      proposeText: async (t) => (proposed.push(t), { lines: [{ id: 'cafe', qty: 1 }], incomplete: false, doubts: [] }),
-      listCents: () => 3000, create: async (m) => { charges.push(m); }, ver: 0, blocked: false, chargeMode: 'test',
+      proposeText: async (t) => { proposed.push(t); ctx.pending = /pastel/.test(t) ? { title: 'No agregué nada', doubts: ['no reconocí: un pastel'] } : null; ctx.ver++; return { lines: [{ id: 'cafe', qty: 1 }], incomplete: false, doubts: [] }; },
+      listCents: () => 3000, create: async (m) => { charges.push(m); },
     });
-    vm.runInContext('var ver = 0, blocked = false, chargeMode = "test";' + code + ';globalThis.flow = voiceFlow;', ctx);
+    vm.runInContext('var ver = 0, blocked = false, pending = null, chargeMode = "test";' + code + ';globalThis.flow = voiceFlow;', ctx);
     let error = null;
     try { await ctx.flow(); } catch (e) { error = e.message; }
     return { said, charges, error, proposed };
@@ -78,4 +121,25 @@ test('voice flow: if the total or the question cannot be spoken, nothing is char
   assert.deepEqual(tooLong.said.slice(1), ['El pedido es muy largo. Dilo más corto.', 'El pedido es muy largo. Escríbelo con el teclado.']);
   const shorter = await run(true, [long, 'un café', 'CoDi', 'sí cobra']);
   assert.deepEqual([shorter.charges, shorter.proposed], [['codi'], ['un café']]);
+  const cash = await run(true, ['un café', 'efectivo', 'confirmo']);
+  assert.deepEqual(cash.charges, ['cash']);
+  assert.ok(cash.said.includes('Para el registro en efectivo, di: confirmo.'));
+  // Card is not offered: asked once more, and nothing is charged unless another method is named.
+  const card = await run(true, ['un café', 'tarjeta', 'tarjeta', 'confirmo']);
+  assert.deepEqual(card.charges, []);
+  assert.match(card.said.join(' '), /Todavía no está disponible el cobro con tarjeta/);
+  assert.deepEqual((await run(true, ['un café', 'tarjeta', 'transferencia', 'confirmo'])).charges, ['transfer']);
+  // «¿Algo más o cómo paga?»: adds, takes out, and the confirmation still charges once.
+  const more = await run(true, ['un café', 'un pan', 'quita un pan', 'no', 'efectivo', 'confirmo']);
+  assert.deepEqual([more.proposed, more.charges], [['un café', 'un pan', 'quita un pan'], ['cash']]);
+  // A doubtful addition never reaches the method; a method with extra words charges nothing.
+  assert.deepEqual((await run(true, ['un café', 'un pastel', 'efectivo', 'confirmo'])).charges, []);
+  assert.deepEqual((await run(true, ['un café', 'un pan y en efectivo', 'cancela'])).charges, []);
+});
+
+test('save step: repeats still save; a near miss is asked again instead of being read as a change', () => {
+  for (const s of ['guarda los cambios guarda los cambios', 'Guardar el cambio.', 'ok guarda cambios']) assert.equal(parseIntent(s, 'save').kind, 'save', s);
+  for (const s of ['guarda los campos', 'los cambios', 'sí']) assert.equal(parseIntent(s, 'save').kind, 'unknown', s);
+  assert.equal(parseIntent('no guardes los cambios', 'save').kind, 'cancel');
+  assert.equal(parseIntent('sube el café a 30', 'save').kind, 'text');
 });

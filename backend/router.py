@@ -14,10 +14,10 @@ import uuid
 from decimal import Decimal
 from pathlib import Path
 
-from agent import Agent, config_from_env
-from catalog import CAP_CENTS, CATALOG, build_ticket, charge_mode_of, text_too_long
-from core import count_failure, create_order, deliver, get_order, metrics, now_sec, order_by, order_view, qr_image, \
-    recent_orders, record_other_method, refund_attempt
+from agent import PHOTO_MAX_BYTES, PHOTO_MAX_SIDE, Agent, config_from_env, jpeg_size
+from catalog import CAP_CENTS, MAX_NAME, MAX_PRICE_CENTS, MAX_PRODUCTS, build_ticket, charge_mode_of, clean_catalog, load_catalog, save_catalog, text_too_long
+from core import collect_by_hand, count_failure, create_order, day_cut, deliver, get_order, get_record, metrics, now_sec, \
+    order_by, order_view, qr_image, recent_orders, reconcile, record_sale, refund_attempt
 from reconciliation import handle_webhook, reconcile_marking, reconcile_on_read, sweep
 import store
 
@@ -25,6 +25,7 @@ MAX_BODY = 64 * 1024
 MAX_LIVE = 3
 MAX_FAILURES, WINDOW_S = 10, 60  # PIN: 10 failures per minute per IP
 LISTED = 20  # orders the cashier shows
+BY_HAND = ("cash", "transfer")
 METRICS_TTL_S = 30  # /api/metrics reads both whole partitions; the cashier asks every 2 s
 GRACE_S = 60  # the cashier also reconciles charges expired this recently; older ones in the window go to the sweep
 SECURITY = {
@@ -37,7 +38,7 @@ SECURITY = {
 }
 ATTEMPT = re.compile(r"[\w-]{8,64}", re.ASCII)
 PAYMENT = re.compile(r"/api/payment/([\w-]+)", re.ASCII)
-ORDER = re.compile(r"/api/orders/(\d+)(?:/(deliver|reconcile))?", re.ASCII)
+ORDER = re.compile(r"/api/orders/(\d+)(?:/(deliver|reconcile|manual))?", re.ASCII)
 PAY_PAGE = re.compile(r"/pay/[\w-]+", re.ASCII)
 # In the Lambda package the pages sit next to this file (infra/stack.py copies them); in the repo, in ../public.
 _HERE = Path(__file__).resolve().parent
@@ -84,10 +85,10 @@ def _page(name):
     return base64.b64encode(gzip.compress((PUBLIC / name).read_bytes(), 9, mtime=0)).decode()
 
 
-def _raw(event):
+def _raw(event, limit=MAX_BODY):
     b = event.get("body") or ""
     raw = base64.b64decode(b) if event.get("isBase64Encoded") else b.encode()
-    if len(raw) > MAX_BODY:
+    if len(raw) > limit:
         raise TooLarge()
     return raw
 
@@ -117,10 +118,19 @@ def _cashier(db, order_id, o=None):
 
 
 def _public(v, holder):
-    """What the payer sees: no transactions or internal ids."""
-    return {"holder": holder, "concept": v["concept"], "amountCents": v["amount_cents"], "expiresAt": v["expires_at"],
+    """What the payer sees: no transactions or internal ids. Collected at the counter: no QR left to pay."""
+    if v.get("manual_method"):
+        v = {**v, "qr_image": None, "qr_string": None}
+    return {"paidAtCounter": bool(v.get("manual_method")), "holder": holder, "concept": v["concept"], "amountCents": v["amount_cents"], "expiresAt": v["expires_at"],
             "status": v["status"], "expired": v["expired"], "late": v["late"], "qrImage": v.get("qr_image"),
             "qrString": v.get("qr_string")}
+
+
+def _line_set(lines):
+    """Comparable form of a ticket's lines; None for a charge without them."""
+    if not isinstance(lines, list):
+        return None
+    return sorted((str(x.get("id")), str(x.get("qty"))) for x in lines if isinstance(x, dict))
 
 
 def _js_round_cents(amount):
@@ -185,14 +195,44 @@ def make_handler(db, pey, secret, pin, holder="[titular por declarar]", fee=0.03
                 cached.update(at=now, v={**metrics(db, fee), "fee": fee})
             return _resp(200, cached["v"])
         if method == "GET" and path == "/api/catalog":
-            return _resp(200, {"items": CATALOG, "chargeMode": charge_mode, "capCents": CAP_CENTS, "agent": agent.info()})
+            version, items = load_catalog(db)
+            return _resp(200, {"items": items, "version": version, "chargeMode": charge_mode, "capCents": CAP_CENTS, "agent": agent.info()})
+        if method == "PUT" and path == "/api/catalog":  # the only way a price changes: the cashier presses «Guardar»
+            b = _json(event)
+            version, items = load_catalog(db)
+            rows, error = clean_catalog(b.get("items"), items)
+            if error:
+                return _resp(400, {"error": error})
+            if b.get("version") != version or not save_catalog(db, version, rows):
+                return _resp(409, {"error": "el catálogo cambió en otra pantalla; vuelve a abrirlo"})
+            return _resp(200, {"version": version + 1})
         if method == "POST" and path == "/api/agent":
             # Proposes ticket lines only; the cashier confirms and /api/orders prices them again.
             text = _json(event).get("text")
             if text_too_long(text):
                 return _resp(400, {"error": "texto de hasta 300 caracteres"})  # never truncated: it could drop products
             remaining = context and (lambda: context.get_remaining_time_in_millis() / 1000)
-            return _resp(200, agent.propose(text, charge_mode, remaining))
+            return _resp(200, agent.propose(text, charge_mode, remaining, load_catalog(db)[1]))
+        if method == "POST" and path == "/api/catalog/photo":  # the only route with a larger body, and only after the PIN
+            photo = _raw(event, PHOTO_MAX_BYTES)
+            size = jpeg_size(photo)
+            if not size or not all(0 < s <= PHOTO_MAX_SIDE for s in size):
+                return _resp(400, {"error": f"manda una foto JPEG de hasta {PHOTO_MAX_SIDE} px por lado"})
+            remaining = context and (lambda: context.get_remaining_time_in_millis() / 1000)
+            r = agent.read_menu(photo, remaining)
+            return _resp(503 if "error" in r else 200, r)
+        if method == "POST" and path == "/api/catalog/command":  # proposes changes to the editor's draft; «Guardar» still writes
+            b = _json(event)
+            text, rows = b.get("text"), b.get("items")
+            if text_too_long(text):
+                return _resp(400, {"error": "texto de hasta 300 caracteres"})
+            if not (isinstance(rows, list) and len(rows) <= MAX_PRODUCTS and all(
+                    isinstance(r, dict) and isinstance(r.get("name"), str) and len(r["name"]) <= MAX_NAME
+                    and (r.get("priceCents") is None or type(r["priceCents"]) is int and 0 <= r["priceCents"] <= MAX_PRICE_CENTS) for r in rows)):
+                return _resp(400, {"error": f"revisa el borrador: hasta {MAX_PRODUCTS} productos con nombre y precio válidos"})
+            remaining = context and (lambda: context.get_remaining_time_in_millis() / 1000)
+            r = agent.edit_catalog(text, rows, remaining)
+            return _resp({None: 200, "unclear": 422, "unavailable": 503}[r.get("code")], r)
         if method == "GET" and path == "/api/orders":
             # Capacity (10 RCU/WCU provisioned, polled every 2 s; budget in backend/tests/test_capacity.py): an eventually
             # consistent listing of what is shown, and reconciliation only of pending charges live or just expired (each
@@ -202,42 +242,14 @@ def make_handler(db, pey, secret, pin, holder="[titular por declarar]", fee=0.03
             done = reconcile_on_read(db, pey, [o for o in os_ if o["status"] == "pending" and now <= o["expires_at"] + GRACE_S])
             if done:
                 stale()
-            return _resp(200, [_cashier(db, o["id"], None if o["id"] in done else o) for o in os_])
+            # Store orders are reconciled with the rest but not listed: the counter list and report are the counter's.
+            return _resp(200, [_cashier(db, o["id"], None if o["id"] in done else o) for o in os_ if not o["attempt"].startswith("wc-")])
         if method == "POST":
             stale()  # every cashier POST may change what the metrics count
         if method == "POST" and path == "/api/orders":
-            b = _json(event)
-            if "lines" in b:
-                # Catalog ticket: amount and concept come only from the server catalog; invalid lines are rejected,
-                # never downgraded to a manual charge.
-                t = build_ticket(b["lines"], charge_mode)
-                if "error" in t:
-                    return _resp(400, {"error": t["error"]})
-                if b.get("method") == "other":
-                    record_other_method(db, t["concept"], t["listCents"])
-                    return _resp(201, {"recorded": True})
-                concept, cents = t["concept"], t["chargeCents"]
-            else:
-                # Manual charge (labeled in the UI): free concept and amount, same cap; in 'test' it charges $0.01.
-                cents = _js_round_cents(b.get("amount"))
-                concept = ("" if b.get("concept") is None else str(b["concept"])).strip()[:100]
-                if not concept or cents is None or cents < 1:
-                    return _resp(400, {"error": "concepto y monto > 0"})
-                if cents > CAP_CENTS:
-                    return _resp(400, {"error": "tope de la demo: $50"})
-                if b.get("method") == "other":
-                    record_other_method(db, concept, cents)
-                    return _resp(201, {"recorded": True})
-                if charge_mode != "live":
-                    cents = 1
-            a = b.get("attempt")
-            attempt = a if isinstance(a, str) and ATTEMPT.fullmatch(a) else str(uuid.uuid4())
-            r = create_order(db, pey, concept, cents, attempt=attempt, max_live=MAX_LIVE)
-            if r.get("full"):
-                return _resp(409, {"error": f"máximo {MAX_LIVE} cobros vivos"})
-            if r.get("creating"):
-                return _resp(409, {"error": "el cobro se está creando; vuelve a pulsar Cobrar en unos segundos"})
-            return _resp(201, _cashier(db, r["id"]))
+            return charge(_json(event))
+        if method == "GET" and path == "/api/day":
+            return _resp(200, day_cut(db))
         m = ORDER.fullmatch(path)
         if m:
             oid = int(m[1])
@@ -247,10 +259,91 @@ def make_handler(db, pey, secret, pin, holder="[titular por declarar]", fee=0.03
                 return _resp(200, _cashier(db, oid))
             if method == "POST" and m[2] == "deliver":
                 return _resp(200, {**deliver(db, oid), "order": _cashier(db, oid)})
+            if method == "POST" and m[2] == "manual":
+                how = _json(event).get("method")
+                if how not in BY_HAND:
+                    return _resp(400, {"error": "método: cash o transfer"})
+                reconcile(db, pey, oid)  # best effort: a CoDi payment already made must show up before taking cash
+                got = collect_by_hand(db, oid, how)
+                if got != how:
+                    return _resp(409, {"error": "ese cobro ya no admite registro en caja", "order": _cashier(db, oid)})
+                return _resp(200, {"recorded": True, "method": got, "order": _cashier(db, oid)})
             if method == "POST" and m[2] == "reconcile":
                 r = reconcile_marking(db, pey, oid)
                 return _resp(200, {"ok": r["ok"], "order": _cashier(db, oid)})
         return _resp(404)
+
+    def sale_exists(b, how, sale):
+        """The answer for a sale id already used, or None for a new one. A retry never creates a second sale."""
+        rec = get_record(db, sale)
+        o = None if rec and "order_id" not in rec else order_by(db, f"ATTEMPT#{sale}")
+        stored = rec or o
+        if not stored:
+            return None
+        if "lines" in b and _line_set(b["lines"]) != _line_set(stored.get("lines")):
+            return _resp(409, {"error": "esta cuenta ya se usó con otros productos; revisa los cobros recientes y vacíala"})
+        if rec:
+            if how != rec["method"]:
+                return _resp(409, {"error": f"esta venta ya se registró en {'efectivo' if rec['method'] == 'cash' else 'transferencia'}"})
+            return _resp(201, {"recorded": True, "method": how})
+        if how != "codi":  # a live QR only becomes a record through /manual, after the cashier confirms it on screen
+            return _resp(409, {"error": "esta venta ya tiene un cobro CoDi", "code": "has_qr", "orderId": o["id"]})
+        if o.get("qr_id"):
+            return _resp(201, _cashier(db, o["id"]))
+        return new_qr(o["concept"], o["amount_cents"], sale, {})  # stuck or in flight: uses what was stored
+
+    def new_qr(concept, cents, sale, extra):
+        r = create_order(db, pey, concept, cents, attempt=sale, max_live=MAX_LIVE, extra=extra)
+        if r.get("full"):
+            return _resp(409, {"error": f"máximo {MAX_LIVE} cobros vivos"})
+        if r.get("collected"):
+            return _resp(409, {"error": "esta venta ya se registró en caja"})
+        if r.get("creating"):
+            return _resp(409, {"error": "el cobro se está creando; vuelve a pulsar Cobrar en unos segundos"})
+        return _resp(201, _cashier(db, r["id"]))
+
+    def charge(b):
+        """POST /api/orders. The sale id is `attempt`: one sale per id, whatever the method or the retries."""
+        how = b.get("method", "codi")
+        if how not in ("codi", *BY_HAND):
+            return _resp(400, {"error": "método: codi, cash o transfer"})
+        a = b.get("attempt")
+        sale = a if isinstance(a, str) and ATTEMPT.fullmatch(a) and not a.startswith("wc-") else None
+        if how != "codi" and not sale:
+            return _resp(400, {"error": "falta el id de la venta"})
+        if sale:
+            r = sale_exists(b, how, sale)
+            if r:
+                return r
+        sale, extra = sale or str(uuid.uuid4()), {}
+        if "lines" in b:
+            # Catalog ticket: amount and concept come only from the server catalog; invalid lines are rejected,
+            # never downgraded to a manual charge. The version is the one the cashier saw the total with.
+            version, items = load_catalog(db)
+            if b.get("catalogVersion") != version:
+                return _resp(409, {"error": "cambiaron los productos o precios; revisa el total", "code": "catalog_changed"})
+            # Cash and transfer charge nothing, so the CoDi cap does not apply to them.
+            t = build_ticket(b["lines"], charge_mode if how == "codi" else "test", items)
+            if "error" in t:
+                return _resp(400, {"error": t["error"]})
+            concept, cents, list_cents = t["concept"], t["chargeCents"], t["listCents"]
+            extra = {"lines": [{"id": x["id"], "qty": int(x["qty"])} for x in b["lines"]], "list_cents": list_cents}
+        else:
+            # Manual charge (labeled in the UI): free concept and amount, same cap; in 'test' it charges $0.01.
+            cents = _js_round_cents(b.get("amount"))
+            concept = ("" if b.get("concept") is None else str(b["concept"])).strip()[:100]
+            if not concept or cents is None or cents < 1:
+                return _resp(400, {"error": "concepto y monto > 0"})
+            if cents > CAP_CENTS:
+                return _resp(400, {"error": "el máximo por cobro es $50"})
+            list_cents = cents
+            if charge_mode != "live":
+                cents, extra = 1, {"list_cents": list_cents}
+        if how == "codi":
+            return new_qr(concept, cents, sale, extra)
+        if record_sale(db, sale, how, concept, list_cents, extra.get("lines")):
+            return _resp(201, {"recorded": True, "method": how})
+        return sale_exists(b, how, sale) or _resp(409, {"error": "vuelve a intentarlo"})  # lost a race on this sale id
 
     def handle(event, context=None):
         try:
