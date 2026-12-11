@@ -3,10 +3,15 @@
 > Punto de retomada corto; se sobrescribe, no se acumula. El historial de decisiones vive en `docs/changes/` y en git.
 
 ## Siguiente acción
+**Nuevo (Diego, 10-dic): varios negocios en el mismo sistema, antes y dentro de la entrega** (`docs/changes/2026-12-10-merchant-accounts/intent.md`, rama `feat/merchant-accounts`). Plan aprobado.
+1. Seguir `docs/changes/2026-12-10-merchant-accounts/plan.md` en el primer hito sin marcar (H2). Corte: 13-dic 12:00.
+2. Antes del primer negocio externo: consultar a legal@pey.mx.
+
+Entrega (la caja actual sigue congelada, solo bloqueantes):
 **En curso: cobro por voz con catálogo propio, antes del 15-dic** (`docs/changes/2026-12-08-voice-checkout/`). El código está escrito; H4 acepta el límite de la foto borrosa.
 Diego (10-dic): avanzar con lo que hay; no se itera más sobre la voz.
-1. Arreglos de H5 (rama `fix/voice-edits`): PR y despliegue con el sí de Diego.
-2. Diego repite en el celular los puntos 2 (quitar y agregar en una frase) y 6 (cobrar sin señal) y se congela el 12-dic.
+1. H5 completo: la caja queda congelada (solo bloqueantes).
+2. Video (13–14 dic), revisar textos de entrega y entregar.
 3. Después: renombrar a inglés los identificadores restantes de la caja (#39), solo si sobra tiempo.
 - Límites conocidos: la frase «guarda los cambios» puede pedir varios intentos (queda el botón); una foto borrosa puede proponer productos que no son (se revisan antes de guardar).
 - Decidido por Diego (10-dic): el jurado puede ajustar el catálogo a su gusto.
