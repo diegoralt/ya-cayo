@@ -6,12 +6,28 @@ const MAX_TEXT = 300; // same cap as the server's capture text
 const METHODS = { codi: /\b(codi|cody|kodi|cobi|qr)\b/, cash: /\befectivo\b/, transfer: /\btransferencia\b/, card: /\b(tarjeta|debito|credito)\b/ };
 
 // A phrase takes products out only if it starts with one of these; anywhere else the server marks it doubtful.
-const REMOVE = /^(?:quita(?:le|me)?|elimina|borra|sin|menos|ya no (?:quiere|quiero))\b\s*/;
+const REMOVE = /^(?:quita(?:r|le|me)?|elimina|borra|sin|menos|ya no (?:quiere|quiero))\b\s*/;
 const UNCLEAR = /\b(no|sin|menos|quit\w*|sac\w*|elimin\w*|borr\w*)\b/;
 const DONE = /^(?:ya )?(?:no|listo|nada mas|es todo|eso es todo|seria todo)(?: gracias| por favor)?$/;
-const ADD_VERB = /^\s*(?:y\s+)?(?:agr[eé]ga|a[ñn][aá]de|ponle|p[oó]nme|dame)(?:me)?\s+/i; // the capture only knows products
+const ADD_VERB = /^\s*(?:y\s+)?(?:agr[eé]ga|a[ñn][aá]de|ponle|p[oó]nme|dame)(?:me|r)?\s+/i; // the capture only knows products
 const METHOD_FILLER = /\b(con|en|por|de|la|el|va|a|y|pago|paga|pagar|sera|favor|codigo|debito|credito)\b/g;
 const asOrder = (raw) => { const text = String(raw).trim(); return text.length > MAX_TEXT ? { kind: 'long' } : { kind: 'text', text }; };
+
+// «quita un café y agrega un pan» is two orders. Cut only before an explicit verb (never at a bare «y», «sin» or «menos»).
+const CUT = /^(?:quit(?:a|ar|ale|ame)|elimina|borra|agrega(?:r|me)?|anade|ponle|ponme|dame)$/;
+const LINK = /^(?:y|e|luego|despues|tambien)?$/;
+const MAX_EDITS = 4; // one server call each
+// The ordered parts of a dictated or typed change, or null if there are too many.
+export function splitEdits(raw) {
+  const parts = [[]];
+  for (const w of String(raw ?? '').trim().split(/\s+/)) {
+    if (CUT.test(fold(w)) && parts.at(-1).some((x) => !LINK.test(fold(x)))) parts.push([]);
+    parts.at(-1).push(w);
+  }
+  for (const p of parts) while (p.length && LINK.test(fold(p.at(-1)))) p.pop();
+  const out = parts.filter((p) => p.length).map((p) => p.join(' '));
+  return out.length <= MAX_EDITS ? out : null;
+}
 
 // step: 'order' | 'method' | 'confirm' | 'next' | 'edit' | 'save'. Returns { kind, ... }; kinds: text | long | method | confirm | cancel |
 // noise | unknown | done | mixed | remove | save. 'save' also returns text/long.
@@ -34,6 +50,8 @@ export function parseIntent(raw, step) {
     if (/\b(cancela\w*|olvidalo)\b/.test(t)) return { kind: 'cancel' };
     if (DONE.test(t)) return { kind: 'done' };
     if (REMOVE.test(t)) return asOrder(raw);
+    const parts = splitEdits(raw); // «agrega un pan y quita un café»: led by a verb, each part is applied on its own
+    if (parts?.length > 1 && CUT.test(fold(parts[0].replace(/^y\s+/i, '').split(' ')[0]))) return asOrder(raw);
     if (UNCLEAR.test(t)) return { kind: 'mixed' };
     const found = Object.entries(METHODS).filter(([, words]) => words.test(t));
     // A method only when nothing else was said: «un pan y en efectivo» must not drop the bread.

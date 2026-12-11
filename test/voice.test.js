@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseIntent, spokenTotal, parseCatalogCommand } from '../public/voice.js';
+import { parseIntent, splitEdits, spokenTotal, parseCatalogCommand } from '../public/voice.js';
 
 const k = (t, s) => parseIntent(t, s).kind;
 
@@ -142,4 +142,16 @@ test('save step: repeats still save; a near miss is asked again instead of being
   for (const s of ['guarda los campos', 'los cambios', 'sí']) assert.equal(parseIntent(s, 'save').kind, 'unknown', s);
   assert.equal(parseIntent('no guardes los cambios', 'save').kind, 'cancel');
   assert.equal(parseIntent('sube el café a 30', 'save').kind, 'text');
+});
+
+test('splitEdits: one phrase that takes out and adds is applied in parts, in either order', () => {
+  const parts = (s) => splitEdits(s).map((p) => { const i = parseIntent(p, 'edit'); return `${i.kind}:${i.text}`; });
+  assert.deepEqual(parts('Quita un café y agrega un pan'), ['remove:un cafe', 'add:un pan']);
+  assert.deepEqual(parts('agregar un pan, quitar un café'), ['add:un pan,', 'remove:un cafe']);
+  assert.deepEqual(parts('quítale un café y ponle un jugo'), ['remove:un cafe', 'add:un jugo']);
+  assert.equal(splitEdits('quita un café y un pan').length, 1);
+  assert.equal(splitEdits('un café sin azúcar').length, 1);
+  assert.equal(splitEdits('agrega a agrega b agrega c agrega d agrega e'), null);
+  assert.equal(parseIntent('agrega un pan y quita un café', 'next').kind, 'text');
+  assert.equal(parseIntent('un pan y quita un café', 'next').kind, 'mixed');
 });

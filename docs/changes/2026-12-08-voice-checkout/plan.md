@@ -140,7 +140,7 @@ En este orden y solo si H1–H4 están en verde antes de congelar:
 - [x] H2c (9-dic) Pestañas Cobrar / Reportes / Productos y reportes · valida: `node --test && sh scripts/py-test.sh` + prueba de Diego
 - [x] H3 (10-dic) Cuenta por voz y voz del catálogo · valida: `node --test && sh scripts/py-test.sh` + prueba manual de Diego con ruido · Diego: «Todo está funcionando sin problema»; con ruido moderado funcionó bien
 - [ ] H4 (11-dic) Foto del menú · valida: `node --test && sh scripts/py-test.sh` + 3 fotos de Diego (impresa, a mano, ilegible), anotando el costo real que reporte OpenRouter · 10-dic: una llamada en logs, 356/124 tokens, 85 µUSD (reserva 3000); segunda llamada (a mano) 356/53 tokens, 57 µUSD; impresa y a mano bien; ilegible: reconoció 2 y agregó 2 que no eran (solo en el borrador); con la instrucción ajustada sigue igual. Diego (10-dic) acepta el límite a cambio de una revisión explícita antes de guardar lo leído de una foto; sustituye «no inventa productos» del criterio 1
-- [ ] H5 (12-dic) Guía, recorrido completo en el celular de los criterios de «terminado» y congelar · valida: manual de Diego
+- [ ] H5 (12-dic) Guía, recorrido completo en el celular de los criterios de «terminado» y congelar · valida: manual de Diego · 10-dic: 1 y 3–7 bien; 2 a medias (quitar y agregar en una sola frase) y en 6 se veían errores crudos del navegador al cobrar sin señal; corregidos en `fix/voice-edits`, falta repetir 2 y 6 en el celular
 
 ## Sin verificar
 
