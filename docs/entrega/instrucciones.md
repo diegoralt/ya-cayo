@@ -1,14 +1,14 @@
 # Instrucciones de prueba (≤ 1000 palabras)
 
 
-**URL:** https://pey.drkingsia.com (AWS) · PIN de la caja en el formulario de entrega.
+**URL:** https://pey.drkingsia.com (AWS) · correo y contraseña de la caja en el formulario de entrega.
 **Repo:** https://github.com/diegoralt/ya-cayo
 
 ## Qué necesitas
 Un celular con la app de un banco con CoDi activo, para pagar $0.01 MXN real. Si no tienes CoDi, puedes recorrer toda la interfaz sin pagar (pasos 1 a 4, 7 y 8) y ver el video.
 
 ## Paso a paso
-1. Abre la URL en un celular y escribe el PIN. Verás tres pestañas: **Cobrar**, **Reportes** y **Productos**.
+1. Abre la URL en un celular, pulsa **Entrar con correo y contraseña** y entra con esa cuenta. Verás tres pestañas: **Cobrar**, **Reportes** y **Productos**.
 2. En **Cobrar** escribe «dos cafés y un pan» y pulsa **Agregar**, o pulsa **🎙 Hablar** y dícelo. Para restar: «quita un café». Si hay dudas, no se suma nada. Se muestra el total de la lista; en modo de prueba CoDi cobra $0.01.
 3. Pulsa **Cobrar con CoDi**. Aparece el QR con cuenta regresiva de 6 minutos.
 4. Con **Compartir enlace de pago** (u otro dispositivo) verás quién cobra, concepto y monto, y la guía «¿Aún no tienes CoDi?».

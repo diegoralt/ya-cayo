@@ -15,6 +15,6 @@ Los creas tú antes de desplegar; ningún valor va al repo ni al código del nav
 |---|---|---|
 | `/yacayo/pey-api-key` | API key de pey (paso 1) | Sí |
 | `/yacayo/webhook-secret` | Secreto del webhook (paso 3) | Sí |
-| `/yacayo/pin` | PIN de tu caja; quien lo tiene puede cambiar precios | Sí |
+| `/yacayo/pin` | Ya no abre la caja (entra con correo y contraseña, `infra/README.md`); solo sirve para volver a la versión con PIN | Sí |
 | `/yacayo/openrouter-api-key` | IA de la cuenta, el catálogo y la foto; ponle antes un límite de gasto en OpenRouter | No |
 | `/yacayo/store-secret` | Secreto propio de la tienda WooCommerce | No |

@@ -1,9 +1,10 @@
 """Capacity budget of the polling paths (table provisioned at 10 RCU / 10 WCU, no autoscaling).
 Measured on DynamoDB Local with ReturnConsumedCapacity (it bills eventual reads at half, as AWS); a failed conditional
 write still costs 1 WCU in AWS, so the meter counts it. Real pey sizes: qrImage ~4.7 KB, qrString ~0.5 KB.
-Load modeled: the cashier polls /api/orders and /api/metrics every 2 s (public/cashier.html; metrics are cached per
-instance for METRICS_TTL_S, so they add their full cost once per TTL), up to 3 payer pages every 4 s (public/pay.html, one per
-live charge), one WooCommerce thank-you page every 10 s and one AI capture every 10 s."""
+Load modeled: the cashier polls /api/orders every 2 s (public/cashier.html), up to 3 payer pages every 4 s
+(public/pay.html), one WooCommerce thank-you page every 10 s and one AI capture every 10 s. The one-business budget also
+keeps an /api/metrics every 2 s as headroom. Two businesses (plan 2026-12-10-merchant-accounts, decision 12): two
+cashiers, 3 payer pages between both, and their costs measured on the current business (a prefix only adds key bytes)."""
 import base64
 import hashlib
 import hmac
@@ -78,6 +79,8 @@ class StageRate(unittest.TestCase):
     """The same load in requests: it must fit the stage throttle, or polling gets 429s (rates read from the files)."""
 
     def test_polling_fits_the_stage_throttle(self):
+        """Two cashiers at once. The stage throttle is shared: 3 live charges per business, each with its payer page
+        open, would be 2.6 req/s and get 429s."""
         every = lambda f, pat: int(re.search(pat, (ROOT / f).read_text()).group(1)) / 1000  # noqa: E731
         cashier = every("public/cashier.html", r"setInterval\(refresh, (\d+)\)")
         payer = every("public/pay.html", r"setInterval\(load, (\d+)\)")
@@ -162,6 +165,8 @@ class Capacity(unittest.TestCase):
                 for i, unit in ((0, "RCU"), (1, "WCU")):
                     per_s = (cashier[i] + cached[i]) / 2 + metrics[i] / METRICS_TTL_S + 3 * payer[i] / 4 + status[i] / 10 + capture[i] / 10
                     self.assertLess(per_s, PROVISIONED, f"{unit}/s with {n} orders: {per_s:.1f}")
+                    two = cashier[i] + 2 * metrics[i] / METRICS_TTL_S + 3 * payer[i] / 4 + status[i] / 10 + 2 * capture[i] / 10
+                    self.assertLess(two, PROVISIONED, f"{unit}/s with two businesses of {n} orders: {two:.1f}")
                 print(f"capacity {n} orders: cashier {cashier}, metrics {metrics} uncached / {cached} cached, payer {payer}, "
                       f"status {status}, agent {capture} (RCU, WCU per call)")
 
