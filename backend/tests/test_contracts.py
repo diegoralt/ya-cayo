@@ -233,7 +233,7 @@ class LambdaEntry(unittest.TestCase):
         db, now = new_db(), int(time.time())
         pey = FakePey([paid("T1", 100, now)])
         oid = create_order(db, pey, "t", 100)["id"]
-        router._app = {"db": db, "pey": pey, "http": None}
+        router._app = {"db": db, "http": None, "context": lambda mid: {"db": db, "pey": pey}}
         self.assertEqual(router.handler({"action": "sweep"}, None), {"ok": True})
         self.assertEqual(get_order(db, oid)["status"], "paid")  # the scheduled sweep confirmed it without a read
         with self.assertRaises(ValueError):

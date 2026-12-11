@@ -12,10 +12,12 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
-from core import MERCHANT_ID, Db  # noqa: E402
+from core import MAX_MERCHANTS, MERCHANT_ID, Db  # noqa: E402
 
 PROFILE, STACK = "yacayo", "YaCayo"
-SECRETS = (("pey-api-key", "API key de pey"), ("webhook-secret", "Secreto del webhook de pey (whsec_…)"))
+SECRETS = (("pey-api-key", "API key de pey"), ("webhook-secret", "Secreto del webhook de pey (whsec_…)"),
+           ("holder", "Titular de la cuenta (lo ve quien paga)"))
+HOME = "https://pey.drkingsia.com"
 
 
 def create_user(idp, pool, email, resend=False):
@@ -40,11 +42,14 @@ def store_secrets(ssm, merchant, ask):
         if value:
             ssm.put_parameter(Name=path, Value=value, Type="SecureString", Overwrite=True)
         elif not exists:
-            raise SystemExit("Sin esa credencial el negocio queda apagado.")
+            raise SystemExit("Sin ese dato el negocio queda apagado.")
 
 
 def add(db, idp, ssm, pool, merchant, email, ask=getpass.getpass):
     """Every step can be repeated; the merchant is switched on only at the end."""
+    others = {i["sk"] for i in db.query("MERCHANTS")}
+    if merchant and merchant not in others and len(others) >= MAX_MERCHANTS - 1:
+        raise SystemExit(f"Ya hay {MAX_MERCHANTS} negocios: el barrido no atendería otro.")
     sub = create_user(idp, pool, email)
     if not db.put({"pk": f"USER#{sub}", "sk": "_", "merchant": merchant}):
         owner = db.get(f"USER#{sub}")["merchant"]
@@ -56,6 +61,8 @@ def add(db, idp, ssm, pool, merchant, email, ask=getpass.getpass):
 
 
 def switch(db, merchant, on):
+    if merchant:  # the sweep's list of the other merchants (the installation's own is always swept)
+        db.put({"pk": "MERCHANTS", "sk": merchant}, cond=None)
     db.put({"pk": f"MERCHANT#{merchant}", "sk": "_", "on": on}, cond=None)
 
 
@@ -81,6 +88,8 @@ def main(argv):
         return print("Negocio apagado.")
     add(db, idp, aws.client("ssm"), out["UserPoolId"], merchant, argv[2])
     print("Listo. Si el usuario es nuevo, le llega un correo con su contraseña temporal.")
+    if merchant:
+        print(f"Webhook a registrar en su portal de pey: {HOME}/webhook/{merchant}")
 
 
 if __name__ == "__main__":

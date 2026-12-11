@@ -20,6 +20,7 @@
 11. **Canje de Cognito (P2 de Codex):** `connect-src` permite solo el origen de Cognito; en el celular se prueban primer acceso, retorno a la caja y recuperación por correo.
 12. **Carga (P2 de Codex):** se admiten 2 cajas a la vez; antes de H5, escenario de capacidad con dos negocios y ajuste del sondeo si hay 429.
 13. **Acceso usable (Diego, 11-dic: «Si, avanza con la propuesta»):** managed login en español (`lang=es`) con los colores y el logo de la caja, plan ESSENTIALS (gratis hasta 10,000 usuarios activos al mes); correos de invitación y recuperación en español; botón «Salir» que borra el carrito y cierra la sesión de Cognito; sin redirección automática. El pool, el dominio y el cliente deben actualizarse sin reemplazo (verlo en `cdk diff`). Por confirmar en el despliegue: que acepte los ajustes de estilo parciales (si no: `use_cognito_provided_values=True`) y que la recuperación use el correo en español.
+14. **H3, al implementar:** el titular que ve quien paga va en `/yacayo/merchants/<id>/holder` (sin él, negocio apagado; nunca el de otro). Un negocio apagado con `off` conserva su webhook y sus enlaces de pago: un QR ya emitido se puede pagar y el pago debe quedar registrado; no entra a la caja ni lo recorre el barrido. El barrido lee la lista `MERCHANTS` (la escribe `merchant.py`), y el alta rechaza un sexto negocio.
 
 ## Archivos
 `backend/core.py`, `backend/router.py`, `backend/reconciliation.py`, `public/cashier.html`, `infra/stack.py`, `scripts/merchant.py` (nuevo), pruebas, `README.md`, `docs/entrega/descripcion.md` e `instrucciones.md`, `CLAUDE.md` (regla de presentación).
@@ -33,7 +34,7 @@ Redesplegar `114e64f`: los datos del negocio actual no cambiaron y el PIN vuelve
 ## Hitos
 - [x] H1 (11-dic) Dos negocios aislados en la misma tabla y los datos actuales intactos · valida: `node --test && sh scripts/py-test.sh`
 - [x] H2 (11-dic) La API de caja solo acepta una identidad asociada · valida: `node --test && sh scripts/py-test.sh`
-- [ ] H3 (12-dic) Cobro, webhook, pagador y barrido usan la credencial correcta, con cruces denegados · valida: `node --test && sh scripts/py-test.sh`
+- [x] H3 (11-dic) Cobro, webhook, pagador y barrido usan la credencial correcta, con cruces denegados · valida: `node --test && sh scripts/py-test.sh`
 - [ ] H4 (12-dic) Entrada y salida en el celular, sin restos de la sesión anterior · valida: `node --test && sh scripts/py-test.sh`
 - [ ] H5 (13-dic antes de 12:00) PR revisado, `cdk diff`, despliegue con sí de Diego, smoke, pago real de $0.01 con webhook y recorrido en el celular · valida: manual de Diego
 

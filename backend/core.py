@@ -26,6 +26,7 @@ CREATING_TIMEOUT_S = 30  # an attempt without qr_id older than this is stuck (pe
 MAX_LIVE = 3
 RETRIES = 5  # optimistic-lock retries before giving up (502); contention here means a burst on one order
 ONE = "_"
+MAX_MERCHANTS = 5  # the installation's own plus four: bounds sweep time and AI spend (plan merchant-accounts, decisions 6-7)
 MERCHANT_ID = re.compile(r"[a-z0-9]{1,12}", re.ASCII)  # no «#», so no id can reach another's keys
 
 

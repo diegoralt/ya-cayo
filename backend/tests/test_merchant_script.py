@@ -62,11 +62,13 @@ class SignUp(unittest.TestCase):
 
     def test_new_merchant_is_on_only_with_both_credentials_and_repeating_keeps_them(self):
         with self.assertRaises(SystemExit):
-            self.add("b", "b@x.mx", ["key", ""])
+            self.add("b", "b@x.mx", ["key", "whsec_x", ""])
         self.assertNotIn("on", self.item("MERCHANT#b"))
-        self.add("b", "b@x.mx", ["", "whsec_x"])  # repeat: Enter keeps the key already stored
-        self.assertEqual(self.ssm.p, {"/yacayo/merchants/b/pey-api-key": "key", "/yacayo/merchants/b/webhook-secret": "whsec_x"})
+        self.add("b", "b@x.mx", ["", "", "Titular B"])  # repeat: Enter keeps what is already stored
+        self.assertEqual(self.ssm.p, {"/yacayo/merchants/b/pey-api-key": "key", "/yacayo/merchants/b/webhook-secret": "whsec_x",
+                                      "/yacayo/merchants/b/holder": "Titular B"})
         self.assertEqual((self.item("USER#sub-b@x.mx")["merchant"], self.item("MERCHANT#b")["on"]), ("b", True))
+        self.assertEqual([i["sk"] for i in self.db.query("MERCHANTS")], ["b"])  # what the sweep reads
         self.assertIn({"Name": "email_verified", "Value": "true"}, self.idp.users["b@x.mx"])
 
     def test_current_merchant_asks_nothing_and_a_user_never_changes_owner(self):
@@ -76,6 +78,14 @@ class SignUp(unittest.TestCase):
         self.assertEqual((self.item("USER#sub-d@x.mx")["merchant"], self.ssm.p), ("", {}))
         merchant.switch(self.db, "", False)
         self.assertIs(self.item("MERCHANT#")["on"], False)
+
+    def test_a_sixth_merchant_is_refused_before_creating_anything(self):
+        for m in ("a", "b", "c", "d"):
+            merchant.switch(self.db, m, True)
+        with self.assertRaises(SystemExit):
+            self.add("e", "e@x.mx", ["k", "s", "t"])
+        self.assertEqual((self.idp.users, self.ssm.p), ({}, {}))
+        self.add("d", "d@x.mx", ["k", "s", "t"])  # an existing one can still be repeated
 
     def test_arguments(self):
         for bad in ([], ["add", "a#b", "x@x.mx"], ["add", "b"], ["off"], ["drop", "b"]):
