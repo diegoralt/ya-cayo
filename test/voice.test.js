@@ -74,8 +74,9 @@ test('a method with an order beside it keeps the order (it used to be dropped wi
   assert.deepEqual(parseIntent('un pan y en efectivo', 'next'), { kind: 'method', method: 'cash', text: 'un pan' });
   assert.deepEqual(parseIntent('un café con leche y pago con transferencia', 'next'), { kind: 'method', method: 'transfer', text: 'un café con leche' });
   // Only filler around the method is still just the method; two methods or a removal stay doubtful.
-  for (const s of ['eh con CoDi por favor', 'QR por favor', 'pues en efectivo', 'quiero pagar con CoDi', 'sería en efectivo', 'mejor por transferencia', 'cóbrame con QR', 'con una transferencia', 'por transferencia bancaria']) assert.deepEqual(parseIntent(s, 'method').text, undefined, s);
+  for (const s of ['eh con CoDi por favor', 'QR por favor', 'pues en efectivo', 'quiero pagar con CoDi', 'sería en efectivo', 'mejor por transferencia', 'cóbrame con QR', 'con una transferencia', 'por transferencia bancaria', 'te pago en efectivo', 'va a ser en efectivo', 'con CoDi está bien']) assert.deepEqual(parseIntent(s, 'method').text, undefined, s);
   assert.deepEqual(parseIntent('una coca por transferencia bancaria', 'next'), { kind: 'method', method: 'transfer', text: 'una coca' });
+  assert.deepEqual(parseIntent('un té en efectivo', 'next'), { kind: 'method', method: 'cash', text: 'un té' });
   assert.equal(parseIntent('codi o efectivo', 'next').kind, 'mixed');
   assert.equal(parseIntent('codi y quita el pan', 'next').kind, 'mixed');
   assert.equal(parseIntent('codi y no quiero pan', 'method').kind, 'cancel');
