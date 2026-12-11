@@ -409,7 +409,7 @@ def sweep_all(directory, context, now=None, budget_s=BUDGET_S, log=None):
         try:
             c = context(mid)
             if c:
-                sweep(c["db"], c["pey"], now, budget_s=left / (len(ids) - n), log=log)
+                sweep(c["db"], c["pey"], now, budget_s=left / (len(ids) - n), log=lambda m, who=mid or "-": log(f"[{who}] {m}"))  # order ids repeat across merchants
         except Exception as e:  # never the message: it could carry credentials
             log(f"sweep merchant {mid or '-'}: {type(e).__name__}")
 

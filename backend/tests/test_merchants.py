@@ -173,7 +173,7 @@ class PublicRoutes(unittest.TestCase):
         self.pey["b"].query_fails = True
         for run in (0, 300):  # both starting orders
             sweep_all(self.db, self.context, now=core.now_sec() + run, log=lambda x: None)
-        self.assertEqual(set(self.pey[""].queries), {self.qr[""]})
+        self.assertEqual(self.pey[""].queries, [self.qr[""]] * 2)  # reached in both orderings
         self.assertEqual(set(self.pey["b"].queries), {self.qr["b"]})
 
     def test_sweep_skips_a_switched_off_merchant_and_survives_a_load_error(self):
