@@ -140,4 +140,6 @@ class YaCayoStack(cdk.Stack):
         )
 
         cdk.CfnOutput(self, "ApiUrl", value=stage.url)
+        cdk.CfnOutput(self, "UserPoolId", value=users.user_pool_id)  # both read by scripts/merchant.py
+        cdk.CfnOutput(self, "TableName", value=table.table_name)
         cdk.CfnOutput(self, "CnameTarget", value=domain.regional_domain_name)
