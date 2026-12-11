@@ -31,6 +31,14 @@ class CostGuards(unittest.TestCase):
         self.assertGreater(want["ThrottlingRateLimit"], 0)
         self.assertLessEqual(want["ThrottlingRateLimit"], THROTTLE["rate_limit"])
 
+    def test_stage_waits_for_the_routes_its_settings_name(self):  # first deploy of the webhook routes failed with a 404 on the stage
+        res = self.t.to_json()["Resources"]
+        stage = next(v for v in res.values() if v["Type"] == "AWS::ApiGatewayV2::Stage")
+        for key in ("POST /webhook", "POST /webhook/{merchant}"):
+            ids = [k for k, v in res.items() if v["Type"] == "AWS::ApiGatewayV2::Route" and v["Properties"]["RouteKey"] == key]
+            self.assertEqual(len(ids), 1)
+            self.assertIn(ids[0], stage.get("DependsOn", []))
+
     def test_emergency_cut_zeroes_the_webhook_buckets_too(self):  # infra/README.md: THROTTLE to 0 must stop everything
         self.assertEqual(webhook_throttle({"rate_limit": 0, "burst_limit": 0}), {"rate_limit": 0, "burst_limit": 0})
         self.assertEqual(webhook_throttle({"rate_limit": 50, "burst_limit": 500}), {"rate_limit": 1, "burst_limit": 5})  # never above the default

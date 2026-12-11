@@ -150,8 +150,8 @@ class YaCayoStack(cdk.Stack):
         # Payer (token) and store (signature) have no user.
         api.add_routes(path="/api/payment/{token}", methods=[apigw.HttpMethod.GET], integration=router)
         api.add_routes(path="/api/store", methods=[apigw.HttpMethod.POST], integration=router)
-        api.add_routes(path="/webhook", methods=[apigw.HttpMethod.POST], integration=router)  # pey, signed; the router still verifies
-        api.add_routes(path="/webhook/{merchant}", methods=[apigw.HttpMethod.POST], integration=router)
+        webhook_routes = api.add_routes(path="/webhook", methods=[apigw.HttpMethod.POST], integration=router)  # pey, signed; the router still verifies
+        webhook_routes += api.add_routes(path="/webhook/{merchant}", methods=[apigw.HttpMethod.POST], integration=router)
         # Regional custom domain without mapping key (a key would prefix every path). The execute-api URL stays on: plugin and rollback use it.
         domain = apigw.DomainName(self, "Domain", domain_name=DOMAIN, certificate=acm.Certificate.from_certificate_arn(self, "Cert", cert_arn.value_as_string))
         stage = apigw.HttpStage(self, "Stage", http_api=api, stage_name="$default", auto_deploy=True, throttle=apigw.ThrottleSettings(**THROTTLE),
@@ -161,6 +161,9 @@ class YaCayoStack(cdk.Stack):
         stage.node.default_child.route_settings = {
             r: {"ThrottlingRateLimit": WEBHOOK_THROTTLE["rate_limit"], "ThrottlingBurstLimit": WEBHOOK_THROTTLE["burst_limit"]}
             for r in WEBHOOK_ROUTES}
+        # The stage's route settings name these routes: without this, CloudFormation updates both in parallel and the stage gets a 404.
+        for route in webhook_routes:
+            stage.node.add_dependency(route)
 
         # Polling backup for pey's webhook: sweep() reconciles up to SWEEP_CAP orders per run.
         # No retries: the next run 5 min later is the retry, so a failing pey never piles up invocations. Both layers:
