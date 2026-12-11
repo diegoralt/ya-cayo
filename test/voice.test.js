@@ -74,7 +74,7 @@ test('a method with an order beside it keeps the order (it used to be dropped wi
   assert.deepEqual(parseIntent('un pan y en efectivo', 'next'), { kind: 'method', method: 'cash', text: 'un pan' });
   assert.deepEqual(parseIntent('un café con leche y pago con transferencia', 'next'), { kind: 'method', method: 'transfer', text: 'un café con leche' });
   // Only filler around the method is still just the method; two methods or a removal stay doubtful.
-  for (const s of ['eh con CoDi por favor', 'QR por favor', 'pues en efectivo']) assert.deepEqual(parseIntent(s, 'method').text, undefined, s);
+  for (const s of ['eh con CoDi por favor', 'QR por favor', 'pues en efectivo', 'quiero pagar con CoDi', 'sería en efectivo', 'mejor por transferencia', 'cóbrame con QR']) assert.deepEqual(parseIntent(s, 'method').text, undefined, s);
   assert.equal(parseIntent('codi o efectivo', 'next').kind, 'mixed');
   assert.equal(parseIntent('codi y quita el pan', 'next').kind, 'mixed');
   assert.equal(parseIntent('codi y no quiero pan', 'method').kind, 'cancel');
@@ -106,20 +106,20 @@ test('voice flow: if the total or the question cannot be spoken, nothing is char
   const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
   const code = html.slice(html.indexOf('let recog = null'), html.indexOf('if (SR && '));
   const run = async (speaks, heard = ['un café', 'CoDi', 'sí cobra'], perItem = 0) => {
-    const said = [], charges = [], proposed = [];
+    const said = [], charges = [], proposed = [], totals = [];
     const els = {}, $ = (id) => (els[id] ??= { textContent: '', hidden: false });
     const ctx = vm.createContext({
       $, parseIntent, spokenTotal, setTimeout, clearTimeout, Date,
       SR: class { start() { const t = heard.shift() ?? ''; setTimeout(() => { this.onresult?.({ results: [[{ transcript: t }]] }); this.onend(); }); } abort() {} },
       SpeechSynthesisUtterance: class { constructor(t) { this.text = t; } },
       speechSynthesis: { cancel() {}, speak(u) { said.push(u.text); setTimeout(() => (speaks ? u.onend() : u.onerror({ error: 'synthesis-failed' }))); } },
-      proposeText: async (t) => { proposed.push(t); ctx.pending = /pastel/.test(t) ? { title: 'No agregué nada', doubts: ['no reconocí: un pastel'] } : null; ctx.ver++; return { lines: [{ id: 'cafe', qty: 1 }], incomplete: false, doubts: [] }; },
-      listCents: () => (perItem ? perItem * proposed.length : 3000), create: async (m) => { charges.push(m); },
+      proposeText: async (t) => { proposed.push(t); ctx.cart += /^dos /.test(t) ? 2 : 1; ctx.pending = /pastel/.test(t) ? { title: 'No agregué nada', doubts: ['no reconocí: un pastel'] } : null; ctx.ver++; return { lines: [{ id: 'cafe', qty: 1 }], incomplete: false, doubts: [] }; },
+      listCents: () => (perItem ? perItem * ctx.cart : 3000), create: async (m) => { charges.push(m); totals.push(ctx.cart); },
     });
-    vm.runInContext('var ver = 0, blocked = false, pending = null, chargeMode = "test";' + code + ';globalThis.flow = voiceFlow;', ctx);
+    vm.runInContext('var cart = 0, ver = 0, blocked = false, pending = null, chargeMode = "test";' + code + ';globalThis.flow = voiceFlow;', ctx);
     let error = null;
     try { await ctx.flow(); } catch (e) { error = e.message; }
-    return { said, charges, error, proposed };
+    return { said, charges, error, proposed, totals };
   };
   const ok = await run(true);
   assert.deepEqual(ok.charges, ['codi']); // the control: with speech, the same script charges
@@ -153,8 +153,12 @@ test('voice flow: if the total or the question cannot be spoken, nothing is char
   assert.deepEqual([joint.proposed, joint.charges], [['un café', 'un pan', 'un pan'], ['codi']]);
   assert.match(joint.said.at(-2), /^Son 75 pesos\. .*Para cobrar con CoDi, di: confirmo\.$/);
   const nextStep = await run(true, ['un café', 'dos cafés y en efectivo', 'confirmo'], 2500);
-  assert.deepEqual([nextStep.proposed, nextStep.charges], [['un café', 'dos cafés'], ['cash']]);
-  assert.match(nextStep.said.at(-2), /^Son 50 pesos\. Para el registro en efectivo, di: confirmo\.$/);
+  assert.deepEqual([nextStep.proposed, nextStep.charges, nextStep.totals], [['un café', 'dos cafés'], ['cash'], [3]]); // 1 + 2 items, one charge
+  assert.match(nextStep.said.at(-2), /^Son 75 pesos\. Para el registro en efectivo, di: confirmo\.$/);
+  // Card is asked again and the answer brings an order: it is added and the new total read (Codex, pre-push review).
+  const viaCard = await run(true, ['un café', 'tarjeta', 'CoDi y un pan', 'confirmo'], 2500);
+  assert.deepEqual([viaCard.proposed, viaCard.charges, viaCard.totals], [['un café', 'un pan'], ['codi'], [2]]);
+  assert.match(viaCard.said.at(-2), /^Son 50 pesos/);
   // A phrase that is not the confirmation after the added order charges nothing.
   assert.deepEqual((await run(true, ['un café', 'CoDi y un pan', 'sí'], 2500)).charges, []);
   // Doubts on the part beside the method: nothing is charged.
