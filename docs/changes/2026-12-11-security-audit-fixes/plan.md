@@ -55,3 +55,8 @@ Decisiones de Diego (11-dic): **#3** ruta propia para el webhook; **#6** sanear 
 ## Pruebas por hito (que fallan sin el cambio)
 H1 cero llamadas con base sin HTTPS; clave o método cambiados tras `GET_LOCK` no completan y liberan el bloqueo. H2 casos de #10 y cabeceras. H3 rotación, TTL, fallo y lentitud de SSM, cachés. H4 valores exactos de PITR y protección, misma tabla y `Retain`, rutas sin JWT, overrides y modo de corte; #9 solo documentación. H5 script de saneo y documentación de #7. H6 verificación conjunta y revisión previa (compuerta, no sustituye H1–H5).
 - 2026-12-11: revisión previa, ronda 1 (0 P0/P1, 2 P2): la caché de `/api/day` también vence al cambiar el día de Ciudad de México; las lecturas de SSM del refresco quedan en ≤ 6 s en total (1 s de conexión + 1 s de lectura, sin reintentos) y una prueba liga esa cota a `BUDGET_S` y a la paginación de pey.
+
+## Primer despliegue (2026-12-11)
+- El primer `cdk deploy` falló: el stage actualizaba `RouteSettings` de `POST /webhook` y `POST /webhook/{merchant}` mientras se creaban esas rutas, y API Gateway respondió 404. La reversa también falló en `Stage` y `Table`; se cerró con `continue-update-rollback --resources-to-skip Stage0E8C2AF5 TableCD117FA1` (pila en `UPDATE_ROLLBACK_COMPLETE`, `/health` en 200 todo el tiempo).
+- Estado en vivo tras la reversa: stage con el throttling anterior y sin rutas nuevas; tabla con protección contra borrado ya activa y recuperación a un punto en el tiempo apagada (el siguiente deploy la reconcilia).
+- Corrección: `stage.node.add_dependency` sobre las dos rutas, con prueba de plantilla que falla sin ella.
