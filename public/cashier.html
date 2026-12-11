@@ -732,14 +732,25 @@ async function voiceFlow() {
     if (m.kind === 'done') { v0 = ver; m = await ask(spokenTotal(listCents()) + '. ¿Cómo paga?', 'method', 10000, 2, 'Dime: CoDi, efectivo o transferencia.'); }
     break;
   }
+  // «CoDi y un pan»: the order beside the method is added now, and the confirmation reads the new total. The version to
+  // confirm is taken after that, so any later edit (even while it is read out) cancels. Also after the card is asked again.
+  let added = false;
+  const addBeside = async () => {
+    if (m?.kind !== 'method' || !m.text) return true;
+    $('agtxt').value = m.text; if (!(await proposeText(m.text))) { await end('No pude armar el ticket. Corrígelo con los botones.'); return false; }
+    if (cancelled) return false;
+    if (pending || blocked) { await end('Hay dudas: revisa el ticket.'); return false; }
+    v0 = ver; added = true; m = { kind: 'method', method: m.method }; return true;
+  };
+  if (!(await addBeside())) return;
   const noCard = 'Todavía no está disponible el cobro con tarjeta.';
-  if (m?.method === 'card') m = await ask(noCard + ' ¿CoDi, efectivo o transferencia?', 'method', 10000, 1);
+  if (m?.method === 'card') { m = await ask(noCard + ' ¿CoDi, efectivo o transferencia?', 'method', 10000, 1); if (!(await addBeside())) return; }
   if (m?.method === 'card') return end('Cancelado. No se cobró nada.');
   if (!m || m.kind !== 'method') return end('Cancelado.');
   if (listCents() === 0) return end('La cuenta está vacía. No se cobró nada.');
   const cm = m.method;
   const ask2 = cm === 'codi' ? (chargeMode === 'live' ? '' : 'En modo de prueba se cobra un centavo. ') + 'Para cobrar con CoDi' : `Para el registro en ${cm === 'cash' ? 'efectivo' : 'transferencia'}`;
-  await sayOrStop(`${ask2}, di: confirmo.`); // a yes-or-no question invited «sí», which never confirms
+  await sayOrStop(`${added ? spokenTotal(listCents()) + '. ' : ''}${ask2}, di: confirmo o cobra.`); // a yes-or-no question invited «sí», which never confirms
   if (cancelled) return;
   const asked = Date.now(), c = parseIntent(await listen(15000), 'confirm');
   if (cancelled) return;

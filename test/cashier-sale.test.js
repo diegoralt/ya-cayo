@@ -51,3 +51,68 @@ test('cashier.html: one sale id per cart, and a changed catalog is reviewed befo
   $ = await boot();
   assert.equal($('efectivo').disabled, true); // the doubt survives a reload too
 });
+
+// The whole page, the real flow and the real ticket: «CoDi y un pan» adds the bread, the new total is read, and exactly one POST
+// /orders carries the right lines and method. Only the browser (voice, DOM) and the server are fakes (Codex, pre-push review).
+test('cashier.html: the voice flow charges once, with the lines and method said, and not at all if the ticket changes while it is read', async () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  const code = html.split('<script type="module">')[1].split('</script>')[0].replace(/^import .*$/m, '');
+  const timer = (f, ms) => { const t = setTimeout(f, ms); if (ms > 1000) t.unref(); return t; };
+  const el = () => ({ children: [], dataset: {}, style: {}, textContent: '', set innerHTML(_) { this.children = []; }, append(...c) { this.children.push(...c); }, setAttribute() {}, scrollIntoView() {}, focus() {} });
+  const run = async (heard, onSpeak = () => {}) => {
+    const orders = [], said = [], store = { token: '1' }, els = {}, $ = (id) => (els[id] ??= el());
+    const agent = (text) => ({ lines: [...(/pan/.test(text) ? [{ id: 'pan', qty: 1 }] : []), ...(/(?<![a-zé])t[eé]s?(?![a-zé])/.test(text.replace(/\bte (?:lo |la )?pago\b/, '')) ? [{ id: 'te', qty: 1 }] : []), ...(/caf/.test(text) ? [{ id: 'cafe', qty: /dos/.test(text) ? 2 : 1 }] : [])], incomplete: false, doubts: [], notice: 'por reglas, sin IA' });
+    const fetch = async (url, init = {}) => {
+      const reply = (status, d) => ({ ok: status < 300, status, json: async () => d });
+      if (init.method === 'POST') {
+        const body = JSON.parse(init.body);
+        if (url === '/api/agent') return reply(200, agent(body.text));
+        orders.push(body); return reply(201, { id: 'o1', recorded: body.method !== 'codi', method: body.method });
+      }
+      if (url === '/api/catalog') return reply(200, { version: 0, chargeMode: 'live', items: [{ id: 'cafe', name: 'Café', plural: 'Cafés', priceCents: 3000 }, { id: 'pan', name: 'Pan', plural: 'Panes', priceCents: 1500 }, { id: 'te', name: 'Té', plural: 'Tés', priceCents: 2000 }] });
+      return reply(200, url === '/api/orders' ? [] : { fee: 0, codiAcceptance: {} });
+    };
+    const window = {
+      SpeechRecognition: class { start() { const t = heard.shift() ?? ''; timer(() => { this.onresult?.({ results: [[{ transcript: t }]] }); this.onend(); }, 0); } abort() {} },
+      speechSynthesis: { cancel() {}, speak(u) { said.push(u.text); onSpeak(u.text, $); timer(() => u.onend(), 0); } },
+    };
+    vm.runInContext(code, vm.createContext({
+      ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window, setInterval() {}, setTimeout: timer, clearTimeout, Date,
+      SpeechSynthesisUtterance: class { constructor(t) { this.text = t; } }, speechSynthesis: window.speechSynthesis, document: { getElementById: $, createElement: el, addEventListener() {} },
+      sessionStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: (k) => { delete store[k]; } },
+    }));
+    await new Promise((r) => setTimeout(r, 30));
+    await $('mic').onclick();
+    return { orders, said };
+  };
+  const joint = await run(['un café', 'CoDi y un pan', 'confirmo']);
+  assert.deepEqual(joint.orders.map((o) => [o.method, o.lines]), [['codi', [{ id: 'cafe', qty: 1 }, { id: 'pan', qty: 1 }]]]);
+  assert.ok(joint.said.some((t) => /^Son 45 pesos\. Para cobrar con CoDi, di: confirmo o cobra\.$/.test(t)), joint.said.join(' | '));
+  // «te pago en efectivo» is a method, not a product («Té» would have been added): nothing is added and one cash charge follows.
+  const pays = await run(['un café', 'no', 'te pago en efectivo', 'confirmo']);
+  assert.deepEqual(pays.orders.map((o) => [o.method, o.lines]), [['cash', [{ id: 'cafe', qty: 1 }]]]);
+  // Codex, PR #44: with «Té» on the menu, «te lo pago…» is still a method and «un té…» still a product.
+  for (const said of ['te lo pago en efectivo', 'te pago en efectivo']) {
+    const r = await run(['un café', 'no', said, 'confirmo']);
+    assert.deepEqual(r.orders.map((o) => [o.method, o.lines]), [['cash', [{ id: 'cafe', qty: 1 }]]], said);
+  }
+  const afterOrder = await run(['un café', 'un pan, te pago en efectivo', 'confirmo']);
+  assert.deepEqual(afterOrder.orders.map((o) => o.lines), [[{ id: 'cafe', qty: 1 }, { id: 'pan', qty: 1 }]]);
+  const theTea = await run(['un café', 'el té, pago en efectivo', 'confirmo']);
+  assert.deepEqual(theTea.orders.map((o) => o.lines), [[{ id: 'cafe', qty: 1 }, { id: 'te', qty: 1 }]]);
+  const tea = await run(['un café', 'un té en efectivo', 'confirmo']);
+  assert.deepEqual(tea.orders.map((o) => o.lines), [[{ id: 'cafe', qty: 1 }, { id: 'te', qty: 1 }]]);
+  // Action verbs confirm (decided by Diego, 11-dic); assent alone never does.
+  const withCobra = await run(['un café', 'CoDi y un pan', 'cóbralo']);
+  assert.deepEqual(withCobra.orders.map((o) => o.method), ['codi']);
+  for (const said of ['sí', 'dale', 'ok']) assert.equal((await run(['un café', 'CoDi', said])).orders.length, 0, said);
+  const viaNext = await run(['un café', 'dos cafés y en efectivo', 'confirmo']);
+  assert.deepEqual(viaNext.orders.map((o) => [o.method, o.lines]), [['cash', [{ id: 'cafe', qty: 3 }]]]);
+  assert.ok(viaNext.said.some((t) => /^Son 90 pesos\. Para el registro en efectivo/.test(t)), viaNext.said.join(' | '));
+  const viaCard = await run(['un café', 'tarjeta', 'CoDi y un pan', 'confirmo']);
+  assert.deepEqual(viaCard.orders.map((o) => [o.method, o.lines]), [['codi', [{ id: 'cafe', qty: 1 }, { id: 'pan', qty: 1 }]]]);
+  assert.equal((await run(['un café', 'CoDi y un pan', 'sí'])).orders.length, 0); // not the confirmation: nothing is charged
+  // The ticket changes while the total is read out (a tap on a product): the confirmation no longer applies.
+  const edited = await run(['un café', 'CoDi y un pan', 'confirmo'], (t, $) => { if (/Para cobrar con CoDi/.test(t)) $('menu').children[0].onclick(); });
+  assert.equal(edited.orders.length, 0);
+});
