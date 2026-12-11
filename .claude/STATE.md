@@ -4,13 +4,13 @@
 
 ## Siguiente acción
 **Nuevo (Diego, 10-dic): varios negocios en el mismo sistema, antes y dentro de la entrega** (`docs/changes/2026-12-10-merchant-accounts/intent.md`, rama `feat/merchant-accounts`). Plan aprobado.
-0. Orden aprobado por Diego (10-dic): desplegar H2 el 11 o 12 (con su aprobación en el momento) → `merchant.py add - <correo>` → probar la entrada en el celular → H3. Entre el deploy y el `add` nadie entra a la caja; probar de inmediato.
+0. Antes de H3 (Diego, 10–11-dic): atender la revisión de Codex del PR #41; y mejorar la usabilidad del inicio de sesión (propuesta, falta su sí): página nueva de Cognito en español con los colores de la caja (`ManagedLoginVersion` nueva, plan ESSENTIALS, `lang=es` en `/oauth2/authorize`) y correos de invitación y recuperación en español.
 1. Seguir `docs/changes/2026-12-10-merchant-accounts/plan.md` en el primer hito sin marcar (H3). Corte: 13-dic 12:00. Si no está probado, se entrega `114e64f`.
    - H3: `peers` en `router._load()` (hoy ningún negocio nuevo tiene handler: 403), webhook, enlace de pago y barrido por negocio.
    - Contrato de H2: `USER#<sub>` = `{merchant}` y `MERCHANT#<id>` = `{on: true}`, sin prefijo; el negocio actual (`""`) también necesita su `MERCHANT#` o recibe 403. Solo `https://pey.drkingsia.com/` inicia sesión (no la URL execute-api). Sesión de 12 h sin renovación.
    - H4 además: si Cognito vuelve con `?error=`, limpiar la URL y mostrar el aviso.
    - H4: botón «Salir»; borrar carrito y borradores al entrar, salir y expirar (hoy el carrito sobrevive en `sessionStorage`).
-   - Antes de entregar (H5): README/instrucciones (aún dicen PIN) y probar la entrada real en el celular (Cognito solo probado con dobles).
+   - Antes de entregar (H5): README/instrucciones (aún dicen PIN) y un cobro real de $0.01 con la sesión iniciada (acceso, cambio y recuperación de contraseña ya probados por Diego).
 2. Antes del primer negocio externo: consultar a legal@pey.mx.
 
 Entrega (la caja actual sigue congelada, solo bloqueantes):
