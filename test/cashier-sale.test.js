@@ -98,6 +98,8 @@ test('cashier.html: the voice flow charges once, with the lines and method said,
   }
   const afterOrder = await run(['un café', 'un pan, te pago en efectivo', 'confirmo']);
   assert.deepEqual(afterOrder.orders.map((o) => o.lines), [[{ id: 'cafe', qty: 1 }, { id: 'pan', qty: 1 }]]);
+  const theTea = await run(['un café', 'el té, pago en efectivo', 'confirmo']);
+  assert.deepEqual(theTea.orders.map((o) => o.lines), [[{ id: 'cafe', qty: 1 }, { id: 'te', qty: 1 }]]);
   const tea = await run(['un café', 'un té en efectivo', 'confirmo']);
   assert.deepEqual(tea.orders.map((o) => o.lines), [[{ id: 'cafe', qty: 1 }, { id: 'te', qty: 1 }]]);
   // Action verbs confirm (decided by Diego, 11-dic); assent alone never does.

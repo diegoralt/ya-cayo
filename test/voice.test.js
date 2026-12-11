@@ -80,6 +80,7 @@ test('a method with an order beside it keeps the order (it used to be dropped wi
   assert.deepEqual(parseIntent('pues te pago en efectivo', 'method'), { kind: 'method', method: 'cash' });
   for (const said of ['te lo pago en efectivo', 'te la pago en efectivo']) assert.deepEqual(parseIntent(said, 'method'), { kind: 'method', method: 'cash' }, said);
   assert.deepEqual(parseIntent('un pan, te pago en efectivo', 'next'), { kind: 'method', method: 'cash', text: 'un pan,' }); // Codex, PR #44
+  for (const step of ['next', 'method']) assert.deepEqual(parseIntent('el té, pago en efectivo', step), { kind: 'method', method: 'cash', text: 'el té,' }, step);
   assert.deepEqual(parseIntent('dos tés en efectivo', 'next'), { kind: 'method', method: 'cash', text: 'dos tés' });
   assert.deepEqual(parseIntent('un té en efectivo', 'next'), { kind: 'method', method: 'cash', text: 'un té' });
   assert.equal(parseIntent('codi o efectivo', 'next').kind, 'mixed');
