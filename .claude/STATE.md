@@ -4,7 +4,7 @@
 
 ## Siguiente acción
 **Nuevo (Diego, 10-dic): varios negocios en el mismo sistema, antes y dentro de la entrega** (`docs/changes/2026-12-10-merchant-accounts/intent.md`, rama `feat/merchant-accounts`). Plan aprobado.
-0. Antes de H3 (Diego, 10–11-dic): atender la revisión de Codex del PR #41; y mejorar la usabilidad del inicio de sesión (propuesta, falta su sí): página nueva de Cognito en español con los colores de la caja (`ManagedLoginVersion` nueva, plan ESSENTIALS, `lang=es` en `/oauth2/authorize`) y correos de invitación y recuperación en español.
+0. Antes de H3 (Diego, 10–11-dic): mejorar la usabilidad del inicio de sesión (propuesta, falta su sí): página nueva de Cognito en español con los colores de la caja (`ManagedLoginVersion` nueva, plan ESSENTIALS, `lang=es` en `/oauth2/authorize`) y correos de invitación y recuperación en español.
 1. Seguir `docs/changes/2026-12-10-merchant-accounts/plan.md` en el primer hito sin marcar (H3). Corte: 13-dic 12:00. Si no está probado, se entrega `114e64f`.
    - H3: `peers` en `router._load()` (hoy ningún negocio nuevo tiene handler: 403), webhook, enlace de pago y barrido por negocio.
    - Contrato de H2: `USER#<sub>` = `{merchant}` y `MERCHANT#<id>` = `{on: true}`, sin prefijo; el negocio actual (`""`) también necesita su `MERCHANT#` o recibe 403. Solo `https://pey.drkingsia.com/` inicia sesión (no la URL execute-api). Sesión de 12 h sin renovación.

@@ -98,7 +98,7 @@
     <h2>Entrar a la caja</h2>
     <div id="loginerr" class="err" role="alert"></div>
     <button class="p" id="entrar" type="button">Entrar con correo y contraseña</button>
-    <button id="otra" type="button">Usar otra cuenta</button>
+    <button id="otherAccount" type="button">Usar otra cuenta</button>
   </section>
 
   <section id="detalle" class="card ticket" hidden aria-label="Cobro seleccionado">
@@ -239,7 +239,7 @@ async function finishSignIn() {
 }
 const failSignIn = () => { $('loginerr').textContent = 'No se pudo entrar. Inténtalo de nuevo.'; };
 $('entrar').onclick = () => { $('loginerr').textContent = ''; signIn().catch(failSignIn); };
-$('otra').onclick = async () => {
+$('otherAccount').onclick = async () => {
   const { authUrl, clientId } = await authConfig();
   location.assign(authUrl + '/logout?' + new URLSearchParams({ client_id: clientId, logout_uri: location.origin + '/' }));
 };
