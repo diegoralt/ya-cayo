@@ -154,7 +154,7 @@
     </details>
   </section>
 
-  <section id="productos" class="card ancho" hidden>
+  <section id="products" class="card ancho" hidden>
     <h2>Mis productos y precios</h2>
     <button type="button" id="micCatalogo" class="p" hidden style="margin-bottom:6px">🎙 Dictar cambios</button>
     <p class="demo" id="ayudaVoz" hidden>Di, por ejemplo: «sube el café a 28 agrega té a 20 quita el jugo». Tu navegador procesa la voz y solo escucha mientras ves «Escuchando». Si la frase no es directa, la interpreta una IA (OpenRouter recibe lo dictado y tus precios).</p>
@@ -170,7 +170,7 @@
     <div id="estadoCatalogo" class="mut" role="status" aria-live="polite"></div>
   </section>
 
-  <section id="reportes" class="card ancho" hidden>
+  <section id="reports" class="card ancho" hidden>
     <h2>Hoy</h2>
     <div id="corteDatos"></div>
     <button type="button" id="actualizarCorte" style="width:100%;margin-top:8px">Actualizar</button>
@@ -181,9 +181,9 @@
   </section>
 </main>
 <nav id="tabs" aria-label="Secciones" hidden>
-  <button type="button" id="t-cobrar">Cobrar</button>
-  <button type="button" id="t-reportes">Reportes</button>
-  <button type="button" id="t-productos">Productos</button>
+  <button type="button" id="t-checkout">Cobrar</button>
+  <button type="button" id="t-reports">Reportes</button>
+  <button type="button" id="t-products">Productos</button>
 </nav>
 <script type="module">
 import { parseIntent, spokenTotal, parseCatalogCommand } from '/voice.js';
@@ -200,8 +200,8 @@ async function api(route, init = {}) {
   return d;
 }
 // Three tabs; the open one is the only section shown. A recent sale tapped in Reportes opens in Cobrar.
-let tab = 'cobrar';
-const TABS = { cobrar: 'app', reportes: 'reportes', productos: 'productos' };
+let tab = 'checkout';
+const TABS = { checkout: 'app', reports: 'reports', products: 'products' };
 function show() {
   const ok = !!pin; $('login').hidden = ok; $('tabs').hidden = !ok;
   for (const [t, id] of Object.entries(TABS)) { $(id).hidden = !ok || t !== tab; $('t-' + t).setAttribute('aria-current', ok && t === tab ? 'page' : 'false'); }
@@ -210,8 +210,8 @@ function show() {
 function setTab(t) {
   if (t !== tab && flowOn) stopVoice(); // the mic does what the open tab does
   tab = t; show(); window.scrollTo?.(0, 0);
-  if (t === 'reportes') paintDay();
-  if (t === 'productos' && !dirty) { $('estadoCatalogo').textContent = ''; editCatalog().catch((e) => { $('estadoCatalogo').textContent = e.message; }); }
+  if (t === 'reports') paintDay();
+  if (t === 'products' && !dirty) { $('estadoCatalogo').textContent = ''; editCatalog().catch((e) => { $('estadoCatalogo').textContent = e.message; }); }
 }
 for (const t of Object.keys(TABS)) $('t-' + t).onclick = () => setTab(t);
 $('entrar').onclick = () => { $('loginerr').textContent = ''; pin = $('pin').value; try { sessionStorage.setItem('pin', pin); } catch {} show(); refresh(); };
@@ -255,14 +255,14 @@ function paintList() {
     const f2 = document.createElement('span'); f2.className = 'f2';
     const m = document.createElement('b'); m.textContent = pesos(o.list_cents ?? o.amount_cents); const ch = document.createElement('span'); ch.className = 'chip ' + ESTADO[n][0]; ch.textContent = n;
     f2.append(m, ch); bt.append(f1, f2);
-    bt.onclick = () => { selId = o.id; paintList(); setTab('cobrar'); };
+    bt.onclick = () => { selId = o.id; paintList(); setTab('checkout'); };
     li.append(bt); $('filas').append(li);
   }
 }
 function paintDetail() {
   $('red').hidden = !failed;
   const o = orders.find((x) => x.id === selId);
-  $('detalle').hidden = !o || !pin || tab !== 'cobrar'; if (!o) return;
+  $('detalle').hidden = !o || !pin || tab !== 'checkout'; if (!o) return;
   const n = label(o), [cls, t, s] = ESTADO[n], texto = failed ? 'No pude consultar al servidor · reintentando' : s, key = cls + t + texto;
   $('resumen').textContent = pesos(o.list_cents ?? o.amount_cents); $('resumen2').textContent = `#${o.id} · ${o.concept}` + (o.list_cents && o.list_cents !== o.amount_cents ? ` · CoDi cobra ${pesos(o.amount_cents)}` : '');
   if ($('estado').dataset.k !== key) { // solo si cambia: evita que el lector de pantalla repita el aviso cada segundo
