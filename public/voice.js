@@ -10,7 +10,22 @@ const REMOVE = /^(?:quita(?:r|le|me)?|elimina|borra|sin|menos|ya no (?:quiere|qu
 const UNCLEAR = /\b(no|sin|menos|quit\w*|sac\w*|elimin\w*|borr\w*)\b/;
 const DONE = /^(?:ya )?(?:no|listo|nada mas|es todo|eso es todo|seria todo)(?: gracias| por favor)?$/;
 const ADD_VERB = /^\s*(?:y\s+)?(?:agr[eé]ga|a[ñn][aá]de|ponle|p[oó]nme|dame)(?:me|r)?\s+/i; // the capture only knows products
-const METHOD_FILLER = /\b(con|en|por|de|la|el|va|a|y|pago|paga|pagar|sera|favor|codigo|debito|credito)\b/g;
+const NOISE = /^(?:eh+|este|pues|bueno|ya|ok|gracias|porfa|mm+|si)$/;
+// The words left of an order once the payment method is taken out: «codi y un pan» -> «un pan». The method words and the
+// fillers touching them («y en», «con», «por favor») go; null when nothing but noise remains.
+function orderBesideMethod(raw, method) {
+  const w = String(raw).trim().split(/\s+/), f = w.map(fold), gone = f.map((x) => METHODS[method].test(x) || /\b(?:debito|credito)\b/.test(x));
+  const FILL = /^(?:con|en|por|de|la|el|va|a|y|pago|paga|pagar|sera|favor|codigo)$/;
+  for (let moved = true; moved;) { moved = false; for (let i = 0; i < w.length; i++) if (!gone[i] && (FILL.test(f[i]) || NOISE.test(f[i])) && (gone[i - 1] || gone[i + 1])) { gone[i] = moved = true; } }
+  const rest = w.filter((_, i) => !gone[i]).join(' ');
+  return fold(rest).split(' ').every((x) => !x || NOISE.test(x) || FILL.test(x)) ? null : rest;
+}
+// A method with an order beside it keeps the order: the flow adds it and reads the new total before asking to confirm.
+function withMethod(raw, method) {
+  const text = orderBesideMethod(raw, method);
+  if (text === null) return { kind: 'method', method };
+  return text.length > MAX_TEXT ? { kind: 'long' } : { kind: 'method', method, text };
+}
 const asOrder = (raw) => { const text = String(raw).trim(); return text.length > MAX_TEXT ? { kind: 'long' } : { kind: 'text', text }; };
 
 // «quita un café y agrega un pan» is two orders. Cut only before an explicit verb (never at a bare «y», «sin» or «menos»).
@@ -55,8 +70,8 @@ export function parseIntent(raw, step) {
     if (UNCLEAR.test(t)) return { kind: 'mixed' };
     const found = Object.entries(METHODS).filter(([, words]) => words.test(t));
     // A method only when nothing else was said: «un pan y en efectivo» must not drop the bread.
-    if (found.length) return found.length === 1 && !t.replace(new RegExp(found[0][1], 'g'), '').replace(METHOD_FILLER, '').trim()
-      ? { kind: 'method', method: found[0][0] } : { kind: 'mixed' };
+    if (found.length !== 1) return found.length ? { kind: 'mixed' } : asOrder(raw);
+    return withMethod(raw, found[0][0]);
     return asOrder(raw);
   }
   if (NO.test(t) && step !== 'order') return { kind: 'cancel' }; // any «no» ends it: a doubtful phrase never confirms
@@ -69,7 +84,7 @@ export function parseIntent(raw, step) {
   if (step === 'method') {
     const found = Object.entries(METHODS).filter(([, words]) => words.test(t));
     if (found.length !== 1) return { kind: 'unknown' }; // none or more than one: ask again
-    return { kind: 'method', method: found[0][0] }; // «card» is understood but not offered yet
+    return withMethod(raw, found[0][0]); // «card» is understood but not offered yet
   }
   if (step === 'confirm') {
     // Only a whole, bounded confirmation phrase («sí, cobra» / «confirmo»): «sí» alone, questions or doubtful phrases
