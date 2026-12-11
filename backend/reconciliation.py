@@ -29,7 +29,7 @@ TOLERANCE = 300  # Standard Webhooks timestamp tolerance (seconds), same as the 
 def verify(secret, body, headers, now=None):
     """Standard Webhooks over the exact bytes received. Returns the parsed event, or None (-> 401, nothing written)."""
     wid, ts, sigs = (headers.get(k) for k in ("webhook-id", "webhook-timestamp", "webhook-signature"))
-    if not (wid and ts and sigs):
+    if not (wid and ts and sigs) or not ts.isascii():  # int() would also take other scripts' digits
         return None
     try:
         if abs((now or now_sec()) - int(ts)) > TOLERANCE:
@@ -38,7 +38,7 @@ def verify(secret, body, headers, now=None):
     except ValueError:
         return None
     expected = base64.b64encode(hmac.new(key, f"{wid}.{ts}.".encode() + body, hashlib.sha256).digest()).decode()
-    if not any(hmac.compare_digest(s[3:], expected) for s in sigs.split() if s.startswith("v1,")):
+    if not any(hmac.compare_digest(s[3:].encode(), expected.encode()) for s in sigs.split() if s.startswith("v1,")):  # bytes: str with non-ASCII raises
         return None
     try:
         return json.loads(body)

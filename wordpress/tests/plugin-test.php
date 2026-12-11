@@ -60,15 +60,16 @@ class FakeDb {
 class FakeOrder {
 	// $tx: the transaction id payment_complete() stores; WooCommerce keeps it if the order is cancelled afterwards.
 	public static $paid = false, $completions = 0, $total = '30.00', $tx = '', $complete_ok = true, $persist = true;
-	private $paid_seen, $total_seen, $tx_seen;
-	public function __construct() { $this->paid_seen = self::$paid; $this->total_seen = self::$total; $this->tx_seen = self::$tx; }
+	public static $key = 'wc_order_A123', $method = 'yacayo';
+	private $paid_seen, $total_seen, $tx_seen, $key_seen, $method_seen;
+	public function __construct() { $this->paid_seen = self::$paid; $this->total_seen = self::$total; $this->tx_seen = self::$tx; $this->key_seen = self::$key; $this->method_seen = self::$method; }
 	public function is_paid() { return $this->paid_seen; }
 	public function get_total() { return $this->total_seen; }
 	public function get_currency() { return 'MXN'; }
 	public function get_transaction_id() { return $this->tx_seen; }
 	public function get_id() { return 123; }
-	public function get_payment_method() { return 'yacayo'; }
-	public function get_order_key() { return 'wc_order_A123'; }
+	public function get_payment_method() { return $this->method_seen; }
+	public function get_order_key() { return $this->key_seen; }
 	public function payment_complete($tx) {
 		if (!self::$complete_ok) { return false; }
 		self::$completions++; $this->paid_seen = true; $this->tx_seen = $tx;
@@ -145,11 +146,13 @@ check(yacayo_complete(123, $p, 'T1') === true && FakeOrder::$completions === $be
 
 // Regression (issue #23): yacayo_sync and the thank-you page report «paid» only if the stored order shows it.
 // A fake backend answer that matches the order; the stubs below stand in for WordPress' HTTP and option functions.
-function get_option($k, $d = null) { return array('api_base' => 'https://x.test', 'secret' => 'whsec_' . base64_encode('k')); }
+$API_BASE = 'https://x.test'; $CALLS = 0;
+function get_option($k, $d = null) { global $API_BASE; return array('api_base' => $API_BASE, 'secret' => 'whsec_' . base64_encode('k')); }
 function wp_json_encode($v) { return json_encode($v); }
 function wp_generate_uuid4() { return 'u'; }
 function is_wp_error($r) { return false; }
 function wp_remote_post($url, $args) {
+	$GLOBALS['CALLS']++;
 	return array('code' => 200, 'body' => json_encode(array('status' => 'paid', 'transactionId' => 'T1', 'store' => 'wc', 'order' => '123',
 		'orderKey' => 'wc_order_A123', 'amountCents' => 3000, 'currency' => 'MXN')));
 }
@@ -158,7 +161,7 @@ function wp_remote_retrieve_response_code($r) { return $r['code']; }
 function wc_get_order_fresh() { global $CACHE, $wpdb; $CACHE = array(); return wc_get_order(123); }
 function esc_url($u) { return $u; }
 function thankyou_html() { ob_start(); yacayo_thankyou(123); return ob_get_clean(); }
-$reset = function () { global $wpdb, $a, $CACHE, $FLUSH_OK; FakeOrder::$paid = false; FakeOrder::$tx = ''; FakeOrder::$total = '30.00';
+$reset = function () { global $wpdb, $a, $CACHE, $FLUSH_OK, $API_BASE; $API_BASE = 'https://x.test'; FakeOrder::$key = 'wc_order_A123'; FakeOrder::$method = 'yacayo'; FakeOrder::$paid = false; FakeOrder::$tx = ''; FakeOrder::$total = '30.00';
 	FakeOrder::$complete_ok = true; FakeOrder::$persist = true; $FLUSH_OK = true; $wpdb = $a; $CACHE = array(); };
 $reset();
 check(yacayo_sync(wc_get_order_fresh()) === 'paid' && FakeOrder::$paid, 'sync: confirmed payment is applied and reported');
@@ -181,4 +184,19 @@ $before = FakeOrder::$completions;
 check(yacayo_sync(wc_get_order_fresh()) === 'paid' && FakeOrder::$completions === $before, 'sync: paid then cancelled is reported paid and left alone');
 $reset();
 check(strpos(thankyou_html(), 'Pago confirmado') !== false && FakeOrder::$paid, 'thank-you: success says «Pago confirmado»');
+// Audit fixes: plain-HTTP api_base never sends a request nor completes an order, even if the (unsigned) answer says paid.
+$reset(); $API_BASE = 'http://x.test'; $CALLS = 0;
+check(yacayo_sync(wc_get_order_fresh()) === null && $CALLS === 0 && !FakeOrder::$paid, 'http api_base: no request sent, nothing completed');
+list($code, $r) = yacayo_call($p);
+check($code === 0 && $r === null && $CALLS === 0, 'http api_base: yacayo_call does not send');
+$reset(); $CALLS = 0;
+check(yacayo_sync(wc_get_order_fresh()) === 'paid' && $CALLS === 1, 'https api_base still works');
+// The order is replaced between the answer and the lock (same id, total and currency, another key / gateway): not completed.
+foreach (array('key' => function () { FakeOrder::$key = 'wc_order_B123'; }, 'gateway' => function () { FakeOrder::$method = 'bacs'; }) as $what => $swap) {
+	$reset(); $before = FakeOrder::$completions; $a->on_lock = $swap;
+	check(yacayo_complete(123, $p, 'T1') === false && FakeOrder::$completions === $before && !FakeOrder::$paid, "another $what inside the lock: not completed");
+	check(!FakeDb::$owners, "another $what: the lock is released");
+}
+$reset();
+check(yacayo_complete(123, $p, 'T1') === true, 'same key and gateway: completes');
 echo "php plugin: ok\n";
