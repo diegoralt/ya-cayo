@@ -16,7 +16,7 @@ from pathlib import Path
 
 import core
 import store
-from helpers import FakePey, new_db, paid
+from helpers import claims, FakePey, new_db, paid
 from agent import Agent
 from router import METRICS_TTL_S, make_handler
 from test_store import STORE_SECRET
@@ -62,13 +62,12 @@ class RealSizePey(FakePey):
         return {**super().create_qr(**kw), "qrString": "x" * 496, "qrImage": "A" * 4700}
 
 
-PIN = "1234"
 # Ceilings per call (measured, with headroom) and the per-second projection against the provisioned 10/10.
-CASHIER = (8, 6)
+CASHIER = (9, 4)  # cashier routes read the user directory: +1 RCU
 PAYER = (3, 1)
 STATUS = (4, 1)
-AGENT = (1, 6)  # catalog read; PIN count and refund, lock, spend (two writes inside a live window), release
-METRICS = (12, 2)  # one uncached /api/metrics with 50 orders (whole ORDER and RECORD partitions) plus the PIN
+AGENT = (2, 4)  # directory, catalog read; lock, spend (two writes inside a live window), release
+METRICS = (13, 0)  # directory plus one uncached /api/metrics with 50 orders (whole ORDER and RECORD partitions)
 PROVISIONED = 10
 
 
@@ -115,7 +114,7 @@ class Capacity(unittest.TestCase):
         self.db.c = self.m
         reply = 200, json.dumps({"choices": [{"message": {"content": '{"lines":[{"id":"cafe","qty":1}]}'}}]}).encode()
         ai = Agent(self.db, {"model": "m", "daily": 100_000, "max_call": 50}, lambda: "k", send=lambda *a: reply)
-        self.h = make_handler(self.db, self.pey, "whsec_AAAA", PIN, store_secret=STORE_SECRET, agent=ai)
+        self.h = make_handler(self.db, self.pey, "whsec_AAAA", store_secret=STORE_SECRET, agent=ai)
 
     def cost(self, event_fn, n=5):
         assert self.h(event_fn())["statusCode"] == 200  # warm: the first call takes the leases
@@ -125,7 +124,7 @@ class Capacity(unittest.TestCase):
         return self.m.r / n, self.m.w / n
 
     def get(self, path, headers):
-        return lambda: {"requestContext": {"http": {"method": "GET", "path": path, "sourceIp": "203.0.113.7"}},
+        return lambda: {"requestContext": {"http": {"method": "GET", "path": path, "sourceIp": "203.0.113.7"}, **claims("owner")},
                         "rawPath": path, "headers": headers}
 
     def status_event(self):
@@ -141,22 +140,22 @@ class Capacity(unittest.TestCase):
         for n in (20, 50):
             with self.subTest(orders=n):
                 self.fill(n)
-                cashier = self.cost(self.get("/api/orders", {"x-pin": PIN}))
+                cashier = self.cost(self.get("/api/orders", {}))
                 token = core.recent_orders(self.db, 1)[0]["token"]
                 payer = self.cost(self.get(f"/api/payment/{token}", {}))
                 status = self.cost(self.status_event)
-                capture = self.cost(lambda: {"requestContext": {"http": {"method": "POST", "path": "/api/agent", "sourceIp": "203.0.113.7"}},
-                                             "rawPath": "/api/agent", "headers": {"x-pin": PIN}, "body": '{"text":"un caf\\u00e9"}'})
+                capture = self.cost(lambda: {"requestContext": {"http": {"method": "POST", "path": "/api/agent", "sourceIp": "203.0.113.7"}, **claims("owner")},
+                                             "rawPath": "/api/agent", "headers": {}, "body": '{"text":"un caf\\u00e9"}'})
                 self.m.r = self.m.w = 0
-                self.h(self.get("/api/orders/1/reconcile", {"x-pin": PIN})() | {"requestContext": {"http": {
-                    "method": "POST", "path": "/api/orders/1/reconcile", "sourceIp": "203.0.113.7"}}})  # drops the cache
+                self.h(self.get("/api/orders/1/reconcile", {})() | {"requestContext": {"http": {
+                    "method": "POST", "path": "/api/orders/1/reconcile", "sourceIp": "203.0.113.7"}, **claims("owner")}})  # drops the cache
                 self.m.r = self.m.w = 0
-                self.assertEqual(self.h(self.get("/api/metrics", {"x-pin": PIN})())["statusCode"], 200)
+                self.assertEqual(self.h(self.get("/api/metrics", {})())["statusCode"], 200)
                 metrics = (self.m.r, self.m.w)
                 self.assertLessEqual(metrics[0], METRICS[0], "metrics RCU uncached")
                 self.assertLessEqual(metrics[1], METRICS[1], "metrics WCU uncached")
-                cached = self.cost(self.get("/api/metrics", {"x-pin": PIN}))
-                self.assertEqual(cached[0], 0, "a cached /api/metrics reads nothing")
+                cached = self.cost(self.get("/api/metrics", {}))
+                self.assertEqual(cached[0], 1, "a cached /api/metrics reads only the user directory (2 eventual reads)")
                 for got, cap, what in ((cashier, CASHIER, "cashier"), (payer, PAYER, "payer"), (status, STATUS, "status"), (capture, AGENT, "agent")):
                     self.assertLessEqual(got[0], cap[0], f"{what} RCU per call")
                     self.assertLessEqual(got[1], cap[1], f"{what} WCU per call")

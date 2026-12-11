@@ -39,7 +39,6 @@
   @media (min-width:860px) { main { grid-template-columns:340px 1fr; align-items:start; } .ancho { grid-column:1 / -1; } #app { grid-column:1; grid-row:2; } #detalle { grid-column:2; grid-row:2; } #red, #login { grid-column:1 / -1; grid-row:1; } .qr { width:260px; } }
   .card { background:#fff; border:1px solid var(--line); border-radius:14px; padding:14px; }
   .campo { display:block; margin-bottom:10px; } .campo span { display:block; font-size:.85rem; font-weight:600; color:var(--mut); margin-bottom:3px; }
-  #pin { -webkit-text-security:disc; text-security:disc; letter-spacing:.2em; }
   input { font:inherit; width:100%; padding:10px; border:1.5px solid #8c86a6; border-radius:10px; background:#fff; }
   input#monto { font:700 1.4rem var(--mono); }
   button.p { background:var(--ac); color:#fff; border:0; width:100%; box-shadow:0 3px 0 var(--acd); } button.p:hover:not(:disabled) { background:#b81d5f; }
@@ -96,10 +95,10 @@
 <main>
   <div id="red" class="estado e-warn" role="status" hidden>⚠ Sin conexión con el servidor · reintentando<small>Lo que ves puede estar desactualizado. No entregues hasta que vuelva.</small></div>
   <section id="login" class="card ancho" hidden>
-    <h2>PIN de acceso</h2>
+    <h2>Entrar a la caja</h2>
     <div id="loginerr" class="err" role="alert"></div>
-    <label class="campo"><span>PIN</span><input id="pin" type="text" name="codigo-caja" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="numeric" enterkeyhint="go" data-bwignore data-lpignore="true" data-1p-ignore></label>
-    <button class="p" id="entrar" type="button">Entrar</button>
+    <button class="p" id="entrar" type="button">Entrar con correo y contraseña</button>
+    <button id="otra" type="button">Usar otra cuenta</button>
   </section>
 
   <section id="detalle" class="card ticket" hidden aria-label="Cobro seleccionado">
@@ -189,14 +188,15 @@
 import { parseIntent, splitEdits, spokenTotal, parseCatalogCommand } from '/voice.js';
 const $ = (id) => document.getElementById(id);
 const pesos = (c) => '$' + (c / 100).toFixed(2);
-let pin = ''; try { pin = sessionStorage.getItem('pin') ?? ''; } catch {}
+let token = ''; try { token = sessionStorage.getItem('token') ?? ''; } catch {}
+function signedOut(msg) { token = ''; try { sessionStorage.removeItem('token'); } catch {} $('loginerr').textContent = msg; show(); throw new Error(msg); }
 let orders = [], selId = null, voiceOn = true, previous = {};
 async function api(route, init = {}) {
-  const r = await fetch('/api' + route, { ...init, headers: { 'x-pin': pin, 'content-type': 'application/json', ...init.headers } })
+  const r = await fetch('/api' + route, { ...init, headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json', ...init.headers } })
     .catch(() => { throw new Error('Sin conexión con el servidor. Revisa la señal e inténtalo de nuevo.'); }); // never the browser's «Failed to fetch»
-  // A 429 is the PIN limiter only if it carries our «error»; API Gateway's throttling 429 is a transient failure.
-  if (r.status === 401 || (r.status === 429 && (await r.clone().json().catch(() => ({}))).error)) { pin = ''; try { sessionStorage.removeItem('pin'); } catch {} $('loginerr').textContent = r.status === 429 ? 'Demasiados intentos. Espera un minuto.' : 'PIN incorrecto. Inténtalo de nuevo.'; show(); $('pin').value = ''; $('pin').focus(); throw new Error('PIN rechazado'); }
+  if (r.status === 401) signedOut('Tu sesión terminó. Entra de nuevo.');
   const d = await r.json().catch(() => ({}));
+  if (d.code === 'no_merchant') signedOut(d.error);
   if (!r.ok) throw Object.assign(new Error(d.error ?? 'error ' + r.status), d); // d: code, orderId
   return d;
 }
@@ -204,7 +204,7 @@ async function api(route, init = {}) {
 let tab = 'checkout';
 const TABS = { checkout: 'app', reports: 'reports', products: 'products' };
 function show() {
-  const ok = !!pin; $('login').hidden = ok; $('tabs').hidden = !ok;
+  const ok = !!token; $('login').hidden = ok; $('tabs').hidden = !ok;
   for (const [t, id] of Object.entries(TABS)) { $(id).hidden = !ok || t !== tab; $('t-' + t).setAttribute('aria-current', ok && t === tab ? 'page' : 'false'); }
   paintDetail();
 }
@@ -215,8 +215,34 @@ function setTab(t) {
   if (t === 'products' && !dirty) { $('estadoCatalogo').textContent = ''; editCatalog().catch((e) => { $('estadoCatalogo').textContent = e.message; }); }
 }
 for (const t of Object.keys(TABS)) $('t-' + t).onclick = () => setTab(t);
-$('entrar').onclick = () => { $('loginerr').textContent = ''; pin = $('pin').value; try { sessionStorage.setItem('pin', pin); } catch {} show(); refresh(); };
-$('pin').onkeydown = (e) => { if (e.key === 'Enter') $('entrar').click(); }; // sin «&&»: devolver false cancelaría la escritura
+// Sign-in: Cognito hosted page, authorization code + PKCE. Leaving and returning reloads the page.
+const base64url = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const random = () => base64url(crypto.getRandomValues(new Uint8Array(32)));
+const authConfig = async () => (await fetch('/config')).json();
+async function signIn() {
+  const { authUrl, clientId } = await authConfig(), verifier = random(), state = random();
+  sessionStorage.setItem('pkce', JSON.stringify({ verifier, state }));
+  location.assign(authUrl + '/oauth2/authorize?' + new URLSearchParams({ response_type: 'code', client_id: clientId, redirect_uri: location.origin + '/', scope: 'openid', state,
+    code_challenge_method: 'S256', code_challenge: base64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))) }));
+}
+async function finishSignIn() {
+  const q = new URLSearchParams(location.search), code = q.get('code'); if (!code) return;
+  const saved = JSON.parse(sessionStorage.getItem('pkce') ?? 'null'); sessionStorage.removeItem('pkce');
+  history.replaceState(null, '', '/'); // the code never stays in the address bar or history
+  if (!saved || q.get('state') !== saved.state) return;
+  const { authUrl, clientId } = await authConfig();
+  const r = await fetch(authUrl + '/oauth2/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'authorization_code', client_id: clientId, redirect_uri: location.origin + '/', code, code_verifier: saved.verifier }) });
+  if (!r.ok) throw new Error('token ' + r.status);
+  token = (await r.json()).access_token; sessionStorage.setItem('token', token);
+  show(); refresh();
+}
+const failSignIn = () => { $('loginerr').textContent = 'No se pudo entrar. Inténtalo de nuevo.'; };
+$('entrar').onclick = () => { $('loginerr').textContent = ''; signIn().catch(failSignIn); };
+$('otra').onclick = async () => {
+  const { authUrl, clientId } = await authConfig();
+  location.assign(authUrl + '/logout?' + new URLSearchParams({ client_id: clientId, logout_uri: location.origin + '/' }));
+};
 
 function label(o) {
   if (o.status === 'delivered') return o.duplicate ? 'Entregado + duplicado' : 'Entregado';
@@ -263,7 +289,7 @@ function paintList() {
 function paintDetail() {
   $('red').hidden = !failed;
   const o = orders.find((x) => x.id === selId);
-  $('detalle').hidden = !o || !pin || tab !== 'checkout'; if (!o) return;
+  $('detalle').hidden = !o || !token || tab !== 'checkout'; if (!o) return;
   const n = label(o), [cls, t, s] = ESTADO[n], texto = failed ? 'No pude consultar al servidor · reintentando' : s, key = cls + t + texto;
   $('resumen').textContent = pesos(o.list_cents ?? o.amount_cents); $('resumen2').textContent = `#${o.id} · ${o.concept}` + (o.list_cents && o.list_cents !== o.amount_cents ? ` · CoDi cobra ${pesos(o.amount_cents)}` : '');
   if ($('estado').dataset.k !== key) { // solo si cambia: evita que el lector de pantalla repita el aviso cada segundo
@@ -283,7 +309,7 @@ function paintDetail() {
 }
 let busy = false; // una consulta a la vez: evita que una respuesta lenta pise a otra más nueva
 async function refresh() {
-  if (!pin || busy) return;
+  if (!token || busy) return;
   busy = true; const was = failed;
   try {
     if (!catalog.length) await loadCatalog();
@@ -291,7 +317,7 @@ async function refresh() {
     for (const o of orders) { if (previous[o.id] === 'pending' && o.status === 'paid') speak('Ya cayó el pago de ' + pesos(o.amount_cents).replace('$', '') + ' pesos'); previous[o.id] = o.status; }
     if (selId == null && orders[0]) selId = orders[0].id;
     paintList(); paintDetail();
-  } catch (e) { if (pin) { failed = true; paintDetail(); } } finally { busy = false; if (failed !== was) gate(); } // only on a change: a charge in flight keeps its buttons off
+  } catch (e) { if (token) { failed = true; paintDetail(); } } finally { busy = false; if (failed !== was) gate(); } // only on a change: a charge in flight keeps its buttons off
 }
 
 // The sale id stays with the cart until it is charged or emptied, whatever the method: a retry or a lost response never makes
@@ -384,7 +410,7 @@ $('compartir').onclick = async () => {
 $('nuevo').onclick = () => { $('app').scrollIntoView({ block: 'start' }); $('agtxt').focus({ preventScroll: true }); };
 $('voz').onclick = () => { voiceOn = !voiceOn; $('voz').setAttribute('aria-pressed', voiceOn); $('voz').textContent = voiceOn ? '🔊' : '🔇'; if (voiceOn) speak('Avisos con sonido activados'); };
 let wl; async function keepAwake() { try { wl = await navigator.wakeLock?.request('screen'); } catch {} }
-document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && pin && keepAwake());
+document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && token && keepAwake());
 
 // Agente: el servidor PROPONE líneas del catálogo (POST /api/agent); el cajero confirma y pulsa «Cobrar». El servidor fija concepto y monto.
 let catalog = [], chargeMode = 'test', catalogVersion = null; // vienen de GET /api/catalog
@@ -736,6 +762,7 @@ if (SR && 'speechSynthesis' in window) {
   };
 } else { $('micNotice').hidden = false; $('micNotice').textContent = 'Este navegador no permite dictar. Arma la cuenta con los botones o escribiendo.'; }
 try { const c = JSON.parse(sessionStorage.getItem('cart')); if (c) ({ qty, sale, blocked, doubts, proposed, pending = null, catalogVersion } = c); } catch {} // survives a reload
+finishSignIn().catch(failSignIn);
 show(); keepAwake(); refresh(); setInterval(refresh, 2000); setInterval(paintDetail, 1000);
 </script>
 </body>

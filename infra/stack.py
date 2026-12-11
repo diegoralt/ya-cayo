@@ -4,9 +4,11 @@ from pathlib import Path
 
 import aws_cdk as cdk
 from aws_cdk import aws_apigatewayv2 as apigw
+from aws_cdk import aws_apigatewayv2_authorizers as authorizers
 from aws_cdk import aws_apigatewayv2_integrations as integ
 from aws_cdk import aws_budgets as budgets
 from aws_cdk import aws_certificatemanager as acm
+from aws_cdk import aws_cognito as cognito
 from aws_cdk import aws_dynamodb as ddb
 from aws_cdk import aws_iam as iam
 from aws_cdk import aws_lambda as lambda_
@@ -54,6 +56,24 @@ class YaCayoStack(cdk.Stack):
             removal_policy=cdk.RemovalPolicy.RETAIN,  # money records survive `cdk destroy`; provisioned capacity bills hourly even idle (free only within 25/25 per account)
         )
 
+        # Cashier sign-in. Accounts are created only by an administrator; the classic hosted page does email + password
+        # and recovery. LITE: free up to 10k monthly users.
+        users = cognito.UserPool(
+            self, "Users", self_sign_up_enabled=False, sign_in_aliases=cognito.SignInAliases(email=True),
+            auto_verify=cognito.AutoVerifiedAttrs(email=True), account_recovery=cognito.AccountRecovery.EMAIL_ONLY,
+            feature_plan=cognito.FeaturePlan.LITE, removal_policy=cdk.RemovalPolicy.RETAIN,
+        )
+        # Domain prefixes are global per region: a piece of the stack id keeps ours unique without the account id.
+        suffix = cdk.Fn.select(0, cdk.Fn.split("-", cdk.Fn.select(2, cdk.Fn.split("/", self.stack_id))))
+        login = users.add_domain("Login", cognito_domain=cognito.CognitoDomainOptions(domain_prefix=f"yacayo-{suffix}"))
+        home = f"https://{DOMAIN}/"  # the only callback: the execute-api URL cannot sign in
+        web = users.add_client(
+            "Web", generate_secret=False, prevent_user_existence_errors=True,
+            access_token_validity=cdk.Duration.hours(12),  # one shift; the page keeps no refresh token
+            o_auth=cognito.OAuthSettings(flows=cognito.OAuthFlows(authorization_code_grant=True),
+                                         scopes=[cognito.OAuthScope.OPENID], callback_urls=[home], logout_urls=[home]),
+        )
+
         log_group = logs.LogGroup(self, "RouterLogs", retention=logs.RetentionDays.ONE_WEEK, removal_policy=cdk.RemovalPolicy.DESTROY)
         # One function for the HTTP API and the scheduled sweep (backend/router.py). Timeout under the 30 s HTTP API cap:
         # worst case is a pey create (15 s) or a read budget (8 s) plus one pey query (12 s).
@@ -71,17 +91,24 @@ class YaCayoStack(cdk.Stack):
             # Amounts in micro-USD: 200 reserved per call (a full 30-product catalog fits), 100000 (US$0.10) per 24 h.
             environment={"TABLE_NAME": table.table_name, "SSM_PREFIX": SSM_PREFIX, "AGENT_MODEL": "mistralai/mistral-nemo",
                          "AGENT_DAILY_BUDGET_MICROUSD": "100000", "AGENT_MAX_CALL_MICROUSD": "200",
-                         "HOLDER_NAME": holder.value_as_string},
+                         "HOLDER_NAME": holder.value_as_string,
+                         "COGNITO_URL": login.base_url(), "COGNITO_CLIENT_ID": web.user_pool_client_id},
         )
         table.grant_read_write_data(fn)
-        # SecureString with the AWS managed key aws/ssm: no kms:Decrypt grant needed. Names: pey-api-key, webhook-secret, pin; optional: store-secret, openrouter-api-key.
+        # SecureString with the AWS managed key aws/ssm: no kms:Decrypt grant needed. Names: pey-api-key, webhook-secret; optional: store-secret, openrouter-api-key.
         fn.add_to_role_policy(iam.PolicyStatement(
             actions=["ssm:GetParameter", "ssm:GetParameters"],
             resources=[self.format_arn(service="ssm", resource="parameter", resource_name=SSM_PREFIX.strip("/") + "/*")],
         ))
 
-        api = apigw.HttpApi(self, "Api", create_default_stage=False,
-                            default_integration=integ.HttpLambdaIntegration("RouterInt", fn))  # $default route: the router owns 404s
+        router = integ.HttpLambdaIntegration("RouterInt", fn)
+        api = apigw.HttpApi(self, "Api", create_default_stage=False, default_integration=router)  # $default: the router owns 404s
+        # Cashier API behind the JWT; the router also demands the claims, so $default cannot get around it.
+        api.add_routes(path="/api/{proxy+}", methods=[apigw.HttpMethod.ANY], integration=router,
+                       authorizer=authorizers.HttpUserPoolAuthorizer("Cashier", users, user_pool_clients=[web]))
+        # Payer (token) and store (signature) have no user.
+        api.add_routes(path="/api/payment/{token}", methods=[apigw.HttpMethod.GET], integration=router)
+        api.add_routes(path="/api/store", methods=[apigw.HttpMethod.POST], integration=router)
         # Regional custom domain without mapping key (a key would prefix every path). The execute-api URL stays on: plugin and rollback use it.
         domain = apigw.DomainName(self, "Domain", domain_name=DOMAIN, certificate=acm.Certificate.from_certificate_arn(self, "Cert", cert_arn.value_as_string))
         stage = apigw.HttpStage(self, "Stage", http_api=api, stage_name="$default", auto_deploy=True, throttle=apigw.ThrottleSettings(**THROTTLE),

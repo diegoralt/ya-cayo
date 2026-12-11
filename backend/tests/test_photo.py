@@ -5,7 +5,7 @@ import unittest
 
 import agent
 from agent import Agent, jpeg_size, validate_menu
-from helpers import FakePey, new_db
+from helpers import claims, FakePey, new_db
 from router import make_handler
 from test_webhook import SECRET
 
@@ -34,11 +34,11 @@ class Photo(unittest.TestCase):
             self.sent.append((json.loads(body), timeout))
             return self.reply
         ai = Agent(self.db, {"model": "m", "daily": 1, "max_call": 1}, lambda: key, log=self.logs.append, send=send)
-        return make_handler(self.db, FakePey(), SECRET, "1234", agent=ai)
+        return make_handler(self.db, FakePey(), SECRET, agent=ai)
 
-    def post(self, data, pin="1234", h=None, path="/api/catalog/photo"):
-        r = (h or self.handler())({"requestContext": {"http": {"method": "POST", "path": path, "sourceIp": "203.0.113.7"}},
-                                   "rawPath": path, "headers": {"x-pin": pin}, "isBase64Encoded": True,
+    def post(self, data, sub="owner", h=None, path="/api/catalog/photo"):
+        r = (h or self.handler())({"requestContext": {"http": {"method": "POST", "path": path, "sourceIp": "203.0.113.7"}, **claims(sub)},
+                                   "rawPath": path, "headers": {}, "isBase64Encoded": True,
                                    "body": base64.b64encode(data).decode()}, None)
         return r["statusCode"], json.loads(r["body"] or "{}")
 
@@ -59,7 +59,7 @@ class Photo(unittest.TestCase):
         for data, status in ((jpeg(1601, 100), 400), (jpeg(100, 1601), 400), (jpeg(0, 100), 400), (b"\x89PNG\r\n\x1a\n" + b"0" * 40, 400),
                              (jpeg(10, 10)[:12], 400), (b"\xff\xd8\xff\xda\x00\x02", 400), (jpeg(10, 10, 480 * 1024), 413)):
             self.assertEqual(self.post(data)[0], status, data[:8])
-        self.assertEqual(self.post(jpeg(10, 10), pin="0000")[0], 401)
+        self.assertEqual(self.post(jpeg(10, 10), sub="")[0], 401)
         self.assertEqual(self.post(jpeg(10, 10, 100_000), path="/api/agent")[0], 413)
         self.assertEqual((self.sent, jpeg_size(jpeg(640, 480))), ([], (640, 480)))
 

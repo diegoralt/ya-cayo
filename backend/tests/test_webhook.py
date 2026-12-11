@@ -30,6 +30,11 @@ def vector_headers(sig=VECTOR["sig"]):
     return {"webhook-id": VECTOR["id"], "webhook-timestamp": str(VECTOR["ts"]), "webhook-signature": sig}
 
 
+def money_items(db):
+    """Everything in the table but the user directory new_db() writes."""
+    return [i for i in db.c.scan(TableName=db.table)["Items"] if not i["pk"].startswith(("USER#", "MERCHANT#"))]
+
+
 class Signature(unittest.TestCase):
     def test_node_vector_verifies(self):
         ev = verify(SECRET, VECTOR["body"], vector_headers(), now=VECTOR["ts"] + 10)
@@ -52,13 +57,13 @@ class Signature(unittest.TestCase):
         body, h = signed("msg_x", {"type": "codi.qr.payment_received", "data": {"codiQrId": "QR1"}})
         for hh, bb in (({}, body), (h, body + b" ")):
             self.assertEqual(handle_webhook(db, FakePey(), SECRET, bb, hh), 401)
-        self.assertEqual(db.c.scan(TableName=db.table)["Items"], [])
+        self.assertEqual(money_items(db), [])
 
     def test_foreign_event_is_processed_without_effect(self):
         db = new_db()
         self.assertEqual(handle_webhook(db, FakePey(), SECRET, *signed("msg_o", {"type": "bank.account.updated", "data": {}})), 200)
         self.assertEqual(handle_webhook(db, FakePey(), SECRET, *signed("msg_l", [1, 2])), 200)
-        self.assertEqual({i["pk"] for i in db.c.scan(TableName=db.table)["Items"]}, {"EVENT#msg_o", "EVENT#msg_l"})
+        self.assertEqual({i["pk"] for i in money_items(db)}, {"EVENT#msg_o", "EVENT#msg_l"})
 
 
 if __name__ == "__main__":

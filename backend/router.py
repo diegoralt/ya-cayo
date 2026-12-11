@@ -1,10 +1,10 @@
 """HTTP API v2 router for the cashier/payer API (port of src/server.js over core.py).
 Contracts: test/contracts/http.json. /api/agent: agent.py (rules without configuration or key). Pages: only /, /pay/<token> and /voice.js.
-The IP comes only from requestContext.http.sourceIp (API Gateway sets it; client headers are forgeable)."""
+Cashier identity: only the `sub` of the JWT that API Gateway verified (requestContext.authorizer), looked up in
+USER#<sub> -> MERCHANT#<id> (both without merchant prefix). Headers and bodies never choose a merchant."""
 import base64
 import functools
 import gzip
-import hmac
 import json
 import math
 import os
@@ -16,14 +16,13 @@ from pathlib import Path
 
 from agent import PHOTO_MAX_BYTES, PHOTO_MAX_SIDE, Agent, config_from_env, jpeg_size
 from catalog import CAP_CENTS, MAX_NAME, MAX_PRICE_CENTS, MAX_PRODUCTS, build_ticket, charge_mode_of, clean_catalog, load_catalog, save_catalog, text_too_long
-from core import collect_by_hand, count_failure, create_order, day_cut, deliver, get_order, get_record, metrics, now_sec, \
-    order_by, order_view, qr_image, recent_orders, reconcile, record_sale, refund_attempt
+from core import MERCHANT_ID, collect_by_hand, create_order, day_cut, deliver, get_order, get_record, metrics, now_sec, \
+    order_by, order_view, qr_image, recent_orders, reconcile, record_sale
 from reconciliation import handle_webhook, reconcile_marking, reconcile_on_read, sweep
 import store
 
 MAX_BODY = 64 * 1024
 MAX_LIVE = 3
-MAX_FAILURES, WINDOW_S = 10, 60  # PIN: 10 failures per minute per IP
 LISTED = 20  # orders the cashier shows
 BY_HAND = ("cash", "transfer")
 METRICS_TTL_S = 30  # /api/metrics reads both whole partitions; the cashier asks every 2 s
@@ -57,6 +56,9 @@ class TooLarge(Exception):
 
 def _resp(code, obj=None, headers=None):
     h = {**SECURITY, **(headers or {})}
+    cognito = os.environ.get("COGNITO_URL")
+    if cognito:  # the page exchanges the sign-in code with Cognito itself
+        h["content-security-policy"] = h["content-security-policy"].replace("connect-src 'self'", f"connect-src 'self' {cognito}")
     if obj is None:
         return {"statusCode": code, "headers": h, "body": ""}
     h["content-type"] = "application/json"
@@ -69,6 +71,8 @@ def _static(method, path):
         return None
     if path == "/health":
         return _resp(200, {"ok": True, "app": "ya-cayo"})
+    if path == "/config":  # public by nature: what the browser needs to start the sign-in
+        return _resp(200, {"authUrl": os.environ.get("COGNITO_URL"), "clientId": os.environ.get("COGNITO_CLIENT_ID")})
     name = "cashier.html" if path == "/" else "pay.html" if PAY_PAGE.fullmatch(path) else "voice.js" if path == "/voice.js" else None
     if not name:
         return None
@@ -144,7 +148,9 @@ def _js_round_cents(amount):
     return math.floor(x + 0.5) if math.isfinite(x) else None
 
 
-def make_handler(db, pey, secret, pin, holder="[titular por declarar]", fee=0.03, charge_mode=None, log=None, store_secret=None, agent=None):
+def make_handler(db, pey, secret, holder="[titular por declarar]", fee=0.03, charge_mode=None, log=None, store_secret=None, agent=None, peers=None):
+    """db: one merchant's view; public routes always serve it. peers(merchant_id) -> that merchant's handler or None."""
+    own, directory = db.prefix[2:-1], db.for_merchant("")
     charge_mode = charge_mode_of(charge_mode)  # unknown = 'test' ($0.01)
     log = log or (lambda m: print(m, file=sys.stderr))
     agent = agent or Agent(db)  # no key: rules
@@ -180,15 +186,20 @@ def make_handler(db, pey, secret, pin, holder="[titular por declarar]", fee=0.03
         if not path.startswith("/api/"):
             return _resp(404)
 
-        # Cashier: everything else requires the PIN. Reserve the attempt before checking it.
-        ip, now = http["sourceIp"], now_sec()
-        n, until = count_failure(db, ip, WINDOW_S, now)
-        if n > MAX_FAILURES:
-            refund_attempt(db, ip, until)  # the rejected one verifies nothing and releases its reservation
-            return _resp(429, {"error": "demasiados intentos; espera un minuto"}, {"retry-after": str(max(1, until - now))})
-        if not hmac.compare_digest(headers.get("x-pin", "").encode(), pin.encode()):
-            return _resp(401, {"error": "PIN incorrecto"})
-        refund_attempt(db, ip, until)  # good PIN: not a failure
+        # Cashier: everything else requires a signed-in user of an enabled merchant.
+        claims = ((event["requestContext"].get("authorizer") or {}).get("jwt") or {}).get("claims") or {}
+        if not claims.get("sub"):
+            return _resp(401, {"error": "inicia sesión"})
+        user = directory.get(f"USER#{claims['sub']}", consistent=False) or {}
+        mid = user.get("merchant")  # never defaulted: "" is a real merchant
+        known = isinstance(mid, str) and (mid == "" or MERCHANT_ID.fullmatch(mid))
+        enabled = known and (directory.get(f"MERCHANT#{mid}", consistent=False) or {}).get("on") is True
+        other = peers(mid) if enabled and mid != own and peers else None
+        if other:
+            return other(event, context)
+        if not enabled or mid != own:
+            return _resp(403, {"error": "tu cuenta no tiene un negocio activo", "code": "no_merchant"})
+        now = now_sec()
 
         if method == "GET" and path == "/api/metrics":
             if cached["at"] is None or now - cached["at"] >= METRICS_TTL_S:
@@ -391,7 +402,7 @@ def _load():
         # slow parameter never delays webhook, store, payer or sweep.
         quick = boto3.client("ssm", config=Config(connect_timeout=2, read_timeout=2, retries={"total_max_attempts": 1}))
         _app = {"db": db, "pey": pey,
-                "http": make_handler(db, pey, get("webhook-secret"), get("pin"), os.environ.get("HOLDER_NAME") or "[titular por declarar]",
+                "http": make_handler(db, pey, get("webhook-secret"), os.environ.get("HOLDER_NAME") or "[titular por declarar]",
                                      float(os.environ.get("CARD_FEE_RATE", "0.03")), os.environ.get("CHARGE_MODE"),
                                      store_secret=store_secret, agent=Agent(db, config_from_env(os.environ), _key_loader(quick, p + "openrouter-api-key")))}
     return _app

@@ -14,6 +14,8 @@ El certificado ACM público que cubre `pey.drkingsia.com` (en `us-east-1`; la in
 ## Parámetros (los crea Diego antes del deploy, fuera del repo)
 SecureString con la clave `aws/ssm`, uno por valor: `pey-api-key`, `webhook-secret` (el secreto del webhook del portal de pey, cuya URL es `https://pey.drkingsia.com/webhook`), `pin` y `store-secret` (secreto propio de la tienda WooCommerce, `whsec_` + 32 bytes en base64; nunca el del webhook de pey; el mismo valor va en los ajustes del plugin, ver `wordpress/README.md`). Ejemplo, sin dejar el valor en el historial: `read -rs v && aws ssm put-parameter --profile yacayo --type SecureString --name /yacayo/pin --value "$v"; unset v`. `store-secret` es opcional (sin él solo `/api/store` da 404). `openrouter-api-key` también es opcional (sin él `/api/agent` responde por reglas); antes de crearlo, fija un límite de gasto en la propia key en OpenRouter: es la única cota dura, y si la usas en otro sitio, ese gasto se suma. Sin los otros tres `/health` responde, el resto da 500 y el barrido falla (se ve en sus logs). `CHARGE_MODE` no se define: la Lambda cobra $0.01 (modo `test`).
 
+Entrada a la caja: Cognito (user pool del stack, sin autoalta; acceso por la página alojada con código + PKCE, solo desde `https://pey.drkingsia.com/`). `/api/*` de caja exige el JWT y que el usuario tenga negocio en la tabla (`USER#<sub>` y `MERCHANT#<id>`); sin eso, 403. El parámetro `pin` ya no abre nada: se conserva para volver a `114e64f`. **No desplegar sin `scripts/merchant.py` (pendiente):** sin esa asociación nadie entra a la caja.
+
 ## Inventario y costo estimado
 Cuenta en plan PAID sin créditos: solo cuentan los límites siempre gratuitos. Uso esperado del hackatón: cientos a pocos miles de llamadas al mes.
 

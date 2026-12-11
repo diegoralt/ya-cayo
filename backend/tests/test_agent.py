@@ -219,10 +219,10 @@ class Routes(unittest.TestCase):
             loads.append(1)
             return KEY
         a = Agent(db, CONFIG, load, send=lambda *args: sent.append(1) or GOOD)
-        h = router.make_handler(db, FakePey(), SECRET, "1234", log=lambda m: None, agent=a)
-        call = lambda method, path, pin="1234", body=None: h(event(method, path, {"x-pin": pin}, body))  # noqa: E731
+        h = router.make_handler(db, FakePey(), SECRET, log=lambda m: None, agent=a)
+        call = lambda method, path, sub="owner", body=None: h(event(method, path, {}, body, sub=sub))  # noqa: E731
         text = json.dumps({"text": "dos cafés"}).encode()
-        self.assertEqual(call("POST", "/api/agent", pin="0000", body=text)["statusCode"], 401)
+        self.assertEqual(call("POST", "/api/agent", sub="", body=text)["statusCode"], 401)
         for method, path in (("POST", "/webhook"), ("POST", "/api/store"), ("GET", "/api/payment/x"), ("GET", "/api/orders"),
                              ("GET", "/api/metrics")):
             call(method, path, body=b"{}")

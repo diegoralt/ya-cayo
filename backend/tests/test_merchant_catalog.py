@@ -17,16 +17,16 @@ def rows(*names):
 class MerchantCatalog(unittest.TestCase):
     def setUp(self):
         self.db, self.pey = new_db(), FakePey()
-        self.h = make_handler(self.db, self.pey, SECRET, "1234", charge_mode="live", log=lambda m: None)
+        self.h = make_handler(self.db, self.pey, SECRET, charge_mode="live", log=lambda m: None)
 
-    def call(self, method, path, body=None, pin="1234"):
-        r = self.h(event(method, path, {"x-pin": pin}, None if body is None else json.dumps(body).encode()))
+    def call(self, method, path, body=None, sub="owner"):
+        r = self.h(event(method, path, {}, None if body is None else json.dumps(body).encode(), sub=sub))
         return r["statusCode"], json.loads(r["body"] or "null")
 
     def test_save_charge_and_version_conflict(self):
         self.assertEqual(self.call("GET", "/api/catalog")[1]["version"], 0)
         new = [{"id": "cafe", "name": "Café", "priceCents": 3500}, {"name": "Taco  al pastor", "priceCents": 1200}]
-        self.assertEqual(self.call("PUT", "/api/catalog", {"version": 0, "items": new}, pin="")[0], 401)
+        self.assertEqual(self.call("PUT", "/api/catalog", {"version": 0, "items": new}, sub="")[0], 401)
         self.assertEqual(self.call("PUT", "/api/catalog", {"version": 0, "items": new}), (200, {"version": 1}))
         self.assertEqual(self.call("PUT", "/api/catalog", {"version": 0, "items": new})[0], 409)  # stale editor
         version, items = load_catalog(self.db)

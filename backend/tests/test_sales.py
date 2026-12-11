@@ -14,7 +14,7 @@ CAFE = [{"id": "cafe", "qty": 1}]  # $30.00 in the seed catalog
 class Sales(unittest.TestCase):
     def setUp(self):
         self.db, self.pey = new_db(), FakePey({})
-        self.h = make_handler(self.db, self.pey, SECRET, "1234", charge_mode="test", log=lambda m: None)
+        self.h = make_handler(self.db, self.pey, SECRET, charge_mode="test", log=lambda m: None)
 
     def call(self, method, path, body=None):
         r = self.h(event(method, path, {"x-pin": "1234"}, None if body is None else json.dumps(body).encode()))
@@ -40,7 +40,7 @@ class Sales(unittest.TestCase):
         self.assertEqual((d["cash"], d["transfer"]["count"], d["codi"]["count"]), ({"count": 1, "cents": 3000}, 0, 0))
 
     def test_over_the_codi_cap_can_still_be_paid_by_hand(self):
-        self.h = make_handler(self.db, self.pey, SECRET, "1234", charge_mode="live", log=lambda m: None)
+        self.h = make_handler(self.db, self.pey, SECRET, charge_mode="live", log=lambda m: None)
         p = self.call("POST", "/api/agent", {"text": "dos cafés"})[1]  # $60.00
         self.assertEqual((p["listCents"], p["incomplete"], p["doubts"]), (6000, False, []))
         lines = [{"id": x["id"], "qty": x["qty"]} for x in p["lines"]]

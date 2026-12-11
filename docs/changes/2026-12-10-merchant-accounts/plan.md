@@ -27,11 +27,11 @@
 Registro público, pantalla de credenciales, panel, roles, plugin para negocios nuevos, migración de historial.
 
 ## Reversa
-Redesplegar `114e64f`: los datos del negocio actual no cambiaron y el PIN vuelve a servir. Con negocios nuevos solo hay pruebas, sin cobros reales.
+Redesplegar `114e64f`: los datos del negocio actual no cambiaron y el PIN vuelve a servir. Con negocios nuevos solo hay pruebas, sin cobros reales. Desde H2: `/yacayo/pin` debe seguir existiendo; el user pool queda huérfano (`RETAIN`) y un redespliegue posterior crea otro, con `sub` nuevos: hay que recrear y asociar los usuarios.
 
 ## Hitos
 - [x] H1 (11-dic) Dos negocios aislados en la misma tabla y los datos actuales intactos · valida: `node --test && sh scripts/py-test.sh`
-- [ ] H2 (11-dic) La API de caja solo acepta una identidad asociada · valida: `node --test && sh scripts/py-test.sh`
+- [x] H2 (11-dic) La API de caja solo acepta una identidad asociada · valida: `node --test && sh scripts/py-test.sh`
 - [ ] H3 (12-dic) Cobro, webhook, pagador y barrido usan la credencial correcta, con cruces denegados · valida: `node --test && sh scripts/py-test.sh`
 - [ ] H4 (12-dic) Entrada y salida en el celular, sin restos de la sesión anterior · valida: `node --test && sh scripts/py-test.sh`
 - [ ] H5 (13-dic antes de 12:00) PR revisado, `cdk diff`, despliegue con sí de Diego, smoke, pago real de $0.01 con webhook y recorrido en el celular · valida: manual de Diego

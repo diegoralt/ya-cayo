@@ -185,7 +185,7 @@ test('cashier.html: losing the server disables the four charge buttons until it 
   const fetch = async () => { if (!online) throw new TypeError('Failed to fetch'); return { ok: true, status: 200, json: async () => [] }; };
   const ctx = vm.createContext({ $, fetch, catalog: [{}], paintList() {}, paintDetail() {} });
   const run = (src) => vm.runInContext(src, ctx);
-  run("let pin = '1', orders = [], selId = null, previous = {};" + cut('async function api(', '// Three tabs') + cut('let doubts = [], blocked', 'function paintAgent') + cut('let busy = false', '// The sale id stays'));
+  run("let token = '1', orders = [], selId = null, previous = {};" + cut('async function api(', '// Three tabs') + cut('let doubts = [], blocked', 'function paintAgent') + cut('let busy = false', '// The sale id stays'));
   const off = () => ['cobrar', 'efectivo', 'transferencia', 'chargeManual'].map((id) => $(id).disabled);
   online = false; await run('refresh()');
   assert.deepEqual(off(), [true, true, true, true]);
@@ -195,4 +195,34 @@ test('cashier.html: losing the server disables the four charge buttons until it 
   online = false; await run('refresh()'); run('pending = { doubts: [] }');
   online = true; await run('refresh()');
   assert.deepEqual(off(), [true, true, true, false]); // doubts still block the ticket, not the manual charge
+});
+
+test('cashier.html: sign-in uses PKCE; a code with another state is never exchanged', async () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  const code = html.slice(html.indexOf('// Sign-in:'), html.indexOf('function label('));
+  const store = {}, calls = [];
+  let sentTo;
+  const ctx = vm.createContext({
+    $: () => ({}), show() {}, refresh() {}, crypto, btoa, TextEncoder, URLSearchParams, history: { replaceState() {} },
+    sessionStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: (k) => { delete store[k]; } },
+    location: { origin: 'https://caja', search: '', assign: (u) => { sentTo = new URL(u); } },
+    fetch: async (url, init) => { calls.push([url, init]); return { ok: true, json: async () => (url === '/config' ? { authUrl: 'https://auth', clientId: 'c1' } : { access_token: 'T' }) }; },
+  });
+  const run = (src) => vm.runInContext(src, ctx);
+  run("let token = '';" + code);
+  await run('signIn()');
+  const saved = JSON.parse(store.pkce);
+  const sha = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(saved.verifier))).toString('base64url');
+  assert.deepEqual([sentTo.pathname, sentTo.searchParams.get('code_challenge'), sentTo.searchParams.get('state')], ['/oauth2/authorize', sha, saved.state]);
+
+  ctx.location.search = '?code=abc&state=forged';
+  await run('finishSignIn()');
+  assert.equal(calls.filter(([u]) => u.endsWith('/oauth2/token')).length, 0);
+  assert.equal(store.pkce, undefined); // single use
+
+  store.pkce = JSON.stringify(saved);
+  ctx.location.search = `?code=abc&state=${saved.state}`;
+  await run('finishSignIn()');
+  assert.equal(calls.at(-1)[1].body.get('code_verifier'), saved.verifier);
+  assert.equal(store.token, 'T');
 });

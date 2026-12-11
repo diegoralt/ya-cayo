@@ -5,12 +5,13 @@ Single table, keys pk/sk, no GSI (provisioned 10/10). Item types:
   QRIMG#<qr_id> / _           QR PNG (real pey base64: 4.4–4.7 KB), apart so an order read stays under 4 KB = 1 RCU (it is ~1.1 KB)
   COUNTER / ORDER             numeric ids (keeps /api/orders/<n> and numRef = id % 10_000_000)
   ATTEMPT#<a>, TOKEN#<t>, QR#<q>, TX#<id>, DELIVERY#<order>, EVENT#<webhook-id> / _   uniqueness guards
-  SLOT#<1..MAX_LIVE> / _      live-charge quota; LIMIT#<key> / _ PIN, leases, spend; PENDREC#<order> / _
+  SLOT#<1..MAX_LIVE> / _      live-charge quota; LIMIT#<key> / _ leases, spend; PENDREC#<order> / _
   RECORD / <sale id>          cash or transfer collected by hand (not verified); the sale id is the `attempt`. A sale
                               without a QR also holds ATTEMPT#<sale id> (no order_id), so it never gets both
 Every order write is conditional on `ver` (optimistic lock, the SELECT … FOR UPDATE of Postgres).
 Business time is always expires_at/lease fields in conditions; `ttl` only garbage-collects LIMIT items.
 Money facts and idempotency guards never get a ttl.
+  USER#<sub>, MERCHANT#<id> / _   directory (never prefixed): which merchant a signed-in user belongs to; on/off
 Merchants: every pk above is prefixed M#<id># by Db, except the first merchant (id ""), whose keys stay as they are.
 """
 import math
@@ -410,26 +411,6 @@ def mark_processed(db, webhook_id, now=None):
 
 # ---- limits ----------------------------------------------------------------------------------------------
 GC_AFTER = 86_400  # ttl = business expiry + a day; deletion may lag days and never decides anything
-
-
-def count_failure(db, ip, window, now=None):
-    """PIN attempts per IP in a fixed window from the first one. Returns (n including this one, window end).
-    Atomic increment conditioned on a live window, else reset if missing/expired. Increment first: it is the common
-    case, and a failed conditional write still costs 1 WCU (the cashier sends ~1 request/s)."""
-    now = now or now_sec()
-    k = f"LIMIT#pin:{ip}"
-    for _ in range(RETRIES):
-        r = (db.update(k, "SET #value = #value + :one", "expires_at > :now", one=1, now=now)
-             or db.update(k, "SET #value = :one, expires_at = :e, #ttl = :t", "attribute_not_exists(pk) OR expires_at <= :now",
-                          one=1, e=now + window, t=now + window + GC_AFTER, now=now))
-        if r:
-            return int(r["value"]), int(r["expires_at"])
-    raise Conflict("count_failure")
-
-
-def refund_attempt(db, ip, until):
-    """Gives back a reserved attempt, only in the window that issued it and never below zero."""
-    db.update(f"LIMIT#pin:{ip}", "SET #value = #value - :one", "expires_at = :u AND #value > :zero", one=1, u=until, zero=0)
 
 
 def reserve(db, key, ttl, now=None):

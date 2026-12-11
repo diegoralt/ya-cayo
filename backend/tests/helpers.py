@@ -24,7 +24,21 @@ def new_db():
         AttributeDefinitions=[{"AttributeName": "pk", "AttributeType": "S"}, {"AttributeName": "sk", "AttributeType": "S"}],
         ProvisionedThroughput={"ReadCapacityUnits": 10, "WriteCapacityUnits": 10},
     )
-    return Db(_client, name)
+    db = Db(_client, name)
+    associate(db)
+    return db
+
+
+def associate(db, sub="owner", merchant="", on=True):
+    """What scripts/merchant.py will write: the user's merchant and the merchant's switch."""
+    root = db.for_merchant("")
+    root.put({"pk": f"USER#{sub}", "sk": "_", "merchant": merchant}, cond=None)
+    root.put({"pk": f"MERCHANT#{merchant}", "sk": "_", "on": on}, cond=None)
+
+
+def claims(sub):
+    """requestContext.authorizer as API Gateway builds it from a verified JWT; none without a user."""
+    return {"authorizer": {"jwt": {"claims": {"sub": sub}}}} if sub else {}
 
 
 _qr_ids = itertools.count(1)  # unique across doubles in a test, like pey's
