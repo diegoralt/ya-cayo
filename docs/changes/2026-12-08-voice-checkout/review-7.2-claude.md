@@ -13,4 +13,4 @@
 - Un precio propuesto por la IA no se comprueba contra lo dicho: lo cubren la lectura completa y la confirmación.
 
 ## No cubierto
-- Prueba con ruido fuerte.
+- Ruido fuerte (con ruido moderado Diego reportó que funcionó bien).

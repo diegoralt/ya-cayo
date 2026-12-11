@@ -44,7 +44,7 @@ La IA hace la captura del mostrador (autonomía del comercio: menos tecleo y men
 - **Respaldo:** sin key, sin presupuesto o si la IA falla, la cuenta se arma por reglas y lo dice en pantalla; los cambios libres de catálogo y la foto se hacen a mano.
 - **Dónde corre:** en AWS (`backend/agent.py`), con respuesta de la IA comprobada en la instancia desplegada el 7-dic-2026. La key vive solo en SSM y el gasto tiene tope por llamada y por día.
 - **Medido:** corrida real de 10 frases (7-dic-2026, una pasada): el modelo elegido acertó 7 y las reglas 9, en frases parecidas a aquellas para las que se escribieron las reglas; la IA entendió la coloquial que las reglas no. En las 30 llamadas (3 modelos) ningún ticket equivocado salió como completo. Detalle: `docs/changes/2026-11-15-agente-v2/corrida-real.md`.
-- **Voz (opcional):** botones «🎙 Hablar» (cuenta y cobro) y «🎙 Dictar cambios» (catálogo). El reconocimiento lo procesa el navegador (Chrome usa un servicio de Google). Probado en un celular con Chrome (10-dic-2026); no verificado con ruido fuerte.
+- **Voz (opcional):** botones «🎙 Hablar» (cuenta y cobro) y «🎙 Dictar cambios» (catálogo). El reconocimiento lo procesa el navegador (Chrome usa un servicio de Google). Probado en un celular con Chrome (10-dic-2026); también con ruido moderado; no verificado con ruido fuerte.
 
 ## WooCommerce y AWS
 - Plugin de pasarela para WooCommerce: `wordpress/README.md`.
