@@ -276,8 +276,9 @@ def make_handler(db, pey, secret, holder="[titular por declarar]", fee=0.03, cha
         if method == "POST" and path == "/api/orders":
             return charge(_json(event))
         if method == "GET" and path == "/api/day":
-            if day["at"] is None or now - day["at"] >= METRICS_TTL_S:
-                day.update(at=now, v=day_cut(db))  # cold cost: all RECORD items of the table (core.py), once per TTL
+            today = (now - 6 * 3600) // 86_400  # the report is of one Mexico City day (core.day_cut): a new day is a new entry
+            if day["at"] is None or now - day["at"] >= METRICS_TTL_S or day.get("d") != today:
+                day.update(at=now, d=today, v=day_cut(db))  # cold cost: all RECORD items of the table (core.py), once per TTL
             return _resp(200, day["v"])
         m = ORDER.fullmatch(path)
         if m:
@@ -447,8 +448,9 @@ def _build():
         from core import Db
         from pey import PeyClient
         p = os.environ["SSM_PREFIX"]
-        # Bounded: a refresh that hangs must fail before the Lambda timeout (28 s) so the previous credentials still serve; 3 sequential reads.
-        ssm = boto3.client("ssm", config=Config(connect_timeout=2, read_timeout=3, retries={"total_max_attempts": 1}))
+        # Bounded: a refresh that hangs fails fast so the previous credentials still serve and the request keeps time for its own work:
+        # 3 sequential reads x (1 + 1) s = 6 s, plus the reconciliation wait (BUDGET_S) and one pey page (12 s), under the 28 s Lambda timeout.
+        ssm = boto3.client("ssm", config=Config(connect_timeout=1, read_timeout=1, retries={"total_max_attempts": 1}))
         get = lambda n: ssm.get_parameter(Name=p + n, WithDecryption=True)["Parameter"]["Value"]  # noqa: E731
         db = Db(boto3.resource("dynamodb").meta.client, os.environ["TABLE_NAME"])  # resource client: native types, as Db expects
         pey = PeyClient(get("pey-api-key"))

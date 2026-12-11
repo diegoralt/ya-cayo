@@ -49,7 +49,7 @@ Excluido a propósito (cobra): NAT Gateway, Lambda en VPC, Secrets Manager, llav
 4. Al terminar el bounty: `destroy`, borrar la tabla y el stack `CDKToolkit` del bootstrap (y su bucket S3).
 
 ## Límites conocidos tras la auditoría del 2026-12-11
-- **Credenciales rotadas:** la Lambda relee SSM del negocio principal cada 5 min (`MERCHANT_TTL_S`), igual que los demás negocios: una clave o secreto rotado surte efecto en ≤ 5 min, sin reciclar la Lambda. Si SSM falla, sigue sirviendo con las anteriores y reintenta a los 60 s (solo se registra el tipo de error). Costo: ≈ 3 lecturas SSM/KMS por instancia cada 5 min (≈ $0.05/mes sobre el peor caso de la tabla).
+- **Credenciales rotadas:** la Lambda relee SSM del negocio principal cada 5 min (`MERCHANT_TTL_S`), igual que los demás negocios: una clave o secreto rotado surte efecto en ≤ 5 min, sin reciclar la Lambda. Si SSM falla, sigue sirviendo con las anteriores y reintenta a los 60 s (solo se registra el tipo de error). Cada lectura tiene tope de 2 s (3 lecturas ≤ 6 s). Costo: ≈ 3 lecturas SSM/KMS por instancia cada 5 min (≈ $0.05/mes sobre el peor caso de la tabla).
 - **Recuperación de la tabla:** punto en el tiempo (35 días) y protección contra borrado. `cdk destroy` la sigue conservando (`RETAIN`).
 - **`/api/day`:** cacheado 30 s e invalidado por cada escritura de la caja. Una lectura en frío recorre todos los registros de efectivo y transferencia de la tabla (no solo los del día); aceptado con un solo comercio.
 - **Negocio apagado** (`merchant.py off`): su caja deja de entrar y el barrido ya no lo recorre. Sus QR ya emitidos se siguen pagando y los lee el pagador o el webhook; un pago con webhook perdido y pagador ausente quedaría sin conciliar hasta reactivarlo.

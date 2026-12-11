@@ -11,10 +11,12 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
+import core
 import helpers
 import router
 from helpers import FakePey, new_db
-from reconciliation import handle_webhook
+from pey import TIMEOUTS
+from reconciliation import BUDGET_S, handle_webhook
 from router import make_handler
 from test_contracts import event
 from test_webhook import SECRET, signed
@@ -86,6 +88,21 @@ class DayReportIsCached(unittest.TestCase):
             h(event("GET", "/api/metrics", {}, None))
             self.assertEqual(get(), after)  # metrics and day do not share one entry
 
+    def test_a_new_mexico_city_day_is_never_served_from_yesterdays_entry(self):
+        db = new_db()
+        h = make_handler(db, FakePey(), SECRET, log=lambda m: None)
+        midnight = 1_800_000_000 // 86_400 * 86_400 + 6 * 3600  # 00:00 in Mexico City (UTC-6)
+        clock = [midnight - 10]
+        get = lambda: json.loads(h(event("GET", "/api/day", {}, None))["body"])  # noqa: E731
+        with mock.patch.object(router, "now_sec", lambda: clock[0]), mock.patch.object(core, "now_sec", lambda: clock[0]):
+            sale = {"concept": "pan", "amount": 12, "method": "cash", "attempt": "sale-day-1"}
+            self.assertEqual(h(event("POST", "/api/orders", {}, json.dumps(sale).encode()))["statusCode"], 201)
+            yesterday = get()
+            clock[0] = midnight + 1  # 11 s later: inside the 30 s TTL, but another day
+            today = get()
+        self.assertNotEqual(today["since"], yesterday["since"])
+        self.assertEqual(today["since"], midnight)
+
 
 K1, K2 = "key-one", "key-two"
 S1 = "whsec_" + base64.b64encode(b"webhook-secret-one-32-bytes-xxxxx").decode()
@@ -103,9 +120,9 @@ class RotatedCredentials(unittest.TestCase):
     """The installation's own pey key and webhook secret follow SSM within MERCHANT_TTL_S, on a warm instance, by HTTP and by sweep."""
 
     def setUp(self):
-        self.values, self.reads, self.configs, self.keys, self.fail = {"pey-api-key": K1, "webhook-secret": S1, "holder": "T"}, [], [], [], [False]
+        self.values, self.reads, self.configs, self.keys, self.broken = {"pey-api-key": K1, "webhook-secret": S1, "holder": "T"}, [], [], [], [False]
         self.clock = [5000.0]
-        values, reads, configs, fail = self.values, self.reads, self.configs, self.fail
+        values, reads, configs, broken = self.values, self.reads, self.configs, self.broken
 
         class NotFound(Exception):
             pass
@@ -115,9 +132,9 @@ class RotatedCredentials(unittest.TestCase):
 
             def get_parameter(self, Name, **kw):
                 name = Name.rsplit("/", 1)[-1]
-                if fail[0] == "slow":
+                if broken[0] == "slow":
                     raise TimeoutError("read timeout")
-                if fail[0]:
+                if broken[0]:
                     raise ConnectionError("ssm down")
                 reads.append(name)
                 if name not in values:
@@ -168,7 +185,7 @@ class RotatedCredentials(unittest.TestCase):
         self.rotate()
         self.clock[0] += router.MERCHANT_TTL_S + 1
         for why in (True, "slow"):
-            self.fail[0] = why
+            self.broken[0] = why
             err = io.StringIO()
             with contextlib.redirect_stderr(err):
                 self.assertEqual(self.code(S1), 200)  # the previous credentials keep serving
@@ -179,18 +196,19 @@ class RotatedCredentials(unittest.TestCase):
             self.assertNotIn(K1, err.getvalue() + S1)  # only the exception type is logged
             self.assertNotIn("ssm down", err.getvalue())
             self.clock[0] += 2
-        self.fail[0] = False
+        self.broken[0] = False
         self.assertEqual((self.code(S2), self.code(S1)), (200, 401))  # SSM is back: the rotation lands
 
     def test_first_build_failure_still_raises_and_clients_are_bounded(self):
-        self.fail[0] = True
+        self.broken[0] = True
         with self.assertRaises(ConnectionError):
             router._load()
-        self.fail[0] = False
+        self.broken[0] = False
         router._load()
-        main = self.configs[-2] if self.configs[-1].read_timeout == 2 else self.configs[-1]
-        cfgs = {(c.connect_timeout, c.read_timeout, c.retries["total_max_attempts"]) for c in self.configs}
-        self.assertIn((2, 3, 1), cfgs)  # 3 sequential reads x 5 s < the 28 s Lambda timeout
+        main = next(c for c in self.configs if c.retries["total_max_attempts"] == 1 and c.read_timeout != 2)
+        worst_refresh = 3 * (main.connect_timeout + main.read_timeout)  # pey key, webhook secret, store secret: sequential
+        # refresh + the reconciliation wait + one pey page must finish inside the Lambda timeout (28 s) with margin
+        self.assertLess(worst_refresh + BUDGET_S + TIMEOUTS["pagination"], 28 - 1)
 
 
 if __name__ == "__main__":
