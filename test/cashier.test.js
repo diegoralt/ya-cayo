@@ -139,3 +139,17 @@ test('cashier.html: a long read-back is not given up while it is still being spo
   vm.runInContext(code + '\nsay(text)', Object.assign(ctx, { text }));
   assert.ok(waited >= text.length * 90);
 });
+
+test('cashier.html: after a menu photo the first «Guardar» only asks to check the products', () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  const code = html.slice(html.indexOf("$('guardarCatalogo').onclick"), html.indexOf('// Asks the server what'));
+  const els = {}, $ = (id) => (els[id] ??= {});
+  let saved = 0;
+  const ctx = vm.createContext({ $, fromPhoto: true, saveCatalog: () => { saved++; } });
+  vm.runInContext(code, ctx);
+  $('guardarCatalogo').onclick();
+  assert.equal(saved, 0);
+  assert.match($('estadoCatalogo').textContent, /borra con ✕/);
+  $('guardarCatalogo').onclick();
+  assert.equal(saved, 1);
+});

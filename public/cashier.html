@@ -461,7 +461,7 @@ function paintAgent() {
 }
 const clearTicket = () => { touch(); sale = null; qty = {}; pending = null; blocked = false; doubts = []; notice = ''; edited = false; proposed = false; $('agentStatus').textContent = ''; paintAgent(); };
 // Catalog editor: a draft of its own; the server validates and is the only one that stores it.
-let draftVersion = 0, dirty = false; // dirty: unsaved changes in the draft, which leaving the tab keeps
+let draftVersion = 0, dirty = false, fromPhoto = false; // dirty: unsaved changes in the draft, which leaving the tab keeps
 function addRow(p = { name: '', priceCents: null }) {
   const row = document.createElement('div'); row.className = 'fp'; row.dataset.id = p.id ?? '';
   const name = Object.assign(document.createElement('input'), { value: p.name, maxLength: 30, placeholder: 'Producto' }); name.setAttribute('aria-label', 'Nombre del producto');
@@ -471,6 +471,7 @@ function addRow(p = { name: '', priceCents: null }) {
 }
 async function editCatalog() {
   await loadCatalog(); draftVersion = catalogVersion; $('filasCatalogo').innerHTML = ''; catalog.forEach(addRow); dirty = false; $('resumenCambios').textContent = '';
+  fromPhoto = false; $('guardarCatalogo').textContent = 'Guardar';
 }
 $('filasCatalogo').oninput = () => { dirty = true; };
 // «1,000» is a thousand to the writer and 1.00 after replacing the comma: refused (null) instead.
@@ -570,7 +571,7 @@ function fillFromPhoto(items) {
     if (!shown || Math.round(Number(before) * 100) === it.priceCents) continue;
     row.children[1].value = shown; row.dataset.changed = '1'; lines.push(`${row.children[0].value}: $${before} → $${shown}`);
   }
-  if (lines.length) dirty = true;
+  if (lines.length) { dirty = true; fromPhoto = true; $('guardarCatalogo').textContent = 'Revisar y guardar'; }
   $('resumenCambios').textContent = lines.length ? `Revisa contra la foto; sin guardar:\n${lines.join('\n')}` : items.length ? 'La foto no cambia nada.' : 'No encontré productos en la foto.';
 }
 $('fotoBtn').onclick = () => $('foto').click();
@@ -594,7 +595,12 @@ async function saveCatalog() {
     return true;
   } catch (e) { $('estadoCatalogo').textContent = e.message; if (/cambió/.test(e.message)) dirty = false; return false; } finally { $('guardarCatalogo').disabled = false; }
 }
-$('guardarCatalogo').onclick = saveCatalog;
+// A photo can propose products that are not on the menu: the first tap only asks to check them, the second one saves.
+$('guardarCatalogo').onclick = () => {
+  if (!fromPhoto) return saveCatalog();
+  fromPhoto = false; $('guardarCatalogo').textContent = 'Sí, ya revisé: guardar';
+  $('estadoCatalogo').textContent = 'Compara con la foto cada producto marcado y borra con ✕ los que no estén. Después confirma.';
+};
 // Asks the server what `text` names and adds it to the account, or takes it out if the phrase starts with «quita…».
 // Returns the proposal, or null if it failed or the ticket changed meanwhile.
 async function proposeText(text) {
