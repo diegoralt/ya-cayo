@@ -39,6 +39,14 @@ class Sales(unittest.TestCase):
         d = self.call("GET", "/api/day")[1]
         self.assertEqual((d["cash"], d["transfer"]["count"], d["codi"]["count"]), ({"count": 1, "cents": 3000}, 0, 0))
 
+    def test_over_the_codi_cap_can_still_be_paid_by_hand(self):
+        self.h = make_handler(self.db, self.pey, SECRET, "1234", charge_mode="live", log=lambda m: None)
+        p = self.call("POST", "/api/agent", {"text": "dos cafés"})[1]  # $60.00
+        self.assertEqual((p["listCents"], p["incomplete"], p["doubts"]), (6000, False, []))
+        lines = [{"id": x["id"], "qty": x["qty"]} for x in p["lines"]]
+        self.assertEqual(self.sell("codi", lines=lines)[0], 400)
+        self.assertEqual(self.sell("cash", lines=lines)[1], {"recorded": True, "method": "cash"})
+
     def test_price_change_after_the_total(self):
         code, o = self.sell()
         self.assertEqual((code, o["amount_cents"], o["list_cents"]), (201, 1, 3000))

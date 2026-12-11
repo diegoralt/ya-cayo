@@ -28,6 +28,11 @@ class Parity(unittest.TestCase):
         js = json.loads(FIXTURE.read_text())
         self.assertEqual(CATALOG, js["catalog"])
         self.assertEqual([propose_by_rules(t) for t in TEXTS], js["proposals"])
+        # One deliberate difference with the JS original: over the cap is no longer a doubt (cash and transfer have no cap).
+        for s in js["shaped"]:
+            if any(d.startswith("pasa del máximo") for d in s["doubts"]):
+                s["doubts"] = [d for d in s["doubts"] if not d.startswith("pasa del máximo")]
+                s["incomplete"] = bool(s["doubts"])
         self.assertEqual([shape_proposal(propose_by_rules(t), m) for t in TEXTS for m in MODES], js["shaped"])
         self.assertEqual([build_ticket(l_, m) for l_ in TICKETS for m in MODES], js["tickets"])
         self.assertEqual([text_too_long(t) for t in LENGTHS], js["lengths"])

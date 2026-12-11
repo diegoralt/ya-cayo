@@ -175,18 +175,15 @@ def propose_by_rules(text, catalog=CATALOG):
 
 
 def shape_proposal(p, charge_mode="test", source="rules", notice="por reglas, sin IA", catalog=CATALOG):
-    """The single response shape of POST /api/agent. Over the cap in 'live' is a doubt, not an error."""
+    """The single response shape of POST /api/agent. The CoDi cap is not checked here: the account may still be paid in cash
+    or by transfer; build_ticket enforces it when the CoDi charge is created."""
     by_id = {c["id"]: c for c in catalog}
     priced = [{"id": line["id"], "qty": line["qty"], "name": by_id[line["id"]]["name"], "unitCents": by_id[line["id"]]["priceCents"]}
               for line in p["lines"]]
     list_cents = sum(x["qty"] * x["unitCents"] for x in priced)
     charge = 0 if not priced else list_cents if charge_mode == "live" else 1
-    incomplete, doubts = p["incomplete"], list(p["doubts"])
-    if charge > CAP_CENTS:
-        incomplete = True
-        doubts.insert(0, "pasa del máximo por cobro ($50): quita productos")
-    return {"lines": priced, "listCents": list_cents, "chargeCents": charge, "incomplete": incomplete,
-            "doubts": doubts[:MAX_DOUBTS], "source": source, "notice": notice}
+    return {"lines": priced, "listCents": list_cents, "chargeCents": charge, "incomplete": p["incomplete"],
+            "doubts": p["doubts"][:MAX_DOUBTS], "source": source, "notice": notice}
 
 
 def text_too_long(t):
