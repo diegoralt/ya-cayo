@@ -61,7 +61,7 @@ test('cashier.html: the voice flow charges once, with the lines and method said,
   const el = () => ({ children: [], dataset: {}, style: {}, textContent: '', set innerHTML(_) { this.children = []; }, append(...c) { this.children.push(...c); }, setAttribute() {}, scrollIntoView() {}, focus() {} });
   const run = async (heard, onSpeak = () => {}) => {
     const orders = [], said = [], store = { token: '1' }, els = {}, $ = (id) => (els[id] ??= el());
-    const agent = (text) => ({ lines: [...(/pan/.test(text) ? [{ id: 'pan', qty: 1 }] : []), ...(/caf/.test(text) ? [{ id: 'cafe', qty: /dos/.test(text) ? 2 : 1 }] : [])], incomplete: false, doubts: [], notice: 'por reglas, sin IA' });
+    const agent = (text) => ({ lines: [...(/pan/.test(text) ? [{ id: 'pan', qty: 1 }] : []), ...(/(?<![a-zé])t[eé]s?(?![a-zé])/.test(text.replace(/\bte (?:lo |la )?pago\b/, '')) ? [{ id: 'te', qty: 1 }] : []), ...(/caf/.test(text) ? [{ id: 'cafe', qty: /dos/.test(text) ? 2 : 1 }] : [])], incomplete: false, doubts: [], notice: 'por reglas, sin IA' });
     const fetch = async (url, init = {}) => {
       const reply = (status, d) => ({ ok: status < 300, status, json: async () => d });
       if (init.method === 'POST') {
@@ -69,7 +69,7 @@ test('cashier.html: the voice flow charges once, with the lines and method said,
         if (url === '/api/agent') return reply(200, agent(body.text));
         orders.push(body); return reply(201, { id: 'o1', recorded: body.method !== 'codi', method: body.method });
       }
-      if (url === '/api/catalog') return reply(200, { version: 0, chargeMode: 'live', items: [{ id: 'cafe', name: 'Café', plural: 'Cafés', priceCents: 3000 }, { id: 'pan', name: 'Pan', plural: 'Panes', priceCents: 1500 }] });
+      if (url === '/api/catalog') return reply(200, { version: 0, chargeMode: 'live', items: [{ id: 'cafe', name: 'Café', plural: 'Cafés', priceCents: 3000 }, { id: 'pan', name: 'Pan', plural: 'Panes', priceCents: 1500 }, { id: 'te', name: 'Té', plural: 'Tés', priceCents: 2000 }] });
       return reply(200, url === '/api/orders' ? [] : { fee: 0, codiAcceptance: {} });
     };
     const window = {
@@ -91,6 +91,15 @@ test('cashier.html: the voice flow charges once, with the lines and method said,
   // «te pago en efectivo» is a method, not a product («Té» would have been added): nothing is added and one cash charge follows.
   const pays = await run(['un café', 'no', 'te pago en efectivo', 'confirmo']);
   assert.deepEqual(pays.orders.map((o) => [o.method, o.lines]), [['cash', [{ id: 'cafe', qty: 1 }]]]);
+  // Codex, PR #44: with «Té» on the menu, «te lo pago…» is still a method and «un té…» still a product.
+  for (const said of ['te lo pago en efectivo', 'te pago en efectivo']) {
+    const r = await run(['un café', 'no', said, 'confirmo']);
+    assert.deepEqual(r.orders.map((o) => [o.method, o.lines]), [['cash', [{ id: 'cafe', qty: 1 }]]], said);
+  }
+  const afterOrder = await run(['un café', 'un pan, te pago en efectivo', 'confirmo']);
+  assert.deepEqual(afterOrder.orders.map((o) => o.lines), [[{ id: 'cafe', qty: 1 }, { id: 'pan', qty: 1 }]]);
+  const tea = await run(['un café', 'un té en efectivo', 'confirmo']);
+  assert.deepEqual(tea.orders.map((o) => o.lines), [[{ id: 'cafe', qty: 1 }, { id: 'te', qty: 1 }]]);
   const viaNext = await run(['un café', 'dos cafés y en efectivo', 'confirmo']);
   assert.deepEqual(viaNext.orders.map((o) => [o.method, o.lines]), [['cash', [{ id: 'cafe', qty: 3 }]]]);
   assert.ok(viaNext.said.some((t) => /^Son 90 pesos\. Para el registro en efectivo/.test(t)), viaNext.said.join(' | '));

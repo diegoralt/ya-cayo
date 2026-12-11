@@ -10,6 +10,7 @@ const REMOVE = /^(?:quita(?:r|le|me)?|elimina|borra|sin|menos|ya no (?:quiere|qu
 const UNCLEAR = /\b(no|sin|menos|quit\w*|sac\w*|elimin\w*|borr\w*)\b/;
 const DONE = /^(?:ya )?(?:no|listo|nada mas|es todo|eso es todo|seria todo)(?: gracias| por favor)?$/;
 const ADD_VERB = /^\s*(?:y\s+)?(?:agr[eé]ga|a[ñn][aá]de|ponle|p[oó]nme|dame)(?:me|r)?\s+/i; // the capture only knows products
+const QUANTITY = /^(?:un|uno|una|unos|unas|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|medio|media|otro|otra|\d+)$/; // «un té» is a product, «te pago» is not
 const NOISE = /^(?:eh+|este|pues|bueno|ya|ok|gracias|porfa|mm+|si|quiero|quisiera|prefiero|mejor|seria|sera|voy|pagaria|pagare|cobra|cobrale|cobralo|cobrame|me|lo|le|es|que|sea|gustaria)$/;
 // The words left of an order once the payment method is taken out: «codi y un pan» -> «un pan». The method words and the
 // fillers touching them («y en», «con», «por favor») go; null when nothing but noise remains.
@@ -20,7 +21,9 @@ function orderBesideMethod(raw, method) {
   f.forEach((x, i) => { if ((x === 'una' && method === 'transfer' && gone[i + 1]) || (/^bancari[ao]$/.test(x) && gone[i - 1])) gone[i] = true; });
   // «te pago en efectivo», «va a ser en efectivo», «con CoDi está bien»: how one pays, not what is bought («un té en efectivo» stays).
   f.forEach((x, i) => {
-    if ((x === 'te' && (i === 0 || /^(?:y|pues|eh+|ya|bueno|entonces)$/.test(f[i - 1])) && /^pag(?:o|are|a)$/.test(f[i + 1] ?? '')) || (x === 'ser' && f[i - 1] === 'a' && f[i - 2] === 'va')) gone[i] = true;
+    const lo = /^(?:lo|la|los|las)$/.test(f[i + 1] ?? '') ? 1 : 0; // «te lo pago»
+    if (x === 'te' && !QUANTITY.test(f[i - 1] ?? '') && /^pag(?:o|are|a)$/.test(f[i + 1 + lo] ?? '')) { gone[i] = true; if (lo) gone[i + 1] = true; }
+    if (x === 'ser' && f[i - 1] === 'a' && f[i - 2] === 'va') gone[i] = true;
     if (/^esta(?:ria)?$/.test(x) && f[i + 1] === 'bien') gone[i] = gone[i + 1] = true;
   });
   for (let moved = true; moved;) { moved = false; for (let i = 0; i < w.length; i++) if (!gone[i] && (FILL.test(f[i]) || NOISE.test(f[i])) && (gone[i - 1] || gone[i + 1])) { gone[i] = moved = true; } }
