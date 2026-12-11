@@ -1,3 +1,4 @@
+import base64
 import shutil
 import tempfile
 from pathlib import Path
@@ -35,6 +36,22 @@ THROTTLE = {"rate_limit": 2, "burst_limit": 10}  # cost guard: bounds requests r
 DOMAIN = "pey.drkingsia.com"  # DNS lives in Cloudflare (DNS only); Diego points the CNAME at the CnameTarget output.
 
 
+def login_style():
+    """The cashier's colors (public/cashier.html) on Cognito's sign-in pages; anything not set keeps Cognito's default."""
+    ink, page, pink, dark_pink, white = "1d1a2fff", "e9e6f2ff", "d6246eff", "a8174fff", "ffffffff"
+    button = lambda color: {"backgroundColor": color, "textColor": white}
+    return {
+        "categories": {"global": {"colorSchemeMode": "LIGHT"}},
+        "components": {
+            "pageBackground": {"image": {"enabled": False}, "lightMode": {"color": page}},
+            "form": {"logo": {"enabled": True}},
+            "pageText": {"lightMode": {"headingColor": ink}},
+            "primaryButton": {"lightMode": {"defaults": button(pink), "hover": button(dark_pink), "active": button(dark_pink)}},
+        },
+        "componentClasses": {"link": {"lightMode": {"defaults": {"textColor": dark_pink}, "hover": {"textColor": ink}}}},
+    }
+
+
 class YaCayoStack(cdk.Stack):
     def __init__(self, scope: Construct, id: str, **kw) -> None:
         super().__init__(scope, id, **kw)
@@ -56,22 +73,36 @@ class YaCayoStack(cdk.Stack):
             removal_policy=cdk.RemovalPolicy.RETAIN,  # money records survive `cdk destroy`; provisioned capacity bills hourly even idle (free only within 25/25 per account)
         )
 
-        # Cashier sign-in. Accounts are created only by an administrator; the classic hosted page does email + password
-        # and recovery. LITE: free up to 10k monthly users.
+        # Cashier sign-in. Accounts are created only by an administrator; Cognito's managed login does email + password
+        # and recovery, in Spanish (`lang=es`, sent by the cashier page). ESSENTIALS (required by it): free up to 10k monthly users.
         users = cognito.UserPool(
             self, "Users", self_sign_up_enabled=False, sign_in_aliases=cognito.SignInAliases(email=True),
             auto_verify=cognito.AutoVerifiedAttrs(email=True), account_recovery=cognito.AccountRecovery.EMAIL_ONLY,
-            feature_plan=cognito.FeaturePlan.LITE, removal_policy=cdk.RemovalPolicy.RETAIN,
+            feature_plan=cognito.FeaturePlan.ESSENTIALS, removal_policy=cdk.RemovalPolicy.RETAIN,
+            user_invitation=cognito.UserInvitationConfig(
+                email_subject="Tu acceso a la caja de Ya Cayó",
+                email_body=f"Entra en https://{DOMAIN}/ con tu correo ({{username}}) y esta contraseña temporal: {{####}}<br>"
+                           "Al entrar te pedirá elegir una contraseña nueva."),
+            user_verification=cognito.UserVerificationConfig(  # also the password recovery code
+                email_subject="Tu código de Ya Cayó", email_body="Tu código para la caja de Ya Cayó es {####}"),
         )
         # Domain prefixes are global per region: a piece of the stack id keeps ours unique without the account id.
         suffix = cdk.Fn.select(0, cdk.Fn.split("-", cdk.Fn.select(2, cdk.Fn.split("/", self.stack_id))))
-        login = users.add_domain("Login", cognito_domain=cognito.CognitoDomainOptions(domain_prefix=f"yacayo-{suffix}"))
+        login = users.add_domain("Login", cognito_domain=cognito.CognitoDomainOptions(domain_prefix=f"yacayo-{suffix}"),
+                                 managed_login_version=cognito.ManagedLoginVersion.NEWER_MANAGED_LOGIN)
         home = f"https://{DOMAIN}/"  # the only callback: the execute-api URL cannot sign in
         web = users.add_client(
             "Web", generate_secret=False, prevent_user_existence_errors=True,
             access_token_validity=cdk.Duration.hours(12),  # one shift; the page keeps no refresh token
             o_auth=cognito.OAuthSettings(flows=cognito.OAuthFlows(authorization_code_grant=True),
                                          scopes=[cognito.OAuthScope.OPENID], callback_urls=[home], logout_urls=[home]),
+        )
+        # Without a style for the client, managed login serves an error page.
+        cognito.CfnManagedLoginBranding(
+            self, "LoginStyle", user_pool_id=users.user_pool_id, client_id=web.user_pool_client_id, settings=login_style(),
+            assets=[cognito.CfnManagedLoginBranding.AssetTypeProperty(
+                category="FORM_LOGO", color_mode="LIGHT", extension="SVG",
+                bytes=base64.b64encode((ROOT / "infra" / "logo.svg").read_bytes()).decode())],
         )
 
         log_group = logs.LogGroup(self, "RouterLogs", retention=logs.RetentionDays.ONE_WEEK, removal_policy=cdk.RemovalPolicy.DESTROY)

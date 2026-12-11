@@ -19,6 +19,7 @@
 
 11. **Canje de Cognito (P2 de Codex):** `connect-src` permite solo el origen de Cognito; en el celular se prueban primer acceso, retorno a la caja y recuperación por correo.
 12. **Carga (P2 de Codex):** se admiten 2 cajas a la vez; antes de H5, escenario de capacidad con dos negocios y ajuste del sondeo si hay 429.
+13. **Acceso usable (Diego, 11-dic: «Si, avanza con la propuesta»):** managed login en español (`lang=es`) con los colores y el logo de la caja, plan ESSENTIALS (gratis hasta 10,000 usuarios activos al mes); correos de invitación y recuperación en español; botón «Salir» que borra el carrito y cierra la sesión de Cognito; sin redirección automática. El pool, el dominio y el cliente deben actualizarse sin reemplazo (verlo en `cdk diff`). Por confirmar en el despliegue: que acepte los ajustes de estilo parciales (si no: `use_cognito_provided_values=True`) y que la recuperación use el correo en español.
 
 ## Archivos
 `backend/core.py`, `backend/router.py`, `backend/reconciliation.py`, `public/cashier.html`, `infra/stack.py`, `scripts/merchant.py` (nuevo), pruebas, `README.md`, `docs/entrega/descripcion.md` e `instrucciones.md`, `CLAUDE.md` (regla de presentación).

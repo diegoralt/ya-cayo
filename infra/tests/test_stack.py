@@ -94,6 +94,20 @@ class SignIn(unittest.TestCase):
         self.t.has_resource_properties("AWS::Cognito::UserPoolClient", {
             "GenerateSecret": False, "AllowedOAuthFlows": ["code"], "CallbackURLs": ["https://pey.drkingsia.com/"]})
 
+    def test_sign_in_pages_are_managed_login_and_emails_are_in_spanish(self):
+        self.t.has_resource_properties("AWS::Cognito::UserPool", {
+            "UserPoolTier": "ESSENTIALS",
+            "AdminCreateUserConfig": Match.object_like({"InviteMessageTemplate": Match.object_like(
+                {"EmailMessage": Match.string_like_regexp(r"contraseña temporal")})}),
+            "VerificationMessageTemplate": Match.object_like({"EmailMessage": Match.string_like_regexp(r"código.*\{####\}")}),
+        })
+        pool = next(iter(self.t.find_resources("AWS::Cognito::UserPool").values()))["Properties"]
+        invite = pool["AdminCreateUserConfig"]["InviteMessageTemplate"]["EmailMessage"]
+        self.assertIn("{username}", invite)
+        self.assertIn("{####}", invite)
+        self.t.has_resource_properties("AWS::Cognito::UserPoolDomain", {"ManagedLoginVersion": 2})
+        self.t.has_resource_properties("AWS::Cognito::ManagedLoginBranding", {"ClientId": Match.any_value()})
+
     def test_cashier_api_needs_a_jwt_and_payer_and_store_do_not(self):
         routes = {r["Properties"]["RouteKey"]: r["Properties"].get("AuthorizationType", "NONE")
                   for r in self.t.find_resources("AWS::ApiGatewayV2::Route").values()}

@@ -90,7 +90,7 @@
 <body>
 <header>
   <h1 class="marca"><i aria-hidden="true">✓</i>Ya Cayó</h1>
-  <button id="voz" type="button" aria-pressed="true" aria-label="Avisos con sonido">🔊</button>
+  <div><button id="signOut" type="button" hidden>Salir</button> <button id="voz" type="button" aria-pressed="true" aria-label="Avisos con sonido">🔊</button></div>
 </header>
 <main>
   <div id="red" class="estado e-warn" role="status" hidden>⚠ Sin conexión con el servidor · reintentando<small>Lo que ves puede estar desactualizado. No entregues hasta que vuelva.</small></div>
@@ -189,7 +189,8 @@ import { parseIntent, splitEdits, spokenTotal, parseCatalogCommand } from '/voic
 const $ = (id) => document.getElementById(id);
 const pesos = (c) => '$' + (c / 100).toFixed(2);
 let token = ''; try { token = sessionStorage.getItem('token') ?? ''; } catch {}
-function signedOut(msg) { token = ''; try { sessionStorage.removeItem('token'); } catch {} $('loginerr').textContent = msg; show(); throw new Error(msg); }
+// Leaving reloads the page, so nothing of the session stays in memory: orders, drafts, totals or answers still on their way.
+function signedOut(msg) { token = ''; try { sessionStorage.removeItem('token'); sessionStorage.setItem('notice', msg); } catch {} location.reload(); throw new Error(msg); }
 let orders = [], selId = null, voiceOn = true, previous = {};
 async function api(route, init = {}) {
   const r = await fetch('/api' + route, { ...init, headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json', ...init.headers } })
@@ -204,7 +205,7 @@ async function api(route, init = {}) {
 let tab = 'checkout';
 const TABS = { checkout: 'app', reports: 'reports', products: 'products' };
 function show() {
-  const ok = !!token; $('login').hidden = ok; $('tabs').hidden = !ok;
+  const ok = !!token; $('login').hidden = ok; $('tabs').hidden = $('signOut').hidden = !ok;
   for (const [t, id] of Object.entries(TABS)) { $(id).hidden = !ok || t !== tab; $('t-' + t).setAttribute('aria-current', ok && t === tab ? 'page' : 'false'); }
   paintDetail();
 }
@@ -222,7 +223,7 @@ const authConfig = async () => (await fetch('/config')).json();
 async function signIn() {
   const { authUrl, clientId } = await authConfig(), verifier = random(), state = random();
   sessionStorage.setItem('pkce', JSON.stringify({ verifier, state }));
-  location.assign(authUrl + '/oauth2/authorize?' + new URLSearchParams({ response_type: 'code', client_id: clientId, redirect_uri: location.origin + '/', scope: 'openid', state,
+  location.assign(authUrl + '/oauth2/authorize?' + new URLSearchParams({ response_type: 'code', client_id: clientId, redirect_uri: location.origin + '/', scope: 'openid', state, lang: 'es',
     code_challenge_method: 'S256', code_challenge: base64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))) }));
 }
 async function finishSignIn() {
@@ -239,10 +240,13 @@ async function finishSignIn() {
 }
 const failSignIn = () => { $('loginerr').textContent = 'No se pudo entrar. Inténtalo de nuevo.'; };
 $('entrar').onclick = () => { $('loginerr').textContent = ''; signIn().catch(failSignIn); };
-$('otherAccount').onclick = async () => {
+// Also ends Cognito's own session; without it «Entrar» would sign the same user in again without asking.
+async function signOut() {
+  token = ''; try { for (const k of ['token', 'cart', 'pkce']) sessionStorage.removeItem(k); } catch {}
   const { authUrl, clientId } = await authConfig();
   location.assign(authUrl + '/logout?' + new URLSearchParams({ client_id: clientId, logout_uri: location.origin + '/' }));
-};
+}
+$('signOut').onclick = $('otherAccount').onclick = () => signOut().catch(() => location.reload());
 
 function label(o) {
   if (o.status === 'delivered') return o.duplicate ? 'Entregado + duplicado' : 'Entregado';
@@ -761,7 +765,9 @@ if (SR && 'speechSynthesis' in window) {
     }
   };
 } else { $('micNotice').hidden = false; $('micNotice').textContent = 'Este navegador no permite dictar. Arma la cuenta con los botones o escribiendo.'; }
-try { const c = JSON.parse(sessionStorage.getItem('cart')); if (c) ({ qty, sale, blocked, doubts, proposed, pending = null, catalogVersion } = c); } catch {} // survives a reload
+// The cart survives a reload only inside a session: signed out, expired or signing in, it starts empty.
+try { if (!token) sessionStorage.removeItem('cart'); const c = JSON.parse(sessionStorage.getItem('cart')); if (c) ({ qty, sale, blocked, doubts, proposed, pending = null, catalogVersion } = c); } catch {}
+try { $('loginerr').textContent = sessionStorage.getItem('notice') ?? ''; sessionStorage.removeItem('notice'); } catch {}
 finishSignIn().catch(failSignIn);
 show(); keepAwake(); refresh(); setInterval(refresh, 2000); setInterval(paintDetail, 1000);
 </script>

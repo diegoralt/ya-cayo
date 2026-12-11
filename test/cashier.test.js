@@ -214,6 +214,7 @@ test('cashier.html: sign-in uses PKCE; a code with another state is never exchan
   const saved = JSON.parse(store.pkce);
   const sha = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(saved.verifier))).toString('base64url');
   assert.deepEqual([sentTo.pathname, sentTo.searchParams.get('code_challenge'), sentTo.searchParams.get('state')], ['/oauth2/authorize', sha, saved.state]);
+  assert.equal(sentTo.searchParams.get('lang'), 'es'); // managed login in Spanish
 
   ctx.location.search = '?code=abc&state=forged';
   await run('finishSignIn()');
@@ -225,4 +226,8 @@ test('cashier.html: sign-in uses PKCE; a code with another state is never exchan
   await run('finishSignIn()');
   assert.equal(calls.at(-1)[1].body.get('code_verifier'), saved.verifier);
   assert.equal(store.token, 'T');
+
+  store.cart = '{}';
+  await run('signOut()');
+  assert.deepEqual([store.token, store.cart, sentTo.pathname], [undefined, undefined, '/logout']);
 });
