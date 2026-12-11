@@ -750,7 +750,7 @@ async function voiceFlow() {
   if (listCents() === 0) return end('La cuenta está vacía. No se cobró nada.');
   const cm = m.method;
   const ask2 = cm === 'codi' ? (chargeMode === 'live' ? '' : 'En modo de prueba se cobra un centavo. ') + 'Para cobrar con CoDi' : `Para el registro en ${cm === 'cash' ? 'efectivo' : 'transferencia'}`;
-  await sayOrStop(`${added ? spokenTotal(listCents()) + '. ' : ''}${ask2}, di: confirmo.`); // a yes-or-no question invited «sí», which never confirms
+  await sayOrStop(`${added ? spokenTotal(listCents()) + '. ' : ''}${ask2}, di: confirmo o cobra.`); // a yes-or-no question invited «sí», which never confirms
   if (cancelled) return;
   const asked = Date.now(), c = parseIntent(await listen(15000), 'confirm');
   if (cancelled) return;

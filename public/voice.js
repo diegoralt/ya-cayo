@@ -97,9 +97,9 @@ export function parseIntent(raw, step) {
     return withMethod(raw, found[0][0]); // «card» is understood but not offered yet
   }
   if (step === 'confirm') {
-    // Only a whole, bounded confirmation phrase («sí, cobra» / «confirmo»): «sí» alone, questions or doubtful phrases
+    // Only a whole, bounded phrase with an action verb («confirmo», «cobra», «cóbralo»; «sí» may lead it). Assent alone («sí», «ok», «dale»), questions or doubtful phrases
     // that merely contain the word («quiero saber si confirmo», «¿sí cobra comisión?») never confirm.
-    return /^(?:si )?confirm(?:o|ado|a)$|^si cobra(?:lo)?$/.test(t) ? { kind: 'confirm' } : { kind: 'unknown' };
+    return /^(?:si )?(?:confirm(?:o|ado|a)|cobra(?:r|lo|le)?)$/.test(t) ? { kind: 'confirm' } : { kind: 'unknown' };
   }
   return { kind: 'unknown' };
 }

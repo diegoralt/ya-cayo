@@ -53,7 +53,7 @@ Lista cerrada de verbos: «confirmo/confirmado/confirma», «cobra/cóbralo/cób
 - **H6:** definir «cerrar» (cobro creado o «Vaciar»), leer y confirmar el borrador completo antes de persistir, esperar el PUT/recarga antes de la venta siguiente; fallo o conflicto conserva el borrador. **Deshacer** entra (intent.md:11): alta, cambio de precio y eliminación se pueden revertir mientras el borrador no se guardó. Pruebas: PUT lento, fallo, conflicto de versión, vaciado manual, pedido nuevo durante el guardado.
 
 ## Hitos
-- [x] H1 (parte 1: pedido+método conjunto, hecho; parte 2: palabras «cobra…» a la espera de Diego) Parser/flujo conjunto pedido+método y confirmación ratificada · valida: `node --test`
+- [x] H1 (pedido+método conjunto y palabras «confirmo/confirma/cobra/cóbralo/cóbrale/cobrar», sin «sí/ok/dale»; vocabulario aceptado por Diego el 11-dic) Parser/flujo conjunto pedido+método y confirmación ratificada · valida: `node --test`
 - [ ] H2 Presentación de la caja y franja «En espera» · valida: `node --test` + capturas de 390 px (a mano, se dice)
 - [ ] H3 Flujo de voz: transcripción en vivo, estados, un recap, recuperación · valida: `node --test`
 - [ ] H4 Estados y accesibilidad · valida: `node --test` + teclado/VoiceOver (a mano)

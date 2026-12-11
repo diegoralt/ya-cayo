@@ -87,7 +87,7 @@ test('cashier.html: the voice flow charges once, with the lines and method said,
   };
   const joint = await run(['un café', 'CoDi y un pan', 'confirmo']);
   assert.deepEqual(joint.orders.map((o) => [o.method, o.lines]), [['codi', [{ id: 'cafe', qty: 1 }, { id: 'pan', qty: 1 }]]]);
-  assert.ok(joint.said.some((t) => /^Son 45 pesos\. Para cobrar con CoDi, di: confirmo\.$/.test(t)), joint.said.join(' | '));
+  assert.ok(joint.said.some((t) => /^Son 45 pesos\. Para cobrar con CoDi, di: confirmo o cobra\.$/.test(t)), joint.said.join(' | '));
   // «te pago en efectivo» is a method, not a product («Té» would have been added): nothing is added and one cash charge follows.
   const pays = await run(['un café', 'no', 'te pago en efectivo', 'confirmo']);
   assert.deepEqual(pays.orders.map((o) => [o.method, o.lines]), [['cash', [{ id: 'cafe', qty: 1 }]]]);
@@ -100,6 +100,10 @@ test('cashier.html: the voice flow charges once, with the lines and method said,
   assert.deepEqual(afterOrder.orders.map((o) => o.lines), [[{ id: 'cafe', qty: 1 }, { id: 'pan', qty: 1 }]]);
   const tea = await run(['un café', 'un té en efectivo', 'confirmo']);
   assert.deepEqual(tea.orders.map((o) => o.lines), [[{ id: 'cafe', qty: 1 }, { id: 'te', qty: 1 }]]);
+  // Action verbs confirm (decided by Diego, 11-dic); assent alone never does.
+  const withCobra = await run(['un café', 'CoDi y un pan', 'cóbralo']);
+  assert.deepEqual(withCobra.orders.map((o) => o.method), ['codi']);
+  for (const said of ['sí', 'dale', 'ok']) assert.equal((await run(['un café', 'CoDi', said])).orders.length, 0, said);
   const viaNext = await run(['un café', 'dos cafés y en efectivo', 'confirmo']);
   assert.deepEqual(viaNext.orders.map((o) => [o.method, o.lines]), [['cash', [{ id: 'cafe', qty: 3 }]]]);
   assert.ok(viaNext.said.some((t) => /^Son 90 pesos\. Para el registro en efectivo/.test(t)), viaNext.said.join(' | '));

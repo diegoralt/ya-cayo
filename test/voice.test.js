@@ -35,9 +35,9 @@ test('method step: CoDi/QR vs other, ambiguity and no never guess', () => {
 });
 
 test('confirm step: only an explicit phrase confirms; «sí» alone, noise and any «no» do not', () => {
-  for (const t of ['sí, cobra', 'Si cobra', 'sí cóbralo', 'confirmo', 'confirmado', 'sí confirmo']) assert.equal(k(t, 'confirm'), 'confirm', t);
-  for (const t of ['sí', 'ok', 'dale', 'cobra', 'cuánto es', 'quiero saber si confirmo', 'tal vez confirmo luego', '¿sí cobra comisión?']) assert.equal(k(t, 'confirm'), 'unknown', t);
-  for (const t of ['no', 'no cobres', 'no confirmo', 'cancela', 'espera', 'sí, no cobra']) assert.equal(k(t, 'confirm'), 'cancel', t);
+  for (const t of ['sí, cobra', 'Si cobra', 'sí cóbralo', 'confirmo', 'confirmado', 'sí confirmo', 'cobra', 'Cóbralo', 'cóbrale', 'cobrar', 'confirma', 'sí cobra']) assert.equal(k(t, 'confirm'), 'confirm', t);
+  for (const t of ['sí', 'ok', 'dale', 'va', 'claro', 'aja', 'ya cobra', 'voy a cobrar', 'cobra y quita el pan', 'cuánto es', 'quiero saber si confirmo', 'tal vez confirmo luego', '¿sí cobra comisión?']) assert.equal(k(t, 'confirm'), 'unknown', t);
+  for (const t of ['no', 'no cobres', 'no cobra', 'no cobrar', 'no confirmo', 'cancela', 'espera', 'sí, no cobra']) assert.equal(k(t, 'confirm'), 'cancel', t);
   assert.equal(k('', 'confirm'), 'noise');
 });
 
@@ -143,7 +143,7 @@ test('voice flow: if the total or the question cannot be spoken, nothing is char
   assert.deepEqual([shorter.charges, shorter.proposed], [['codi'], ['un café']]);
   const cash = await run(true, ['un café', 'efectivo', 'confirmo']);
   assert.deepEqual(cash.charges, ['cash']);
-  assert.ok(cash.said.includes('Para el registro en efectivo, di: confirmo.'));
+  assert.ok(cash.said.includes('Para el registro en efectivo, di: confirmo o cobra.'));
   // Card is not offered: asked once more, and nothing is charged unless another method is named.
   const card = await run(true, ['un café', 'tarjeta', 'tarjeta', 'confirmo']);
   assert.deepEqual(card.charges, []);
@@ -158,10 +158,10 @@ test('voice flow: if the total or the question cannot be spoken, nothing is char
   // «CoDi y un pan» at the method step: the bread is added, the NEW total is read, and one charge follows the confirmation.
   const joint = await run(true, ['un café', 'un pan', 'no', 'CoDi y un pan', 'confirmo'], 2500);
   assert.deepEqual([joint.proposed, joint.charges], [['un café', 'un pan', 'un pan'], ['codi']]);
-  assert.match(joint.said.at(-2), /^Son 75 pesos\. .*Para cobrar con CoDi, di: confirmo\.$/);
+  assert.match(joint.said.at(-2), /^Son 75 pesos\. .*Para cobrar con CoDi, di: confirmo o cobra\.$/);
   const nextStep = await run(true, ['un café', 'dos cafés y en efectivo', 'confirmo'], 2500);
   assert.deepEqual([nextStep.proposed, nextStep.charges, nextStep.totals], [['un café', 'dos cafés'], ['cash'], [3]]); // 1 + 2 items, one charge
-  assert.match(nextStep.said.at(-2), /^Son 75 pesos\. Para el registro en efectivo, di: confirmo\.$/);
+  assert.match(nextStep.said.at(-2), /^Son 75 pesos\. Para el registro en efectivo, di: confirmo o cobra\.$/);
   // Card is asked again and the answer brings an order: it is added and the new total read (Codex, pre-push review).
   const viaCard = await run(true, ['un café', 'tarjeta', 'CoDi y un pan', 'confirmo'], 2500);
   assert.deepEqual([viaCard.proposed, viaCard.charges, viaCard.totals], [['un café', 'un pan'], ['codi'], [2]]);
