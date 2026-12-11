@@ -15,7 +15,7 @@ Un celular con la app de un banco con CoDi activo, para pagar $0.01 MXN real. Si
 5. En tu app de banco elige pagar con CoDi y escanea el QR. Se cobran $0.01.
 6. En unos segundos la caja muestra **«Ya cayó»** con aviso de voz y queda lista para la siguiente venta.
 7. En **Reportes** ves lo de hoy: CoDi confirmado por el servidor, efectivo y transferencia aparte (no verificados), más vendidos, excepciones y cobros recientes.
-8. En **Productos**: cambia un precio a mano; o pulsa **🎙 Dictar cambios**, di «sube el café a 35», escucha la lectura y di «guarda los cambios»; o usa **📷 Foto del menú** (impreso o a mano). Nada se guarda sin tu confirmación. La foto puede proponer productos que no están (sobre todo si es borrosa): por eso pide revisarlos antes de guardar. Ajusta el menú a tu gusto; es compartido y lo verá quien revise después.
+8. En **Productos**: cambia un precio a mano; o pulsa **🎙 Dictar cambios**, di «sube el café a 35», escucha la lectura y di «guarda los cambios»; o usa **📷 Foto del menú** (impreso o a mano). Nada se guarda sin tu confirmación; si el celular no reconoce la frase, usa el botón **Guardar**. La foto puede proponer productos que no están (sobre todo si es borrosa): por eso pide revisarlos antes de guardar. Ajusta el menú a tu gusto; es compartido y lo verá quien revise después.
 
 ## Casos que puedes revisar
 - **Una captura de pantalla no cuenta:** con el QR sin pagar, la caja sigue esperando.

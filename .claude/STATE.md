@@ -5,10 +5,10 @@
 ## Siguiente acción
 **En curso: cobro por voz con catálogo propio, antes del 15-dic** (`docs/changes/2026-12-08-voice-checkout/`, rama `feat/voice-checkout`, sin push ni PR). El código de H3, H4, la IA del catálogo y guardar por voz (`plan.md` §7.2) está escrito; H4 sigue abierto hasta confirmar las fotos.
 Diego probó en el celular (10-dic): todo funciona.
-1. Diego: probar guardar por voz con 5–6 cambios (corrección de lectura larga ya desplegada).
-2. H4: la foto ilegible agregó 2 productos que no eran. Límite aceptado por Diego: se añadió la revisión antes de guardar. Falta repetir una foto legible (a mano) para ver que la instrucción estricta no omite productos.
-3. Guardar por voz falló ~5 veces al reconocer la frase. Ahora muestra lo que oyó y tolera variantes: falta que Diego haga 5 intentos y diga qué muestra «Oí» en los fallidos.
-4. Antes del PR (12-dic congelar): H5, recorrido de los criterios de «terminado» en el celular; luego PR (con aprobación).
+Diego (10-dic): avanzar con lo que hay; no se itera más sobre la voz.
+1. PR de la rama (push con su sí). Revisión de Codex: cuota agotada; `main` la exige.
+2. H5: Diego recorre en el celular los criterios de «terminado» de `intent.md` y se congela el 12-dic.
+- Límites conocidos: la frase «guarda los cambios» puede pedir varios intentos (queda el botón); una foto borrosa puede proponer productos que no son (se revisan antes de guardar).
 - Decidido por Diego (10-dic): el jurado puede ajustar el catálogo a su gusto.
 - Vuelta atrás: desplegar `5cd3f30`, `1668d42` (sin guardar por voz) o `c41fc13`; nunca `main`.
 - Dirección de producto de Diego (no entra aquí): lo menos posible con el celular, como un ayudante.
