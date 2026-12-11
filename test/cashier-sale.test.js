@@ -116,3 +116,31 @@ test('cashier.html: the voice flow charges once, with the lines and method said,
   const edited = await run(['un café', 'CoDi y un pan', 'confirmo'], (t, $) => { if (/Para cobrar con CoDi/.test(t)) $('menu').children[0].onclick(); });
   assert.equal(edited.orders.length, 0);
 });
+
+// H2: Cobrar shows one thing at a time. A live QR waits in «En espera» while the next sale is armed; tapping it brings it back.
+test('cashier.html: the previous charge no longer dominates; «En espera» brings its QR back and arming a sale hides it again', async () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  const code = html.split('<script type="module">')[1].split('</script>')[0].replace(/^import .*$/m, '');
+  const el = () => ({ children: [], dataset: {}, style: {}, textContent: '', set innerHTML(_) { this.children = []; }, append(...c) { this.children.push(...c); }, setAttribute() {}, scrollIntoView() {}, focus() {} });
+  const now = Math.floor(Date.now() / 1000);
+  const live = { id: 'a1', concept: 'Café', amount_cents: 3000, list_cents: 3000, status: 'pending', expires_at: now + 300, attempt: 'x', qr_image: 'AAAA' };
+  const paid = { id: 'a0', concept: 'Pan', amount_cents: 1500, list_cents: 1500, status: 'paid', expires_at: now - 300, attempt: 'y' };
+  const fetch = async (url) => ({ ok: true, status: 200, json: async () => (url === '/api/catalog' ? { version: 0, chargeMode: 'live', items: [{ id: 'cafe', name: 'Café', plural: 'Cafés', priceCents: 3000 }] } : url === '/api/orders' ? [paid, live] : {}) });
+  const els = {}, $ = (id) => (els[id] ??= el());
+  vm.runInContext(code, vm.createContext({
+    ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window: {}, setInterval() {}, document: { getElementById: $, createElement: el, addEventListener() {} },
+    sessionStorage: { getItem: (k) => (k === 'token' ? '1' : null), setItem() {}, removeItem() {} },
+  }));
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal($('detalle').hidden, true); // opening the page does not put an old charge on top
+  assert.equal($('espera').hidden, false);
+  assert.equal($('espera').children.length, 1); // only the live one waits, not the paid one
+  assert.match($('espera').children[0].children[1].textContent, /^QR · 0[45]:\d\d$/);
+  $('espera').children[0].onclick();
+  assert.equal($('detalle').hidden, false);
+  assert.equal($('resumen').textContent, '$30.00');
+  $('menu').children[0].onclick(); // a product: arming the next sale
+  assert.equal($('detalle').hidden, true);
+  $('espera').children[0].onclick(); // and the QR is one tap away, without touching the account
+  assert.equal($('detalle').hidden, false);
+});
