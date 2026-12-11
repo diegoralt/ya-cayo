@@ -15,6 +15,9 @@ Plugin mínimo de pasarela (un archivo) que cobra pedidos de WooCommerce con CoD
 
 ## Límites
 - Una tienda por despliegue (cada comercio con su propia cuenta y API key de pey).
+- Quien llegue al checkout puede ocupar los 3 cobros vivos de la instalación (un QR por pedido, 6 min): el mostrador se queda sin QR hasta que venzan. Es el límite de «un cobro vivo por orden» y de la capacidad, no un error.
+- La URL del backend debe ser `https://`: con otra el plugin no envía nada ni da por pagado ningún pedido.
+- El QR se abre en otra pestaña: la confirmación («Pago confirmado») aparece sola en la pestaña de la tienda, que se recarga cada 10 s.
 - Sin reembolsos automáticos: una devolución es un registro manual.
 - Un pago tardío a un QR ya vencido (o reemplazado) aparece en la caja, no en el pedido de WooCommerce: revisión y devolución manual.
 - Sin probar aún en un WordPress real: que el WP-Cron recupere un pedido que WooCommerce canceló por falta de pago (stock retenido) y se pagó antes.

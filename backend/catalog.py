@@ -36,7 +36,10 @@ def _qty(v):
     """Number.isInteger after JSON.parse: 2 and 2.0 are integers, true and '2' are not."""
     if isinstance(v, bool) or not isinstance(v, (int, float)):
         return None
-    return int(v) if float(v).is_integer() else None
+    try:
+        return int(v) if float(v).is_integer() else None
+    except OverflowError:  # an integer too big for a float: not a quantity
+        return None
 
 
 def _full(i, name, price_cents):

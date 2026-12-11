@@ -5,7 +5,7 @@ import unittest
 import aws_cdk as cdk
 from aws_cdk.assertions import Match, Template
 
-from stack import YaCayoStack
+from stack import THROTTLE, WEBHOOK_THROTTLE, YaCayoStack, webhook_throttle
 
 
 class CostGuards(unittest.TestCase):
@@ -23,6 +23,25 @@ class CostGuards(unittest.TestCase):
         self.t.has_resource_properties("AWS::ApiGatewayV2::Stage", {
             "DefaultRouteSettings": {"ThrottlingRateLimit": Match.any_value(), "ThrottlingBurstLimit": Match.any_value()},
         })
+
+    def test_pey_webhook_has_its_own_throttle_buckets(self):  # audit 2026-12-11: anonymous traffic on $default must not starve it
+        stage = next(iter(self.t.find_resources("AWS::ApiGatewayV2::Stage").values()))["Properties"]
+        want = {"ThrottlingRateLimit": WEBHOOK_THROTTLE["rate_limit"], "ThrottlingBurstLimit": WEBHOOK_THROTTLE["burst_limit"]}
+        self.assertEqual(stage["RouteSettings"], {"POST /webhook": want, "POST /webhook/{merchant}": want})
+        self.assertGreater(want["ThrottlingRateLimit"], 0)
+        self.assertLessEqual(want["ThrottlingRateLimit"], THROTTLE["rate_limit"])
+
+    def test_emergency_cut_zeroes_the_webhook_buckets_too(self):  # infra/README.md: THROTTLE to 0 must stop everything
+        self.assertEqual(webhook_throttle({"rate_limit": 0, "burst_limit": 0}), {"rate_limit": 0, "burst_limit": 0})
+        self.assertEqual(webhook_throttle({"rate_limit": 50, "burst_limit": 500}), {"rate_limit": 1, "burst_limit": 5})  # never above the default
+
+    def test_table_is_recoverable_and_protected_and_not_replaced(self):
+        tables = self.t.find_resources("AWS::DynamoDB::Table")
+        self.assertEqual(list(tables), ["TableCD117FA1"])  # same logical id: CloudFormation updates it in place
+        t = tables["TableCD117FA1"]
+        self.assertEqual((t["DeletionPolicy"], t["UpdateReplacePolicy"]), ("Retain", "Retain"))
+        self.assertIs(t["Properties"]["DeletionProtectionEnabled"], True)
+        self.assertEqual(t["Properties"]["PointInTimeRecoverySpecification"], {"PointInTimeRecoveryEnabled": True})
 
     def test_every_lambda_log_group_has_7_day_retention(self):
         self.t.has_resource_properties("AWS::Logs::LogGroup", {"RetentionInDays": 7})
@@ -111,8 +130,8 @@ class SignIn(unittest.TestCase):
     def test_cashier_api_needs_a_jwt_and_payer_and_store_do_not(self):
         routes = {r["Properties"]["RouteKey"]: r["Properties"].get("AuthorizationType", "NONE")
                   for r in self.t.find_resources("AWS::ApiGatewayV2::Route").values()}
-        self.assertEqual(routes, {"$default": "NONE", "ANY /api/{proxy+}": "JWT",
-                                  "GET /api/payment/{token}": "NONE", "POST /api/store": "NONE"})
+        self.assertEqual(routes, {"$default": "NONE", "ANY /api/{proxy+}": "JWT", "GET /api/payment/{token}": "NONE",
+                                  "POST /api/store": "NONE", "POST /webhook": "NONE", "POST /webhook/{merchant}": "NONE"})
 
 
 class Domain(unittest.TestCase):

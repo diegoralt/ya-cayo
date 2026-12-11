@@ -15,14 +15,14 @@ Fuente: Diego, por chat, con lo que ve en la plataforma del hackatón. **No hay 
 
 ## Cuenta de AWS (2026-12-03, comprobado con `aws freetier get-account-plan-state`)
 - Plan **PAID** (activo), 0 USD de créditos, sin presupuestos: la cuenta **sí puede cobrar**; solo aplican los límites siempre gratuitos.
-- Región `us-east-1`; usuario IAM `diego-admin` con AdministratorAccess y MFA; perfil de CLI `yacayo` (`aws login`, sin llaves guardadas).
+- Región `us-east-1`; usuario IAM administrador (`<usuario-iam>`) con MFA; perfil de CLI `yacayo` (`aws login`, sin llaves guardadas).
 - El ID de cuenta no se registra en este repo público.
 
 - Presupuestos activos (comprobado con `aws budgets`): `yacayo-zero-spend` (alerta real > 0.01 USD) y `yacayo-monthly-1usd` (real 50 %, pronóstico 100 %).
 - No se piden créditos de AWS a los organizadores (decisión de Diego).
 
-## Grupo de WhatsApp del hackatón (2026-12-03, 22:17; captura que compartió Diego)
-Un participante preguntó si los bounties, «ya sea WordPress o Shopify», se deben desplegar en los servicios de AWS. Un organizador respondió «Sí», «en los que se marcan en los bounties».
+## Chat del hackatón (2026-12-03; captura que compartió Diego; sin citas ni nombres)
+Se aclaró, por el chat de los participantes, que los bounties (WordPress o Shopify) se despliegan en los servicios de AWS que marca cada bounty.
 
 Lectura (no confirmada por escrito):
 - Hay bounties separados de WordPress y de Shopify: el bounty sí espera una integración con WordPress, no solo la migración a AWS. Esto refuerza la opción A (plugin WooCommerce) frente a no presentar ninguna pieza WordPress.

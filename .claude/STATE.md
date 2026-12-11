@@ -3,9 +3,14 @@
 > Punto de retomada corto; se sobrescribe, no se acumula. El historial de decisiones vive en `docs/changes/` y en git.
 
 ## Siguiente acción
-**Nuevo (Diego, 10-dic): varios negocios en el mismo sistema, antes y dentro de la entrega** (`docs/changes/2026-12-10-merchant-accounts/intent.md`, rama `feat/merchant-accounts`). Plan aprobado.
-1. Hitos del plan completos (probado por Diego en el celular). Falta cerrar el PR #41 (merge con sí de Diego).
-   - Antes de entregar, Diego: crear el usuario del jurado con `scripts/merchant.py` (decisión 10) y poner correo y contraseña, no PIN, en `docs/entrega/*.local.md`.
+**Seguridad y usabilidad antes de entregar (Diego, 11-dic).** Auditoría de seguridad hecha (informes fuera del repo, en el scratchpad de la sesión; resumen en la memoria local). Correcciones en `docs/changes/2026-12-11-security-audit-fixes/` (plan y hitos). Siguiente:
+1. Cerrar ese PR (revisión de Codex, merge con sí de Diego) y luego, con aprobación aparte: `cdk diff`, `cdk deploy` y humo. **Decidir antes del deploy** el costo del límite propio del webhook (peor caso de API Gateway ≈ $104 → ≈ $208/mes, `infra/README.md`).
+2. Auditoría de usabilidad por perfiles (caja con celular, pagador, jurado de primera vez y accesibilidad), con capturas reales; correcciones solo bloqueantes con la caja congelada.
+3. Plugin WooCommerce: probado en un WordPress local con un pago real de $0.01 (pedido pagado, id de transacción). Falta: pedido autocancelado y pagado después (WP-Cron) y reintento tras QR vencido. Si el organizador exige alojarlo en AWS, ver «Decisiones abiertas» del bounty.
+- Pendiente de Diego: confirmar el UX «Volver a la tienda» tras pagar (hoy el QR abre otra pestaña y la tienda se actualiza sola; añadirlo es un cambio mediano en `store.py` y `pay.html`).
+
+**Varios negocios** (`docs/changes/2026-12-10-merchant-accounts/`): hitos completos.
+1. Antes de entregar, Diego: crear el usuario del jurado con `scripts/merchant.py` (decisión 10) y poner correo y contraseña, no PIN, en `docs/entrega/*.local.md`.
    - Límite de capacidad: dos cajas caben; con 6 enlaces de pago abiertos a la vez habría 429 (`test_capacity.py`).
    - Contrato de H2: `USER#<sub>` = `{merchant}` y `MERCHANT#<id>` = `{on: true}`, sin prefijo; el negocio actual (`""`) también necesita su `MERCHANT#` o recibe 403. Solo `https://pey.drkingsia.com/` inicia sesión. Sesión de 12 h sin renovación.
 2. Antes del primer negocio externo: consultar a legal@pey.mx.

@@ -35,14 +35,16 @@ SECURITY = {
     "x-frame-options": "DENY",
     "referrer-policy": "no-referrer",
     "cache-control": "no-store",
+    "strict-transport-security": "max-age=31536000",  # no includeSubDomains: the parent domain has other sites
+    "permissions-policy": "geolocation=(), payment=(), usb=()",  # camera and microphone stay: menu photo and voice
     "content-security-policy": "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
                                "img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
 }
 ATTEMPT = re.compile(r"[\w-]{8,64}", re.ASCII)
-PAYMENT = re.compile(r"/api/payment/(?:([a-z0-9]{1,12})\.)?([\w-]+)", re.ASCII)
+PAYMENT = re.compile(r"/api/payment/(?:([a-z0-9]{1,12})\.)?([\w-]{1,64})", re.ASCII)  # tokens are uuid4: 36 characters
 WEBHOOK = re.compile(r"/webhook(?:/([a-z0-9]{1,12}))?", re.ASCII)
-ORDER = re.compile(r"/api/orders/(\d+)(?:/(deliver|reconcile|manual))?", re.ASCII)
-PAY_PAGE = re.compile(r"/pay/(?:[a-z0-9]{1,12}\.)?[\w-]+", re.ASCII)
+ORDER = re.compile(r"/api/orders/(\d{1,12})(?:/(deliver|reconcile|manual))?", re.ASCII)
+PAY_PAGE = re.compile(r"/pay/(?:[a-z0-9]{1,12}\.)?[\w-]{1,64}", re.ASCII)
 # In the Lambda package the pages sit next to this file (infra/stack.py copies them); in the repo, in ../public.
 _HERE = Path(__file__).resolve().parent
 PUBLIC = _HERE / "public" if (_HERE / "public").is_dir() else _HERE.parent / "public"
@@ -149,7 +151,7 @@ def _js_round_cents(amount):
         return None
     try:
         x = float(amount) * 100
-    except ValueError:
+    except (ValueError, OverflowError):  # OverflowError: an integer too big for a float
         return None
     return math.floor(x + 0.5) if math.isfinite(x) else None
 
@@ -163,9 +165,10 @@ def make_handler(db, pey, secret, holder="[titular por declarar]", fee=0.03, cha
     # ponytail: per-instance metrics cache, dropped on every state change this instance makes; changes made by another
     # instance or by the sweep show up within METRICS_TTL_S. A shared cache item if that lag ever matters.
     cached = {"at": None, "v": None}
+    day = {"at": None, "v": None}  # /api/day: its own entry, same TTL and the same invalidation
 
     def stale():
-        cached["at"] = None
+        cached["at"] = day["at"] = None
 
     def route(event, context):
         http = event["requestContext"]["http"]
@@ -273,7 +276,10 @@ def make_handler(db, pey, secret, holder="[titular por declarar]", fee=0.03, cha
         if method == "POST" and path == "/api/orders":
             return charge(_json(event))
         if method == "GET" and path == "/api/day":
-            return _resp(200, day_cut(db))
+            today = (now - 6 * 3600) // 86_400  # the report is of one Mexico City day (core.day_cut): a new day is a new entry
+            if day["at"] is None or now - day["at"] >= METRICS_TTL_S or day.get("d") != today:
+                day.update(at=now, d=today, v=day_cut(db))  # cold cost: all RECORD items of the table (core.py), once per TTL
+            return _resp(200, day["v"])
         m = ORDER.fullmatch(path)
         if m:
             oid = int(m[1])
@@ -416,10 +422,25 @@ def sweep_all(directory, context, now=None, budget_s=BUDGET_S, log=None):
 
 MERCHANT_TTL_S = 300  # a rotated or deleted credential stops being used within this
 MERCHANT_PARAMS = ("pey-api-key", "webhook-secret", "holder")
-_app = None  # {"db", "http", "context"}; built once per Lambda instance
+_app = None  # {"db", "http", "context", "exp"}; rebuilt after MERCHANT_TTL_S, so a rotated key, secret or holder name is adopted
+REFRESH_RETRY_S = 60  # after a failed refresh the previous one keeps serving this long
 
 
 def _load():
+    """The app, rebuilt from SSM every MERCHANT_TTL_S (a rotated secret takes effect without recycling the Lambda). A refresh
+    that fails keeps serving the previous one and tries again after REFRESH_RETRY_S; only a first build raises."""
+    global _app
+    if _app is not None and time.monotonic() >= _app.get("exp", math.inf):  # an injected app (tests) has no "exp"
+        old, _app = _app, None
+        try:
+            return _build()
+        except Exception as e:  # never the message: it could carry credentials
+            _app, old["exp"] = old, time.monotonic() + REFRESH_RETRY_S
+            print(f"credential refresh failed, keeping the previous ones: {type(e).__name__}", file=sys.stderr)
+    return _build()
+
+
+def _build():
     global _app
     if _app is None:
         import boto3
@@ -427,7 +448,9 @@ def _load():
         from core import Db
         from pey import PeyClient
         p = os.environ["SSM_PREFIX"]
-        ssm = boto3.client("ssm")
+        # Bounded: a refresh that hangs fails fast so the previous credentials still serve and the request keeps time for its own work:
+        # 3 sequential reads x (1 + 1) s = 6 s, plus the reconciliation wait (BUDGET_S) and one pey page (12 s), under the 28 s Lambda timeout.
+        ssm = boto3.client("ssm", config=Config(connect_timeout=1, read_timeout=1, retries={"total_max_attempts": 1}))
         get = lambda n: ssm.get_parameter(Name=p + n, WithDecryption=True)["Parameter"]["Value"]  # noqa: E731
         db = Db(boto3.resource("dynamodb").meta.client, os.environ["TABLE_NAME"])  # resource client: native types, as Db expects
         pey = PeyClient(get("pey-api-key"))
@@ -467,7 +490,8 @@ def _load():
 
         _app = {"db": db, "context": context,
                 "http": make_handler(db, pey, get("webhook-secret"), os.environ.get("HOLDER_NAME") or "[titular por declarar]",
-                                     fee, mode, store_secret=store_secret, agent=Agent(db, config, ai_key), peers=peers)}
+                                     fee, mode, store_secret=store_secret, agent=Agent(db, config, ai_key), peers=peers),
+                "exp": time.monotonic() + MERCHANT_TTL_S}
     return _app
 
 

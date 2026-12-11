@@ -33,6 +33,14 @@ def lambda_package():
     return str(out)
 SSM_PREFIX = "/yacayo/"  # SecureString values are created by Diego outside CloudFormation (CFN cannot create them).
 THROTTLE = {"rate_limit": 2, "burst_limit": 10}  # cost guard: bounds requests reaching Lambda (account cap: 10 concurrent).
+# pey's webhook has its own buckets, so a flood of anonymous GETs on $default cannot starve it. Derived from THROTTLE: zeroing
+# THROTTLE (emergency cut, infra/README.md) zeroes these too. Each route adds up to this much to the abuse worst case.
+def webhook_throttle(t):
+    return {"rate_limit": min(t["rate_limit"], 1), "burst_limit": min(t["burst_limit"], 5)}
+
+
+WEBHOOK_THROTTLE = webhook_throttle(THROTTLE)
+WEBHOOK_ROUTES = ("POST /webhook", "POST /webhook/{merchant}")
 DOMAIN = "pey.drkingsia.com"  # DNS lives in Cloudflare (DNS only); Diego points the CNAME at the CnameTarget output.
 
 
@@ -70,6 +78,8 @@ class YaCayoStack(cdk.Stack):
             sort_key=ddb.Attribute(name="sk", type=ddb.AttributeType.STRING),
             billing_mode=ddb.BillingMode.PROVISIONED, read_capacity=10, write_capacity=10,
             time_to_live_attribute="ttl",
+            point_in_time_recovery_specification=ddb.PointInTimeRecoverySpecification(point_in_time_recovery_enabled=True),
+            deletion_protection=True,  # a direct delete-table is refused; `cdk destroy` still keeps it (RETAIN below)
             removal_policy=cdk.RemovalPolicy.RETAIN,  # money records survive `cdk destroy`; provisioned capacity bills hourly even idle (free only within 25/25 per account)
         )
 
@@ -140,10 +150,17 @@ class YaCayoStack(cdk.Stack):
         # Payer (token) and store (signature) have no user.
         api.add_routes(path="/api/payment/{token}", methods=[apigw.HttpMethod.GET], integration=router)
         api.add_routes(path="/api/store", methods=[apigw.HttpMethod.POST], integration=router)
+        api.add_routes(path="/webhook", methods=[apigw.HttpMethod.POST], integration=router)  # pey, signed; the router still verifies
+        api.add_routes(path="/webhook/{merchant}", methods=[apigw.HttpMethod.POST], integration=router)
         # Regional custom domain without mapping key (a key would prefix every path). The execute-api URL stays on: plugin and rollback use it.
         domain = apigw.DomainName(self, "Domain", domain_name=DOMAIN, certificate=acm.Certificate.from_certificate_arn(self, "Cert", cert_arn.value_as_string))
         stage = apigw.HttpStage(self, "Stage", http_api=api, stage_name="$default", auto_deploy=True, throttle=apigw.ThrottleSettings(**THROTTLE),
                                 domain_mapping=apigw.DomainMappingOptions(domain_name=domain))
+        # HttpStage has no per-route argument: set the CfnStage underneath. Plain dicts with CloudFormation's exact (PascalCase) names:
+        # this property is an untyped map, so a RouteSettingsProperty would be emitted in camelCase and rejected.
+        stage.node.default_child.route_settings = {
+            r: {"ThrottlingRateLimit": WEBHOOK_THROTTLE["rate_limit"], "ThrottlingBurstLimit": WEBHOOK_THROTTLE["burst_limit"]}
+            for r in WEBHOOK_ROUTES}
 
         # Polling backup for pey's webhook: sweep() reconciles up to SWEEP_CAP orders per run.
         # No retries: the next run 5 min later is the retry, so a failing pey never piles up invocations. Both layers:

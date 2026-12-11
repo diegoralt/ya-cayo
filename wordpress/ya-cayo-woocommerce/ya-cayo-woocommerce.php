@@ -40,10 +40,14 @@ function yacayo_payload($op, $order) {
 /** Signed POST /api/store. Returns [http code (0 = network error), decoded body or null]. */
 function yacayo_call($payload) {
 	$s = yacayo_settings();
+	$base = rtrim($s['api_base'] ?? '', '/');
+	if (strpos($base, 'https://') !== 0) {
+		return array(0, null); // an answer over plain HTTP is not signed: never send nor believe it (is_available() checks it too)
+	}
 	$body = wp_json_encode($payload);
 	$id = 'msg_' . wp_generate_uuid4();
 	$ts = (string) time();
-	$r = wp_remote_post(rtrim($s['api_base'] ?? '', '/') . '/api/store', array(
+	$r = wp_remote_post($base . '/api/store', array(
 		'timeout' => 25,
 		'headers' => array('content-type' => 'application/json', 'webhook-id' => $id, 'webhook-timestamp' => $ts,
 			'webhook-signature' => yacayo_sign($s['secret'] ?? '', $id, $ts, $body)),
@@ -132,8 +136,10 @@ function yacayo_complete($order_id, $p, $transaction_id) {
 			return false;
 		}
 		$fresh = wc_get_order($order_id);
+		// Same order, not just the same id: the key and the gateway must still be the ones the answer was matched against.
 		if (!$fresh || yacayo_applied($fresh) || yacayo_cents($fresh->get_total()) !== $p['totalCents']
-			|| $fresh->get_currency() !== $p['currency']) {
+			|| $fresh->get_currency() !== $p['currency'] || $fresh->get_order_key() !== $p['orderKey']
+			|| $fresh->get_payment_method() !== 'yacayo') {
 			return false;
 		}
 		return (bool) $fresh->payment_complete($transaction_id); // false = WooCommerce could not apply it
