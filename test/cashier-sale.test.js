@@ -297,9 +297,11 @@ test('cashier.html H3: final-only decisions, live transcript, mic errors, held p
           const h = heard.shift() ?? '', r = (t, isFinal) => Object.assign([{ transcript: t }], { isFinal });
           setTimeout(() => {
             if (h.error) this.onerror?.({ error: h.error });
-            else if (h.finals) this.onresult?.({ results: h.finals.map((x) => r(x, true)) });
-            else if (typeof h === 'string') this.onresult?.({ results: [r(h, true)] });
-            else { if (h.interim) { this.onresult?.({ results: [r(h.interim, false)] }); seen.push($('agentStatus').textContent); } if (h.final) this.onresult?.({ results: [r(h.final, true)] }); }
+            else {
+              const g = typeof h === 'string' ? { final: h } : h, show = () => seen.push($('agentStatus').textContent);
+              if (g.interim) { this.onresult?.({ results: [r(g.interim, false)] }); show(); }
+              if (g.finals || g.final) { this.onresult?.({ results: (g.finals ?? [g.final]).map((x) => r(x, true)) }); show(); }
+            }
             this.onend();
           }, 0);
         }
@@ -325,6 +327,14 @@ test('cashier.html H3: final-only decisions, live transcript, mic errors, held p
   assert.equal(ok.orders.length, 1);
   assert.ok(ok.seen.some((t) => /Escuchando: «confir»/.test(t)), ok.seen.join('|'));
   assert.equal('state' in ok.$('mic').dataset, false); // the ring is gone when the flow ends, not just emptied
+  // The final result replaces the provisional text on screen (one → two cafés), also when it arrives alone.
+  const fixed = await run(['un café', 'efectivo', { interim: 'un café', final: 'dos cafés' }, ]);
+  assert.deepEqual(fixed.seen.slice(-2), ['🎙 Escuchando: «un café»', '🎙 Escuchando: «dos cafés»']);
+  assert.deepEqual((await run([{ final: 'dos cafés' }])).seen, ['🎙 Escuchando: «dos cafés»']); // a final that comes alone is shown too
+  // Any reading that ends (the catalog flow also uses say) leaves no «speaking» ring behind.
+  const after = await run(['un café', 'efectivo', 'confirmo']);
+  await vm.runInContext("say('Guardado.')", after.ctx);
+  assert.equal('state' in after.$('mic').dataset, false);
   // Several final fragments are read as one phrase: a later «no cobres» or «y quita el pan» spoils the first «confirmo».
   for (const finals of [['confirmo', 'no cobres'], ['cobra', 'y quita el pan']]) assert.equal((await run(['un café', 'efectivo', { finals }])).orders.length, 0, finals.join(' + '));
   assert.equal((await run(['un café', 'efectivo', { finals: ['sí', 'cobra'] }])).orders.length, 1);
