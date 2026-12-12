@@ -1,7 +1,7 @@
 """Capacity budget of the polling paths (table provisioned at 10 RCU / 10 WCU, no autoscaling).
 Measured on DynamoDB Local with ReturnConsumedCapacity (it bills eventual reads at half, as AWS); a failed conditional
 write still costs 1 WCU in AWS, so the meter counts it. Real pey sizes: qrImage ~4.7 KB, qrString ~0.5 KB.
-Load modeled: the cashier polls /api/orders every 2 s (public/cashier.html), up to 3 payer pages every 5 s
+Load modeled: the cashier polls /api/orders every 3 s (public/cashier.html), up to 3 payer pages every 5 s
 (public/pay.html), one WooCommerce thank-you page every 10 s and one AI capture every 10 s. The one-business budget also
 keeps an /api/metrics every 2 s as headroom. Two businesses (plan 2026-12-10-merchant-accounts, decision 12): two
 cashiers, 3 payer pages between both, and their costs measured on the current business (a prefix only adds key bytes)."""
@@ -87,7 +87,7 @@ class StageRate(unittest.TestCase):
         thanks = int(re.search(r'http-equiv="refresh" content="(\d+)"',
                                (ROOT / "wordpress/ya-cayo-woocommerce/ya-cayo-woocommerce.php").read_text()).group(1))
         rate = int(re.search(r'"rate_limit": (\d+)', (ROOT / "infra/stack.py").read_text()).group(1))
-        per_s = 2 / cashier + 3 / payer + 1 / thanks  # the cashier asks /api/orders and /api/metrics each time
+        per_s = 2 / cashier + 3 / payer + 1 / thanks  # two cashier polling streams
         self.assertLess(per_s, rate, f"{per_s:.2f} req/s")
 
 
@@ -163,10 +163,12 @@ class Capacity(unittest.TestCase):
                     self.assertLessEqual(got[0], cap[0], f"{what} RCU per call")
                     self.assertLessEqual(got[1], cap[1], f"{what} WCU per call")
                 payer_seconds = int(re.search(r"setInterval\(load, (\d+)\)", (ROOT / "public/pay.html").read_text()).group(1)) / 1000
+                html_content = (ROOT / "public/cashier.html").read_text()
+                cashier_seconds = int(re.search(r"setInterval\(refresh, (\d+)\)", html_content).group(1)) / 1000
                 for i, unit in ((0, "RCU"), (1, "WCU")):
-                    per_s = (cashier[i] + cached[i]) / 2 + metrics[i] / METRICS_TTL_S + 3 * payer[i] / payer_seconds + status[i] / 10 + capture[i] / 10
+                    per_s = cashier[i] / cashier_seconds + cached[i] / 2 + metrics[i] / METRICS_TTL_S + 3 * payer[i] / payer_seconds + status[i] / 10 + capture[i] / 10
                     self.assertLess(per_s, PROVISIONED, f"{unit}/s with {n} orders: {per_s:.1f}")
-                    two = cashier[i] + 2 * metrics[i] / METRICS_TTL_S + 3 * payer[i] / payer_seconds + status[i] / 10 + 2 * capture[i] / 10
+                    two = 2 * cashier[i] / cashier_seconds + 2 * metrics[i] / METRICS_TTL_S + 3 * payer[i] / payer_seconds + status[i] / 10 + 2 * capture[i] / 10
                     self.assertLess(two, PROVISIONED, f"{unit}/s with two businesses of {n} orders: {two:.1f}")
                 print(f"capacity {n} orders: cashier {cashier}, metrics {metrics} uncached / {cached} cached, payer {payer}, "
                       f"status {status}, agent {capture} (RCU, WCU per call)")

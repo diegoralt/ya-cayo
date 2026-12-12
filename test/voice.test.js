@@ -117,7 +117,7 @@ test('voice flow: if the total or the question cannot be spoken, nothing is char
     const said = [], charges = [], proposed = [], totals = [];
     const els = {}, $ = (id) => (els[id] ??= { textContent: '', hidden: false, dataset: {} });
     const ctx = vm.createContext({
-      $, parseIntent, spokenTotal, setTimeout, clearTimeout, Date, CAT_PREFIX, catSay: () => '', catClose: async () => {}, catSaving: false,
+      $, creationAnnouncement: () => 'Resultado comprobado por la prueba.', parseIntent, spokenTotal, setTimeout, clearTimeout, Date, CAT_PREFIX, catSay: () => '', catClose: async () => {}, catSaving: false,
       SR: class { start() { const t = heard.shift() ?? ''; setTimeout(() => { this.onresult?.({ results: [Object.assign([{ transcript: t }], { isFinal: true })] }); this.onend(); }); } abort() {} },
       SpeechSynthesisUtterance: class { constructor(t) { this.text = t; } },
       speechSynthesis: { cancel() {}, speak(u) { said.push(u.text); setTimeout(() => (speaks ? u.onend() : u.onerror({ error: 'synthesis-failed' }))); } },

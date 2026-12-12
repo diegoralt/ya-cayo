@@ -44,3 +44,7 @@ Se completa el criterio original de consulta fallida → sin CTA reutilizando `P
 ### Ajuste acotado tras la cuarta revisión
 
 Extender a `/api/payment/:token` el tratamiento de reconciliación fallida/pending de la tienda para cumplir el criterio original de incertidumbre sin invitar a repetir pagos. Qwen propone el código y las regresiones; los helpers se adaptan a las interfaces reales. Mantener hechos conocidos, token y lease compartido; ningún campo financiero público nuevo. La lectura consistente adicional cuesta 1 RCU por consulta del pagador: polling cada 5 s y proyección con el intervalo real para mantener 10 RCU / 10 WCU, sin ampliar capacidad. Confirmación independiente pendiente de otra ronda autorizada; no alterar los informes históricos ni saltar la compuerta de publicación.
+
+## Precisión de H1b · certeza durante consulta fallida
+
+La caja comparte la misma incertidumbre bancaria que el pagador: campo privado `checking`, sin ampliar la respuesta pública de H1a. Se oculta el QR hasta recuperar una consulta y se conservan hechos confirmados/incidencias. Para mantener los techos de capacidad existentes, caja consulta cada 3 s y la prueba calcula el presupuesto con el intervalo real. Se exige una secuencia del handler real hacia el módulo de caja, además de sus regresiones de DOM y catálogo. Los timeouts de H3 siguen separados.

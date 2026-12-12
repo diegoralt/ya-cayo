@@ -20,7 +20,7 @@ test('cashier.html: one sale id per cart, and a changed catalog is reviewed befo
   const boot = async () => {
     const els = {}, $ = (id) => (els[id] ??= el());
     vm.runInContext(code, vm.createContext({
-      ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window: {}, setInterval() {}, document: { getElementById: $, createElement: el, addEventListener() {} },
+      ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window: {}, setTimeout, setInterval() {}, document: { getElementById: $, createElement: el, addEventListener() {} },
       sessionStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: (k) => { delete store[k]; } },
     }));
     await new Promise((r) => setTimeout(r, 20));
@@ -98,7 +98,8 @@ test('cashier.html: the voice flow charges once, with the lines and method said,
   putReply = async () => ({ ok: false, status: 500, json: async () => ({ error: 'caído' }) });
   await cat.$('catSave').onclick();
   assert.equal(cat.$('catPanel').hidden, false); // a failure keeps the draft
-  assert.match(cat.$('catStatus').textContent, /caído/);
+  assert.match(cat.$('catalogNotice').textContent, /No pudimos confirmar/);
+  assert.equal(cat.$('catalogNotice').hidden, false);
   let release; putReply = () => new Promise((r) => { release = () => r({ ok: true, status: 200, json: async () => ({ version: 1 }) }); });
   const saving = cat.$('catSave').onclick();
   cat.$('menu').children[0].onclick(); // a new order while saving does nothing
@@ -106,6 +107,8 @@ test('cashier.html: the voice flow charges once, with the lines and method said,
   release(); await saving;
   assert.deepEqual(cat.puts.at(-1), { version: 0, items: [{ id: 'cafe', name: 'Café', priceCents: 3500 }, { id: 'pan', name: 'Pan', priceCents: 1500 }, { id: 'te', name: 'Té', priceCents: 2000 }] });
   assert.equal(cat.$('catPanel').hidden, true);
+  assert.equal(cat.$('catalogNotice').hidden, false);
+  assert.match(cat.$('catalogNotice').textContent, /Productos guardados/);
   // Codex, pre-push review: a conflict keeps the draft and a second tap saves it against the new version; a failed re-read after
   // saving keeps the old list from selling until it works; closing with «Vaciar» reads the draft too.
   putReply = async () => ({ ok: false, status: 409, json: async () => ({ error: 'El catálogo cambió' }) });
@@ -115,7 +118,7 @@ test('cashier.html: the voice flow charges once, with the lines and method said,
   putReply = async () => ({ ok: true, status: 200, json: async () => ({ version: 2 }) }); getFails = true;
   await clash.$('catSave').onclick();
   assert.equal(clash.puts.at(-1).version, 1);
-  assert.equal(clash.$('catPanel').hidden, false); assert.equal(clash.$('catSave').textContent, 'Reintentar'); assert.match(clash.$('catStatus').textContent, /no se pudo recargar/);
+  assert.equal(clash.$('catPanel').hidden, false); assert.equal(clash.$('catSave').textContent, 'Reintentar carga'); assert.match(clash.$('catalogNotice').textContent, /Productos guardados.*Falta cargar/);
   clash.$('menu').children[0].onclick(); assert.equal(clash.$('cobrar').hidden, true); // the old list does not sell
   clash.$('agtxt').value = 'un café'; await clash.$('agbtn').onclick(); assert.equal(clash.$('cobrar').hidden, true); // nor does a typed order (Codex, PR #49)
   getFails = false; await clash.$('catSave').onclick();
@@ -129,7 +132,7 @@ test('cashier.html: the voice flow charges once, with the lines and method said,
   flight.$('agtxt').value = 'un café'; const proposal = flight.$('agbtn').onclick();
   putReply = async () => ({ ok: true, status: 200, json: async () => ({ version: 1 }) }); getFails = true;
   await flight.$('catSave').onclick(); free(); await proposal; getFails = false; agentHold = null;
-  assert.equal(flight.$('cobrar').hidden, true); assert.equal(flight.$('catSave').textContent, 'Reintentar');
+  assert.equal(flight.$('cobrar').hidden, true); assert.equal(flight.$('catSave').textContent, 'Reintentar carga');
   const undone = await run(['en productos sube el café a 35', 'en productos deshaz', 'un café', 'en efectivo', 'confirmo']);
   assert.equal(undone.$('catPanel').hidden, true);
   assert.equal(undone.orders.length, 1);
@@ -177,7 +180,7 @@ test('cashier.html: the previous charge no longer dominates; «En espera» bring
   const fetch = async (url) => ({ ok: true, status: 200, json: async () => (url === '/api/catalog' ? { version: 0, chargeMode: 'live', items: [{ id: 'cafe', name: 'Café', plural: 'Cafés', priceCents: 3000 }] } : url === '/api/orders' ? [paid, live] : {}) });
   const els = {}, $ = (id) => (els[id] ??= el());
   vm.runInContext(code, vm.createContext({
-    ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window: {}, setInterval() {}, document: { getElementById: $, createElement: el, addEventListener() {} },
+    ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window: {}, setTimeout, setInterval() {}, document: { getElementById: $, createElement: el, addEventListener() {} },
     sessionStorage: { getItem: (k) => (k === 'token' ? '1' : null), setItem() {}, removeItem() {} },
   }));
   await new Promise((r) => setTimeout(r, 30));
@@ -203,7 +206,7 @@ test('cashier.html: the bottom bar shows the total to charge, and leaves while a
   const fetch = async (url) => ({ ok: true, status: 200, json: async () => (url === '/api/catalog' ? { version: 0, chargeMode: 'live', items: [{ id: 'cafe', name: 'Café', plural: 'Cafés', priceCents: 3000 }] } : url === '/api/orders' ? [] : {}) });
   const els = {}, $ = (id) => (els[id] ??= el());
   vm.runInContext(code, vm.createContext({
-    ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window: {}, setInterval() {}, document: { getElementById: $, createElement: el, addEventListener() {} },
+    ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window: {}, setTimeout, setInterval() {}, document: { getElementById: $, createElement: el, addEventListener() {} },
     sessionStorage: { getItem: (k) => (k === 'token' ? '1' : null), setItem() {}, removeItem() {} },
   }));
   await new Promise((r) => setTimeout(r, 30));
@@ -234,7 +237,7 @@ test('cashier.html: two live charges swap without writes and a third does not to
       return reply(200, url === '/api/catalog' ? { version: 0, chargeMode: 'live', items: [{ id: 'cafe', name: 'Café', plural: 'Cafés', priceCents: 3000 }] } : url === '/api/orders' ? [...orders] : {});
     };
     vm.runInContext(code, vm.createContext({
-      ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window: {}, setInterval: (f) => ticks.push(f), document: { getElementById: $, createElement: el, addEventListener() {} },
+      ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window: {}, setTimeout, setInterval: (f) => ticks.push(f), document: { getElementById: $, createElement: el, addEventListener() {} },
       sessionStorage: { getItem: (k) => (k === 'token' ? '1' : null), setItem() {}, removeItem() {} },
     }));
     await new Promise((r) => setTimeout(r, 30));
@@ -310,7 +313,7 @@ test('cashier.html: a charge just made stays on screen while GET /orders is stil
     return reply(200, url === '/api/catalog' ? { version: 0, chargeMode: 'live', items: [{ id: 'cafe', name: 'Café', plural: 'Cafés', priceCents: 3000 }] } : {});
   };
   vm.runInContext(code, vm.createContext({
-    ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window: {}, setInterval: (f) => ticks.push(f), document: { getElementById: $, createElement: el, addEventListener() {} },
+    ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window: {}, setTimeout, setInterval: (f) => ticks.push(f), document: { getElementById: $, createElement: el, addEventListener() {} },
     sessionStorage: { getItem: (k) => (k === 'token' ? '1' : null), setItem() {}, removeItem() {} },
   }));
   slow = Promise.resolve(); await new Promise((r) => setTimeout(r, 30));
@@ -417,7 +420,7 @@ test('cashier.html H4: progress while the charge is created, focus on the QR, na
     return reply(200, url === '/api/catalog' ? { version: 0, chargeMode: 'live', items: [{ id: 'cafe', name: 'Café', plural: 'Cafés', priceCents: 3000 }] } : url === '/api/orders' ? [...orders] : {});
   };
   const ctx = vm.createContext({
-    ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window: {}, setInterval: (f) => ticks.push(f), document: { getElementById: $, createElement: el, addEventListener() {} },
+    ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window: {}, setTimeout, setInterval: (f) => ticks.push(f), document: { getElementById: $, createElement: el, addEventListener() {} },
     sessionStorage: { getItem: (k) => (k === 'token' ? '1' : null), setItem() {}, removeItem() {} },
   });
   vm.runInContext(code, ctx);
@@ -450,12 +453,12 @@ test('cashier.html H5: «Confirmado hoy» is CoDi confirmed, and unverified mone
   const day = { codi: { cents: 3000, listCents: 3000, count: 1 }, cash: { cents: 2000, count: 1 }, transfer: { cents: 500, count: 1 }, top: [], exceptions: [] };
   const fetch = async (url) => ({ ok: true, status: 200, json: async () => (url === '/api/day' ? day : url === '/api/catalog' ? { version: 0, chargeMode: 'live', items: [] } : url === '/api/orders' ? [] : {}) });
   const ctx = vm.createContext({
-    ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window: {}, setInterval() {}, document: { getElementById: $, createElement: el, addEventListener() {} },
+    ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window: {}, setTimeout, setInterval() {}, document: { getElementById: $, createElement: el, addEventListener() {} },
     sessionStorage: { getItem: (k) => (k === 'token' ? '1' : null), setItem() {}, removeItem() {} },
   });
   vm.runInContext(code, ctx);
   await new Promise((r) => setTimeout(r, 30));
-  await vm.runInContext('paintDay()', ctx);
+  await vm.runInContext("tab = 'reports'; paintDay()", ctx);
   const [label, total, confirmed, unverified] = $('corteDatos').children;
   assert.equal(label.textContent, 'Confirmado hoy (CoDi)');
   assert.equal(total.textContent, '$30.00'); // not $55.00
@@ -463,8 +466,99 @@ test('cashier.html H5: «Confirmado hoy» is CoDi confirmed, and unverified mone
   assert.equal(unverified.textContent, 'Efectivo y transferencia, sin verificar: $25.00');
   // Test mode: a $30.00 list sale collected one cent. The big number is the cent; the list total is said apart, never as confirmed money.
   Object.assign(day.codi, { cents: 1, listCents: 3000 });
-  await vm.runInContext('paintDay()', ctx);
+  await vm.runInContext("tab = 'reports'; paintDay()", ctx);
   const [, big, line] = $('corteDatos').children;
   assert.equal(big.textContent, '$0.01');
   assert.match(line.textContent, /cobraron \$0\.01.*total de lista \$30\.00/);
+});
+
+for (const button of ["cobrar", "efectivo", "transferencia"]) {
+  test(`cashier.html: ${button} locks the sale and retries the same attempt`, async () => {
+    const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+    const code = html.split('<script type="module">')[1].split('</script>')[0].replace(/^import .*$/m, '');
+    const el = () => ({ children: [], dataset: {}, style: {}, textContent: '', set innerHTML(_) { this.children = []; }, append(...c) { this.children.push(...c); }, setAttribute() {}, scrollIntoView() {} });
+    const store = { token: '1' }, sent = [];
+    let version = 0, next = null, release;
+    const held = new Promise(resolve => { release = resolve; });
+    const fetch = async (url, init) => {
+      const reply = (status, d) => ({ ok: status < 300, status, json: async () => d });
+      if (init.method === 'POST') { sent.push(JSON.parse(init.body)); await held; return reply(...next); }
+      if (url === '/api/catalog') return reply(200, { version, chargeMode: 'test', items: [{ id: 'cafe', name: 'Café', plural: 'Cafés', priceCents: 3000 }] });
+      return reply(200, url === '/api/orders' ? [] : { fee: 0, codiAcceptance: {} });
+    };
+    const boot = async () => {
+      const els = {}, $ = (id) => (els[id] ??= el());
+      vm.runInContext(code, vm.createContext({
+        ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window: {}, setTimeout, setInterval() {}, document: { getElementById: $, createElement: el, addEventListener() {} },
+        sessionStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: (k) => { delete store[k]; } },
+      }));
+      await new Promise((r) => setTimeout(r, 20));
+      return $;
+    };
+    const $ = await boot();
+    $("menu").children[0].onclick();
+    next = [502, { error: "caído" }];
+    const pending = $(button).onclick();
+    assert.strictEqual($("saleFields").disabled, true);
+    assert.strictEqual($("mic").disabled, true);
+    assert.strictEqual($("cobrar").disabled, true);
+    assert.strictEqual($("efectivo").disabled, true);
+    $("menu").children[0].onclick();
+    await $("efectivo").onclick();
+    assert.strictEqual(sent.length, 1);
+    assert.deepStrictEqual(sent[0].lines, [{ id: "cafe", qty: 1 }]);
+    release();
+    await pending;
+    assert.strictEqual($("saleFields").disabled, false);
+    assert.strictEqual($("mic").disabled, false);
+    await $(button).onclick();
+    assert.strictEqual(sent.length, 2);
+    assert.strictEqual(sent[1].attempt, sent[0].attempt);
+    assert.deepStrictEqual(sent[1].lines, [{ id: "cafe", qty: 1 }]);
+  });
+}
+
+test("cashier.html: manual charge locks inputs and retries the same attempt", async () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  const code = html.split('<script type="module">')[1].split('</script>')[0].replace(/^import .*$/m, '');
+  const el = () => ({ children: [], dataset: {}, style: {}, textContent: '', set innerHTML(_) { this.children = []; }, append(...c) { this.children.push(...c); }, setAttribute() {}, scrollIntoView() {} });
+  const store = { token: '1' }, sent = [];
+  let version = 0, next = null, release;
+  const held = new Promise(resolve => { release = resolve; });
+  const fetch = async (url, init) => {
+    const reply = (status, d) => ({ ok: status < 300, status, json: async () => d });
+    if (init.method === 'POST') { sent.push(JSON.parse(init.body)); await held; return reply(...next); }
+    if (url === '/api/catalog') return reply(200, { version, chargeMode: 'test', items: [{ id: 'cafe', name: 'Café', plural: 'Cafés', priceCents: 3000 }] });
+    return reply(200, url === '/api/orders' ? [] : { fee: 0, codiAcceptance: {} });
+  };
+  const boot = async () => {
+    const els = {}, $ = (id) => (els[id] ??= el());
+    vm.runInContext(code, vm.createContext({
+      ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window: {}, setTimeout, setInterval() {}, document: { getElementById: $, createElement: el, addEventListener() {} },
+      sessionStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: (k) => { delete store[k]; } },
+    }));
+    await new Promise((r) => setTimeout(r, 20));
+    return $;
+  };
+  const $ = await boot();
+  $("concepto").value = "Café manual";
+  $("monto").value = "30.00";
+  next = [502, { error: "caído" }];
+  const pending = $("chargeManual").onclick();
+  assert.strictEqual($("saleFields").disabled, true);
+  assert.strictEqual($("mic").disabled, true);
+  await $("chargeManual").onclick();
+  assert.strictEqual(sent.length, 1);
+  assert.strictEqual(sent[0].concept, "Café manual");
+  assert.strictEqual(sent[0].amount, "30.00");
+  assert.strictEqual(sent[0].method, "codi");
+  release();
+  await pending;
+  assert.strictEqual($("saleFields").disabled, false);
+  await $("chargeManual").onclick();
+  assert.strictEqual(sent.length, 2);
+  assert.strictEqual(sent[1].concept, "Café manual");
+  assert.strictEqual(sent[1].amount, "30.00");
+  assert.strictEqual(sent[1].method, "codi");
+  assert.strictEqual(sent[1].attempt, sent[0].attempt);
 });

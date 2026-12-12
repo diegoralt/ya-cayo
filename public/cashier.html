@@ -93,6 +93,32 @@
   @media (max-width:859px) { #app[data-viewing="1"] { display:none; } } /* one surface at a time: a charge on screen takes the place of the sale form */
   #mic[data-state] { box-shadow:0 0 0 3px #fff, 0 0 0 6px var(--info); } #mic[data-state="thinking"] { box-shadow:0 0 0 3px #fff, 0 0 0 6px var(--mut); } #mic[data-state="speaking"] { box-shadow:0 0 0 3px #fff, 0 0 0 6px var(--tinta); }
   .empty-state { margin:8px 0; text-align:center; }
+#paymentInbox, #catalogNotice {
+    grid-column: 1/-1;
+}
+
+#paymentInboxItems {
+    max-height: 32vh;
+    overflow: auto;
+    margin: 0;
+}
+
+#action-bar {
+    display: flex;
+    flex-wrap: wrap;
+}
+
+#saleNotice {
+    flex: 1 0 100%;
+    padding: 8px;
+    border: 1px solid currentColor;
+    border-radius: 8px;
+    font-size: 1rem;
+}
+
+body.has-sale-notice {
+    padding-bottom: calc(300px + env(safe-area-inset-bottom));
+}
 </style>
 </head>
 <body>
@@ -101,6 +127,12 @@
   <div><button id="signOut" type="button" hidden>Salir</button> <button id="voz" type="button" aria-pressed="true" aria-label="Avisos con sonido">🔊</button></div>
 </header>
 <main>
+<div id="catalogNotice" class="card mut" role="status" aria-live="polite" hidden></div>
+<section id="paymentInbox" class="card" aria-label="Pagos e incidencias" aria-live="polite" hidden>
+    <h2>Pagos e incidencias</h2>
+    <ul id="paymentInboxItems" class="lista"></ul>
+</section>
+<p id="navigationNotice" role="status" class="mut" hidden></p>
   <div id="red" class="estado e-warn" role="status" hidden>⚠ Sin conexión con el servidor · reintentando<small>Lo que ves puede estar desactualizado. No entregues hasta que vuelva.</small></div>
   <section id="login" class="card ancho" hidden>
     <h2>Entrar a la caja</h2>
@@ -122,7 +154,8 @@
     <div id="estado" class="estado e-info" role="status" aria-live="polite"></div>
     <div id="sello" class="sello" hidden>Ya cayó</div>
     <img id="qr" class="qr" alt="QR de cobro CoDi" hidden>
-    <pre id="qrtexto" class="mut" style="white-space:pre-wrap;word-break:break-all" hidden></pre>
+    <p id="qrNotice" class="mut" hidden role="status"></p>
+    <button id="reloadQr" type="button" hidden>Reintentar cargar este QR</button>
     <div class="cuenta" id="cuenta" role="timer" aria-label="Tiempo restante del QR"></div>
     <div class="barra" id="pista" aria-hidden="true"><i id="barra"></i></div>
     <div class="acciones">
@@ -142,6 +175,7 @@
 
   <section id="app" class="card" hidden>
     <h2>Nueva venta</h2>
+    <fieldset id="saleFields" aria-label="Cuenta de la venta" style="border:0;margin:0;padding:0;min-width:0;">
     <section class="ag" id="agente">
       <div class="aghead">¿Qué vas a cobrar? <span class="rotulo" id="agrot">Por reglas, sin IA</span></div>
       <p class="demo" id="micNotice" hidden>Tu navegador procesa la voz (Chrome usa un servicio de Google) y solo escucha mientras ves «Escuchando».</p>
@@ -165,10 +199,12 @@
       <label class="campo"><span>Monto (MXN)</span><input id="monto" inputmode="decimal" autocomplete="off"></label>
       <button id="chargeManual" type="button" style="width:100%">Cobrar con CoDi</button>
     </details>
+    </fieldset>
   </section>
 
   <section id="products" class="card ancho" hidden>
     <h2>Mis productos y precios</h2>
+    <fieldset id="catalogFields" aria-label="Edición de productos" style="border:0;margin:0;padding:0;min-width:0;">
     <button type="button" id="micCatalogo" class="p" hidden style="margin-bottom:6px">🎙 Dictar cambios</button>
     <p class="demo" id="ayudaVoz" hidden>Di, por ejemplo: «sube el café a 28 agrega té a 20 quita el jugo». Tu navegador procesa la voz y solo escucha mientras ves «Escuchando». Si la frase no es directa, la interpreta una IA (OpenRouter recibe lo dictado y tus precios).</p>
     <input type="file" id="foto" accept="image/*" capture="environment" hidden>
@@ -178,8 +214,10 @@
     <div id="resumenCambios" class="mut" role="status" aria-live="polite"></div>
     <div id="filasCatalogo"></div>
     <button type="button" id="agregarProducto" style="width:100%;margin-bottom:6px">＋ Agregar producto</button>
+    </fieldset>
+    <p id="catalogOpenNotice" class="mut" style="font-size:1rem" hidden></p>
     <button type="button" id="guardarCatalogo" class="p">Guardar</button>
-    <p class="demo">Nada cambia hasta guardar: con el botón, o por voz diciendo «guarda los cambios» después de escucharlos. Al guardar se vacía la cuenta abierta.</p>
+    <p class="demo">Nada cambia hasta guardar: con el botón, o por voz diciendo «guarda los cambios» después de escucharlos. Termina o vacía la cuenta abierta antes de guardar precios.</p>
     <div id="estadoCatalogo" class="mut" role="status" aria-live="polite"></div>
   </section>
 
@@ -194,6 +232,7 @@
   </section>
 </main>
 <div id="action-bar" hidden>
+  <div id="saleNotice" role="status" aria-live="polite" hidden></div>
   <button type="button" id="mic" class="p" hidden aria-pressed="false">🎙 Hablar</button>
   <button class="p" id="cobrar" type="button" hidden>Cobrar con CoDi</button>
 </div>
@@ -215,9 +254,12 @@ async function api(route, init = {}) {
   const r = await fetch('/api' + route, { ...init, headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json', ...init.headers } })
     .catch(() => { throw new Error('Sin conexión con el servidor. Revisa la señal e inténtalo de nuevo.'); }); // never the browser's «Failed to fetch»
   if (r.status === 401) signedOut('Tu sesión terminó. Entra de nuevo.');
-  const d = await r.json().catch(() => ({}));
+  const d=await r.json().catch(()=>{
+  if(r.ok)throw new Error('No pudimos leer la respuesta del servidor. Si ya pagaron, no pidas otro pago.');
+  return {};
+});
   if (d.code === 'no_merchant') signedOut(d.error);
-  if (!r.ok) throw Object.assign(new Error(d.error ?? 'error ' + r.status), d); // d: code, orderId
+  if (!r.ok) throw Object.assign(new Error(d.error ?? 'error ' + r.status), d, {status:r.status});
   return d;
 }
 // Three tabs; the open one is the only section shown. A recent sale tapped in Reportes opens in Cobrar.
@@ -226,9 +268,10 @@ const TABS = { checkout: 'app', reports: 'reports', products: 'products' };
 function show() {
   const ok = !!token; $('login').hidden = ok; $('tabs').hidden = $('signOut').hidden = !ok;
   for (const [t, id] of Object.entries(TABS)) { $(id).hidden = !ok || t !== tab; $('t-' + t).setAttribute('aria-current', ok && t === tab ? 'page' : 'false'); }
-  paintDetail();
+  paintPaymentInbox(); paintDetail(); paintCatalogEditor();
 }
 function setTab(t) {
+  orderNavigation++; $('navigationNotice').hidden = true;
   setTimeout(paintCat); // the panel belongs to Cobrar
   if (t !== tab && flowOn) stopVoice(); // the mic does what the open tab does
   tab = t; show(); window.scrollTo?.(0, 0);
@@ -270,15 +313,98 @@ $('signOut').onclick = $('otherAccount').onclick = () => signOut().catch(() => l
 // «Atrás» can bring the page back from memory with the previous account still painted.
 globalThis.onpageshow = (e) => { if (e.persisted) location.reload(); };
 
-function label(o) {
-  if (o.status === 'delivered') return o.duplicate ? 'Entregado + duplicado' : 'Entregado';
-  if (o.status === 'paid') return 'Pagado';
-  if (o.manual_method) return o.extra || o.late || o.invalid ? 'Pago extra' : 'En caja';
+let pinnedOrder = null;
+let orderNavigation = 0;
+
+function findOrder(id) {
+    return orders.find(x => x.id === id) ?? (pinnedOrder?.id === id ? pinnedOrder : null);
+}
+
+function replaceOrder(before, after) {
+    if (!before || !after || after.id !== before.id) return;
+    if (after.ver < before.ver) return;
+    const index = orders.findIndex(x => x.id === before.id);
+    if (index !== -1 && (orders[index] === before || after.ver > orders[index].ver)) {
+        orders[index] = after;
+    }
+    if (pinnedOrder?.id === before.id && (pinnedOrder === before || after.ver > pinnedOrder.ver)) {
+        pinnedOrder = after;
+    }
+}
+
+function mergeOrderViews(incoming) {
+    const merged = incoming.map(next => {
+        const known = findOrder(next.id);
+        return known && known.ver > next.ver ? known : next;
+    });
+if (pinnedOrder && merged.some(order => order.id === pinnedOrder.id)) pinnedOrder = null;
+    return merged;
+}
+
+
+function rememberCreatedOrder(order){
+    const known = findOrder(order.id);
+    if(known) replaceOrder(known, order);
+    else orders = [order, ...orders];
+    return findOrder(order.id);
+}
+
+async function openOrder(id) {
+    const mine = ++orderNavigation;
+    if (flowOn) stopVoice();
+    touch();
+    $('navigationNotice').hidden = false;
+    $('navigationNotice').textContent = `Consultando cobro #${id}…`;
+
+    try {
+        const order = findOrder(id) ?? await api('/orders/' + id);
+        if (mine !== orderNavigation) return;
+        if (!orders.some(x => x.id === id)) pinnedOrder = order;
+        selId = id;
+        viewing = true;
+        $('navigationNotice').hidden = true;
+        setTab('checkout');
+        paintList();
+        paintDetail();
+        $('detalle').scrollIntoView({ block: 'start' });
+    } catch {
+        if (mine === orderNavigation) {
+            $('navigationNotice').hidden = false;
+            $('navigationNotice').textContent = `No pudimos abrir el cobro #${id}. Reintenta desde su folio.`;
+        }
+    }
+}
+
+function paymentIssues(o) {
+  const issues = [];
+  if (o.invalid) issues.push('invalid');
+  if (o.late) issues.push('late');
+  if (o.duplicate) issues.push('duplicate');
+  if (o.extra) issues.push('extra');
+  return issues;
+}
+
+function label(o, unavailable = false) {
+  const review = paymentIssues(o).length > 0;
+  if (o.status === 'delivered') {
+    return review ? 'Entregado · revisar' : 'Entregado';
+  }
+  if (o.status === 'paid') {
+    return review ? 'Pagado · revisar' : 'Pagado';
+  }
+  if (o.manual_method) {
+    return review ? 'En caja · revisar' : 'En caja';
+  }
   if (o.invalid) return 'Monto no coincide';
   if (o.late) return 'Pago tardío';
+  if (o.extra) return 'Pago extra';
+  if (o.duplicate) return 'Pago duplicado';
   if (o.expired) return 'Vencido';
+  if (o.checking || unavailable) return 'Consultando';
+  if (o.expires_at <= Math.floor(Date.now() / 1000)) return 'Plazo terminado';
   return 'Esperando';
 }
+
 const ESTADO = {
   Esperando: ['e-info', '⏳ Esperando el pago', 'Una captura de pantalla no cuenta como pago.'],
   Pagado: ['e-ok', '✔ Ya cayó el pago · confirmado por el servidor', 'Cobro confirmado. Listo para la siguiente venta.'],
@@ -290,11 +416,150 @@ const ESTADO = {
   Vencido: ['e-bad', '⌛ QR vencido', 'Crea un cobro nuevo. Seguimos revisando 30 min por si alguien pagó justo antes.'],
   'Pago tardío': ['e-warn', '⚠ Pago tardío · sin entrega automática', 'Llegó tras el vencimiento. Decide a mano; devolución = registro manual.'],
 };
+ESTADO['Pagado · revisar'] = ['e-warn', '✔ Pago confirmado · ⚠ Revisa este cobro', 'Hay un pago que requiere revisión. No pidas otro pago; revisa las incidencias de este mismo cobro.'];
+ESTADO['Entregado · revisar'] = ['e-warn', '✔ Venta cerrada · ⚠ Revisa este cobro', 'Hay un pago que requiere revisión. No pidas otro pago; revisa las incidencias de este mismo cobro.'];
+ESTADO['En caja · revisar'] = ['e-warn', 'Registrado en caja · ⚠ Revisa este cobro', 'El efectivo o la transferencia no están verificados. Hay un pago por revisar; no pidas otro pago.'];
+
+function orderDescription(o, failed) {
+    const state = ESTADO[label(o, failed)];
+    const issues = paymentIssues(o).map(key => EXCEPTION[key]);
+    const description = [state[2], ...issues].filter(Boolean).join(' · ');
+    return failed ? description + ' · No pudimos consultar al servidor; reintentando. No repitas el pago.' : description;
+}
+
+function orderStamp(o) {
+    const confirmed = o.status === 'paid' || o.status === 'delivered';
+    const review = paymentIssues(o).length > 0;
+    return {
+        hidden: !confirmed,
+        className: 'sello' + (review ? ' dup' : ''),
+        text: review ? 'Ya cayó · revisar' : 'Ya cayó'
+    };
+}
+
+const qrFailures = new Set();
+const qrReloading = new Set();
+
+async function reloadSelectedQr() {
+    const id = selId;
+    if (id == null || qrReloading.has(id)) return;
+    qrReloading.add(id);
+    paintDetail();
+    try {
+        const before = findOrder(id);
+        const order = await api('/orders/' + id);
+        replaceOrder(before, order);
+        qrFailures.delete(id);
+    } catch {
+        qrFailures.add(id);
+    } finally {
+        qrReloading.delete(id);
+        paintList();
+        paintDetail();
+    }
+}
+$('reloadQr').onclick = reloadSelectedQr;
+
+const orderMessages = new Map();
+
+function paintOrderMessages(id) {
+    if (id !== null && id !== selId) return;
+    const errd = $("errd"), info = $("info");
+    const m = orderMessages.get(id);
+    const error = m?.failed ? m.text : '';
+    const infoText = m && !m.failed ? m.text : '';
+    if (errd.textContent !== error) errd.textContent = error;
+    if (info.textContent !== infoText) info.textContent = infoText;
+}
+
+function beginOrderMessage(id, text) {
+    const version = (orderMessages.get(id)?.version ?? 0) + 1;
+    orderMessages.set(id, { version, text: `Cobro #${id}: ${text}`, failed: false });
+    paintOrderMessages(id);
+    return version;
+}
+
+function finishOrderMessage(id, version, text, failed = false) {
+    const stored = orderMessages.get(id);
+    if (stored?.version !== version) return;
+    orderMessages.set(id, { version, text: `Cobro #${id}: ${text}`, failed });
+    paintOrderMessages(id);
+}
+
+let saleMessage = null;
+
+function paintSaleMessage() {
+if (saleMessage && saleMessage.version !== ver) {
+    $('err').textContent = '';
+    $('ok').textContent = '';
+}
+    const visible = !!(saleMessage && saleMessage.version === ver && token && tab === 'checkout' && !viewing);
+    $("saleNotice").hidden = !visible;
+    const text = visible ? saleMessage.text : '';
+    if ($('saleNotice').textContent !== text) $('saleNotice').textContent = text;
+    $("saleNotice").className = visible && saleMessage.failed ? "e-bad" : "e-info";
+    return visible;
+}
+
+function creationError(e) {
+    if (e.code === 'catalog_changed') return 'Cambiaron los productos o precios. Revisa la cuenta antes de volver a cobrar.';
+    if (e.code === 'has_qr') return 'Esta venta ya tiene un cobro. Revisa ese mismo cobro; no pidas otro pago.';
+    else return 'No pudimos confirmar la creación de esta venta. Si ya pagaron, no pidas otro pago. Revisa los cobros recientes antes de reintentar.';
+}
+
+let inboxSignature = '';
+
+function paintPaymentInbox() {
+    let candidates = orders.filter(o => o.status === 'paid' || o.status === 'delivered' || o.checking || paymentIssues(o).length > 0);
+    $('paymentInbox').hidden = !token || !candidates.length;
+    let signature = JSON.stringify(candidates.map(o => [o.id, o.concept, o.amount_cents, o.status, o.checking, ...paymentIssues(o)]));
+    if (signature === inboxSignature) return;
+    inboxSignature = signature;
+    $('paymentInboxItems').innerHTML = '';
+    candidates.forEach(o => {
+        let li = document.createElement('li');
+        let button = document.createElement('button');
+        button.className = 'fila';
+        button.type = 'button';
+        button.textContent = `Ver cobro #${o.id} · ${o.concept} · ${pesos(o.amount_cents)} · ${label(o)}`;
+        button.onclick = () => openOrder(o.id);
+        li.append(button);
+        $('paymentInboxItems').append(li);
+    });
+}
+
+const orderBusy = new Set();
+
+async function runOrderAction(id, pendingText, work, describe) {
+    let before = findOrder(id);
+    if (!before || orderBusy.has(id)) return;
+    orderBusy.add(id);
+    let messageVersion = beginOrderMessage(id, pendingText);
+    paintDetail();
+    try {
+        let result = await work(before);
+        replaceOrder(before, result?.order);
+        finishOrderMessage(id, messageVersion, describe(result));
+    } catch {
+        finishOrderMessage(id, messageVersion, 'No pudimos confirmar esta acción. Revisa el mismo cobro antes de reintentar. Si ya pagaron, no pidas otro pago.', true);
+    } finally {
+  try {
+    await refresh();
+  } finally {
+    orderBusy.delete(id);
+    paintDetail();
+  }
+}
+}
+
+Object.assign(ESTADO, {"Consultando": ["e-warn", "Consultando el pago", "No pudimos consultar el pago. Si ya pagaron, no pidas otro pago; revisa este mismo cobro."], "Plazo terminado": ["e-info", "El tiempo del QR terminó", "Estamos consultando el estado. Si ya pagaron, no pidas otro pago."], "Pago duplicado": ["e-warn", "Pago por revisar", "Detectamos un posible pago duplicado. No pidas otro pago; revisa este mismo cobro."], "Vencido": ["e-bad", "QR vencido", "Este QR ya no sirve. Si ya pagaron, no pidas otro pago; revisa este mismo cobro."]});
+
 const held = []; // payment notices that arrive while the voice flow reads or listens wait for it to end; they never cut a reading
 function speak(txt) { if (voiceOn && typeof flowOn !== 'undefined' && flowOn) { held.push(txt); return; } if (voiceOn && 'speechSynthesis' in window) { try { speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(txt), { lang: 'es-MX' })); } catch {} } }
 
 let listSig = '';
 function paintList() {
+  paintPaymentInbox();
   $('vacio').hidden = orders.length > 0;
   $('listaNota').hidden = !orders.some((o) => o.list_cents && o.list_cents !== o.amount_cents);
   const sig = JSON.stringify([selId, orders.map((o) => [o.id, o.concept, o.amount_cents, o.list_cents, label(o)])]);
@@ -309,17 +574,18 @@ function paintList() {
     const f2 = document.createElement('span'); f2.className = 'f2';
     const m = document.createElement('b'); m.textContent = pesos(o.list_cents ?? o.amount_cents); const ch = document.createElement('span'); ch.className = 'chip ' + ESTADO[n][0]; ch.textContent = n;
     f2.append(m, ch); bt.append(f1, f2);
-    bt.onclick = () => { selId = o.id; viewing = true; paintList(); setTab('checkout'); };
+    bt.onclick = () => openOrder(o.id);
     li.append(bt); $('filas').append(li);
   }
 }
 function paintDetail() {
   $('red').hidden = !failed;
-  const o = orders.find((x) => x.id === selId);
+  const o = findOrder(selId);
+  paintOrderMessages(o?.id ?? null);
   if (viewing && !o) viewing = false; // the charge left the list (only the latest 20 are listed): give the sale form back
   paintAction();
   $('detalle').hidden = !o || !token || tab !== 'checkout' || !viewing; paintWaiting(); if (!o) return;
-  const n = label(o), [cls, t, s] = ESTADO[n], texto = failed ? 'No pude consultar al servidor · reintentando' : s, key = cls + t + texto;
+  const n = label(o, failed), [cls, t] = ESTADO[n], texto = orderDescription(o, failed), key = JSON.stringify([o.id, cls, t, texto]);
   $('resumen').textContent = pesos(o.list_cents ?? o.amount_cents); $('resumen2').textContent = `#${o.id} · ${o.concept}` + (o.list_cents && o.list_cents !== o.amount_cents ? ` · CoDi cobra ${pesos(o.amount_cents)}` : '');
   if ($('estado').dataset.k !== key) { // solo si cambia: evita que el lector de pantalla repita el aviso cada segundo
     $('estado').dataset.k = key; $('estado').className = 'estado ' + cls; $('estado').innerHTML = '';
@@ -327,20 +593,49 @@ function paintDetail() {
   }
   const esp = n === 'Esperando';
   const img = esp && o.qr_image ? (o.qr_image.startsWith('data:') ? o.qr_image : 'data:image/png;base64,' + o.qr_image) : null;
-  $('qr').hidden = !img; if (img && $('qr').dataset.s !== img) { $('qr').dataset.s = img; $('qr').src = img; }
-  $('qrtexto').hidden = !esp || !!o.qr_image || !o.qr_string; $('qrtexto').textContent = o.qr_string ?? '';
+  const qr = $('qr'), qrNotice = $('qrNotice'), reloadQr = $('reloadQr');
+  const showQr = !!img && !qrFailures.has(o.id);
+  qr.hidden = !showQr;
+
+  if (showQr && $('qr').dataset.s !== img) {
+    $('qr').dataset.s = img;
+    $('qr').src = img;
+  }
+
+  qr.onerror = () => {
+    qrFailures.add(o.id);
+    if (selId === o.id) {
+      paintDetail();
+    }
+  };
+
+  qrNotice.hidden = !esp || showQr;
+  $("qrNotice").textContent = `No pudimos mostrar el QR del cobro #${o.id}. Si ya pagaste, no vuelvas a pagar. Vuelve a cargar este mismo cobro; no crees otro.`;
+
+  reloadQr.hidden = !esp || showQr;
+  reloadQr.disabled = qrReloading.has(o.id);
+  reloadQr.textContent = qrReloading.has(o.id) ? 'Cargando QR…' : 'Volver a cargar este QR';
   const remaining = Math.max(0, o.expires_at - Math.floor(Date.now() / 1000));
   $('cuenta').textContent = esp ? 'Vence en ' + String(Math.floor(remaining / 60)).padStart(2, '0') + ':' + String(remaining % 60).padStart(2, '0') : '';
-  $('sello').hidden = !(n === 'Pagado' || n.startsWith('Entregado')); $('sello').className = 'sello' + (n.includes('duplicado') ? ' dup' : ''); $('sello').textContent = n.includes('duplicado') ? 'Ya cayó ×2' : 'Ya cayó';
+  const stamp = orderStamp(o); $('sello').hidden = stamp.hidden; $('sello').className = stamp.className; $('sello').textContent = stamp.text;
   $('pista').hidden = !esp; $('barra').style.width = esp ? Math.min(100, remaining / 3.6) + '%' : '0%'; // 360 s = vigencia mínima del QR
-  $('conciliar').hidden = !(n === 'Esperando' || n === 'Vencido' || n === 'Pago tardío');
-  $('porCaja').hidden = o.status !== 'pending' || !!o.manual_method || o.attempt.startsWith('wc-') || failed;
+  $('conciliar').hidden = !(n === 'Esperando' || n === 'Vencido' || n === 'Pago tardío' || n === 'Consultando' || n === 'Plazo terminado');
+  const working = orderBusy.has(o.id);
+  for (const id of ['conciliar', 'cajaEfectivo', 'cajaTransferencia']) {
+      $(id).disabled = working;
+  }
+  $("porCaja").hidden = !esp || o.attempt.startsWith("wc-") || failed;
 }
 // Bottom bar: the mic, and «Cobrar $X con CoDi» once there is a sale. It leaves while a charge is on screen.
 function paintAction() {
-  $('app').dataset.viewing = viewing ? '1' : ''; const lines = ticketLines().length, show = !!token && tab === 'checkout' && !viewing;
-  $('cobrar').hidden = !lines; $('cobrar').textContent = creating ? 'Creando cobro…' : lines ? `Cobrar ${pesos(listCents())} con CoDi` : 'Cobrar con CoDi';
-  $('action-bar').hidden = !show || !!($('mic').hidden && !lines); document.body?.classList.toggle('has-action-bar', !$('action-bar').hidden);
+  $('app').dataset.viewing = viewing ? '1' : '';
+  const lines = ticketLines().length, show = !!token && tab === 'checkout' && !viewing;
+  $('cobrar').hidden = !lines;
+  $('cobrar').textContent = creating ? 'Creando cobro…' : lines ? `Cobrar ${pesos(listCents())} con CoDi` : 'Cobrar con CoDi';
+  const hasNotice = paintSaleMessage();
+  $('action-bar').hidden = !show || !!($('mic').hidden && !lines && !hasNotice);
+  document.body?.classList.toggle('has-action-bar', !$('action-bar').hidden);
+  document.body?.classList.toggle('has-sale-notice', hasNotice);
 }
 // «En espera»: every live QR stays one tap away while the next sale is armed. Counts down from the server's expiry.
 let waitSig = '';
@@ -352,8 +647,8 @@ function paintWaiting() {
     waitSig = sig; box.innerHTML = '';
     for (const o of live) {
       const bt = document.createElement('button'); bt.type = 'button'; bt.dataset.id = o.id; bt.setAttribute('aria-pressed', viewing && o.id === selId);
-      const a = document.createElement('b'); a.textContent = pesos(o.list_cents ?? o.amount_cents); const s = document.createElement('small');
-      bt.append(a, s); bt.onclick = () => { if (flowOn) stopVoice(); touch(); selId = o.id; viewing = true; paintList(); paintDetail(); $('detalle').scrollIntoView({ block: 'start' }); };
+      const a = document.createElement('b'); a.textContent = `${pesos(o.list_cents ?? o.amount_cents)} · #${o.id} · ${o.concept}`; const s = document.createElement('small');
+      bt.append(a, s); bt.onclick = () => openOrder(o.id);
       box.append(bt);
     }
   }
@@ -364,8 +659,8 @@ async function refresh() {
   if (!token || busy) return;
   busy = true; const was = failed;
   try {
-    if (!catalog.length) await loadCatalog();
-    orders = await api('/orders'); failed = false;
+    if(!catalogLoaded) await loadCatalog();
+    orders = mergeOrderViews(await api('/orders')); failed = false;
     for (const o of orders) { if (previous[o.id] === 'pending' && o.status === 'paid') speak('Ya cayó el pago de ' + pesos(o.amount_cents).replace('$', '') + ' pesos'); previous[o.id] = o.status; }
     if (selId == null && orders[0]) selId = orders[0].id;
     paintList(); paintDetail();
@@ -377,10 +672,52 @@ async function refresh() {
 let sale = null, manualSale = null, manualOf = '';
 const METHOD = { cash: 'efectivo', transfer: 'transferencia' };
 let creating = false; // a charge is on its way: paintAction keeps «Creando cobro…»
+function setSaleLocked(locked) {
+    creating = locked;
+    $("saleFields").disabled = locked;
+    $("mic").disabled = locked;
+    gate();
+    paintAction();
+    paintCatalogEditor();
+}
 const ACTION_BUTTONS = ['cobrar', 'efectivo', 'transferencia', 'chargeManual'];
 const saveCart = () => { try { sessionStorage.setItem('cart', JSON.stringify({ qty, sale, blocked, doubts, proposed, pending, catalogVersion })); } catch {} };
 // Catalog ticket: only {id, qty} travel; the server sets concept and amount. Manual charge: separate, labeled block.
+function creationAnnouncement(result, method) {
+    if (!result) {
+        return 'No pudimos confirmar esta venta. Si ya pagaron, no pidas otro pago; revisa el mismo cobro.';
+    }
+
+    if (method !== 'codi') {
+        if (result.recorded === true && result.method === method) {
+            return `Registrado en ${method === 'cash' ? 'efectivo' : 'transferencia'}, sin verificar.`;
+        } else {
+            return 'No pudimos confirmar esta venta. Si ya pagaron, no pidas otro pago; revisa el mismo cobro.';
+        }
+    }
+
+    // For codi method
+    const order = findOrder(result.id);
+
+    if (order && (order.status === 'paid' || order.status === 'delivered')) {
+        const paymentIssuesCount = paymentIssues(order).length;
+        if (paymentIssuesCount > 0) {
+            return 'Pago confirmado por el servidor. Hay un pago por revisar; no pidas otro pago.';
+        } else {
+            return 'Pago confirmado por el servidor.';
+        }
+    }
+
+    // Only show QR message if all specific conditions are met
+    if (order && token && tab === 'checkout' && viewing && selId === result.id && label(order, failed) === 'Esperando' && order.qr_image && !qrFailures.has(order.id)) {
+        return `El QR del cobro #${result.id} está en pantalla.`;
+    }
+
+    return `El cobro #${result.id} se creó. Revisa su estado antes de pedir un pago.`;
+  }
+
 async function create(method, manual = false) {
+  if (creating) return;
   $('err').textContent = ''; $('ok').textContent = '';
   let body;
   if (manual) {
@@ -393,46 +730,106 @@ async function create(method, manual = false) {
     if (!body.lines.length) { $('err').textContent = 'Agrega productos a la cuenta o usa «Otro monto».'; return; }
     body.attempt = sale ??= crypto.randomUUID(); saveCart();
   }
+  touch();
+  const requestVersion = ver;
+  const requestNavigation = ++orderNavigation;
+  saleMessage = {version: requestVersion, text: method === 'codi' ? 'Creando cobro…' : 'Registrando venta…', failed: false};
   for (const b of ACTION_BUTTONS) $(b).disabled = true;
-  $('ok').textContent = 'Creando cobro…'; creating = !manual && method === 'codi'; paintAction(); // slow answer: the tap visibly took, and the one-second repaint keeps it
+  $('ok').textContent = saleMessage.text; setSaleLocked(true); paintAction(); // slow answer: the tap visibly took, and the one-second repaint keeps it
   try {
     const o = await api('/orders', { method: 'POST', body: JSON.stringify(body) });
+    if(!o.recorded && o.id == null) throw new Error('No pudimos confirmar la creación.');
+    const ownsContext = ver === requestVersion && orderNavigation === requestNavigation && tab === 'checkout';
     if (manual) manualOf = ''; else { clearTicket(); catClose(); }
     if (o.recorded) $('ok').textContent = `Registrado en ${METHOD[o.method]} · no verificado.`;
-    else { if (!orders.some((x) => x.id === o.id)) orders = [o, ...orders]; selId = o.id; viewing = true; } // the answer is the whole order: shown before the list is read again
+    else { const received = rememberCreatedOrder(o); if (ownsContext) {
+    pinnedOrder = received;
+    selId = o.id;
+    viewing = true;
+} } // the answer is the whole order: shown before the list is read again
+if (o.recorded && ownsContext) {
+    saleMessage = {version: ver, text: $('ok').textContent, failed: false};
+}
     await refresh();
-    if (!o.recorded) { $('detalle').scrollIntoView({ block: 'start' }); $('detalle').focus({ preventScroll: true }); } // el QR es lo siguiente que el cajero necesita; el lector lo anuncia
+    if (!o.recorded && requestNavigation === orderNavigation && tab === 'checkout' && selId === o.id) {
+        $('detalle').scrollIntoView({block: 'start'});
+        $('detalle').focus({preventScroll: true});
+    }
+    return o;
   } catch (e) {
-    $('err').textContent = e.message;
+    const message = creationError(e);
+    if (ver === requestVersion) {
+      $('err').textContent = message;
+      saleMessage = { version: requestVersion, text: message, failed: true };
+    }
     if (e.code === 'catalog_changed') await loadCatalog().catch(() => {});
-    if (e.code === 'has_qr') { selId = e.orderId; viewing = true; paintList(); paintDetail(); $('detalle').scrollIntoView({ block: 'start' }); }
-  } finally { creating = false; if ($('ok').textContent === 'Creando cobro…') $('ok').textContent = ''; for (const b of ACTION_BUTTONS) $(b).disabled = false; paintAction(); gate(); paintCat(); }
+    if(e.code==='has_qr' && requestNavigation===orderNavigation && tab==='checkout') await openOrder(e.orderId);
+    return null;
+  } finally { setSaleLocked(false); if($('ok').textContent==='Creando cobro…'||$('ok').textContent==='Registrando venta…') $('ok').textContent=''; for (const b of ACTION_BUTTONS) $(b).disabled = false; paintAction(); gate(); paintCat(); }
 }
 // A charge made by hand takes over from the voice: the mic stops and a proposal still on its way no longer applies.
-const byHand = (f) => () => { if (flowOn) stopVoice(); touch(); return f(); };
+const byHand = (f) => () => {
+  if (creating) return;
+  if (flowOn) stopVoice();
+  touch();
+  return f();
+};
 $('cobrar').onclick = byHand(() => create('codi'));
 $('efectivo').onclick = byHand(() => create('cash'));
 $('transferencia').onclick = byHand(() => create('transfer'));
 // The payer of a live QR pays at the counter after all: confirmed on screen, because the QR stops counting.
 const collect = (method) => async () => {
-  const o = orders.find((x) => x.id === selId);
-  if (!o || !confirm(`¿Registrar ${pesos(o.list_cents ?? o.amount_cents)} en ${METHOD[method]}? El QR deja de valer.`)) return;
-  $('errd').textContent = '';
-  try {
-    await api(`/orders/${o.id}/manual`, { method: 'POST', body: JSON.stringify({ method }) });
-    if (o.attempt === sale) clearTicket();
-  } catch (e) { $('errd').textContent = e.message; }
-  await refresh();
+  const order = findOrder(selId);
+  if (!order || orderBusy.has(order.id) || label(order, failed) !== "Esperando") return;
+
+  const confirmMessage = `¿Registrar ${pesos(order.list_cents ?? order.amount_cents)} en ${METHOD[method]}? El QR deja de valer.`;
+  if (!confirm(confirmMessage)) return;
+
+  const ticketVersion = ver;
+
+  return runOrderAction(order.id, `Registrando ${METHOD[method]}…`, async (before) => {
+    const result = await api(`/orders/${before.id}/manual`, {
+      method: 'POST',
+      body: JSON.stringify({ method })
+    });
+
+    if (result.recorded === true && result.method === method && before.attempt === sale && ver === ticketVersion) {
+      clearTicket();
+    }
+
+    return result;
+  }, (result) => result.recorded === true && result.method === method ? `Registrado en ${METHOD[method]} · no verificado.` : 'No pudimos confirmar el registro. Revisa este mismo cobro; no pidas otro pago.');
 };
 $('cajaEfectivo').onclick = collect('cash');
 $('cajaTransferencia').onclick = collect('transfer');
 const EXCEPTION = { extra: 'Pago extra', duplicate: 'Pago duplicado', late: 'Pago tardío', invalid: 'Monto no coincide' };
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 // Today's report: sale totals per method (CoDi confirmed by the server, apart from what nobody verified), best sellers, exceptions.
+function appendReportExceptions(box, exceptions) {
+    if (exceptions.length === 0) return;
+
+    const ul = el('ul');
+
+    for (const x of exceptions) {
+        const li = el('li');
+        const text = el('span', `${EXCEPTION[x.type] ?? x.type} · ${pesos(x.cents)} · ${x.concept}`);
+        const button = el('button', `Ver cobro #${x.orderId}`);
+        button.type = 'button';
+        button.onclick = () => openOrder(x.orderId);
+        li.append(text, button);
+        ul.append(li);
+    }
+
+    box.append(el('h2', 'Revisar a mano (no suman como venta)'), ul);
+}
+
+let reportVersion = 0;
 async function paintDay() {
+  const mine = ++reportVersion;
   const box = $('corteDatos');
   try {
     const d = await api('/day');
+    if (mine !== reportVersion || tab !== 'reports') return;
     box.innerHTML = '';
     const rows = [[d.codi.cents === d.codi.listCents ? 'CoDi · cobros confirmados' : 'CoDi · cobros confirmados (total de lista)', d.codi.listCents, false, d.codi.count], ['Efectivo · no verificado', d.cash.cents, true, d.cash.count], ['Transferencia · no verificada', d.transfer.cents, true, d.transfer.count]];
     const sum = rows.reduce((a, r) => a + r[1], 0), sure = d.codi.listCents;
@@ -448,20 +845,46 @@ async function paintDay() {
       box.append(el('h2', 'Más vendidos'));
       const ul = el('ul'); for (const x of d.top) ul.append(el('li', `${x.qty} × ${catalog.find((i) => i.id === x.id)?.name ?? 'Producto retirado'}`)); box.append(ul);
     }
-    if (d.exceptions.length) {
-      const ul = el('ul'); for (const x of d.exceptions) ul.append(el('li', `#${x.orderId} · ${EXCEPTION[x.type] ?? x.type} · ${pesos(x.cents)} · ${x.concept}`));
-      box.append(el('h2', 'Revisar a mano (no suman como venta)'), ul);
-    }
-  } catch (e) { box.textContent = e.message; }
+    appendReportExceptions(box, d.exceptions);
+  } catch (e) { if (mine === reportVersion && tab === 'reports') box.textContent = e.message; }
 }
 $('actualizarCorte').onclick = paintDay;
 $('chargeManual').onclick = byHand(() => create('codi', true));
-$('conciliar').onclick = async () => { const b = $('conciliar'); $('errd').textContent = ''; b.disabled = true; try { await api(`/orders/${selId}/reconcile`, { method: 'POST' }); } catch (e) { $('errd').textContent = e.message; } await refresh(); b.disabled = false; };
+$('conciliar').onclick = async () => {
+    const id = selId;
+    return runOrderAction(id, 'Revisando pago…', () => api(`/orders/${id}/reconcile`, { method: 'POST' }), result => {
+        if (result.ok === false) return 'No pudimos consultar el pago. Si ya pagaron, no pidas otro pago.';
+        if (result.order?.status === 'paid' || result.order?.status === 'delivered') return 'Pago confirmado por el servidor.';
+        return 'Consulta terminada. Todavía no hay confirmación registrada. Si ya pagaron, no pidas otro pago.';
+    });
+};
 // Share the payer link: the phone's share sheet, or the clipboard.
 $('compartir').onclick = async () => {
-  const o = orders.find((x) => x.id === selId); if (!o) return;
-  const url = location.origin + '/pay/' + o.token; $('info').textContent = '';
-  try { if (navigator.share) await navigator.share({ url, title: 'Pago · Ya Cayó' }); else { await navigator.clipboard.writeText(url); $('info').textContent = 'Enlace copiado.'; } } catch {}
+    const order = findOrder(selId);
+    if (!order) return;
+
+    const id = order.id;
+    const version = beginOrderMessage(id, 'Abriendo opciones para compartir…');
+
+    const url = location.origin + '/pay/' + order.token;
+
+    try {
+        if (navigator.share) {
+            await navigator.share({
+                url: url,
+                title: 'Pago · Ya Cayó'
+            });
+        } else {
+            await navigator.clipboard.writeText(url);
+        }
+        finishOrderMessage(id, version, 'Enlace de este cobro compartido o copiado.');
+    } catch (e) {
+        if (e.name === 'AbortError') {
+            finishOrderMessage(id, version, 'Compartir cancelado.');
+        } else {
+            finishOrderMessage(id, version, 'No pudimos compartir el enlace. Reintenta en este mismo cobro.', true);
+        }
+    }
 };
 $('nuevo').onclick = () => { viewing = false; paintDetail(); $('app').scrollIntoView({ block: 'start' }); $('agtxt').focus({ preventScroll: true }); };
 $('voz').onclick = () => { voiceOn = !voiceOn; $('voz').setAttribute('aria-pressed', voiceOn); $('voz').textContent = voiceOn ? '🔊' : '🔇'; if (voiceOn) speak('Avisos con sonido activados'); };
@@ -469,9 +892,9 @@ let wl; async function keepAwake() { try { wl = await navigator.wakeLock?.reques
 document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && token && keepAwake());
 
 // Agente: el servidor PROPONE líneas del catálogo (POST /api/agent); el cajero confirma y pulsa «Cobrar». El servidor fija concepto y monto.
-let catalog = [], chargeMode = 'test', catalogVersion = null; // vienen de GET /api/catalog
+let catalog = [], chargeMode = 'test', catalogVersion = null, catalogLoaded=false; // vienen de GET /api/catalog
 async function loadCatalog() {
-  const c = await api('/catalog');
+  const c = await api('/catalog'); catalogLoaded=true;
   // A cart whose total was shown with other prices (saved elsewhere, or before a reload) is reviewed before charging.
   if (catalogVersion !== null && c.version !== catalogVersion && Object.values(qty).some((n) => n > 0)) { blocked = true; doubts = ['Cambiaron los productos o precios: revisa el total.']; }
   catalog = c.items; catalogVersion = c.version; chargeMode = c.chargeMode; agentInfo = c.agent ?? { ai: false };
@@ -497,7 +920,7 @@ function paintLabel() {
 // proposal, which changed nothing, until the next one, a tap on a product, «Descartar» or «Vaciar». Both block the charge.
 let doubts = [], blocked = false, pending = null, failed = false; // failed: no answer from the server
 let catSaving = false, catStale = false; // H6: the catalog is being saved, or saved but the new list was not read yet: no sale starts meanwhile
-const gate = () => { for (const b of ['cobrar', 'efectivo', 'transferencia', 'chargeManual']) $(b).disabled = failed || catSaving || catStale || (b !== 'chargeManual' && (blocked || !!pending)); };
+const gate = () => { for (const b of ['cobrar', 'efectivo', 'transferencia', 'chargeManual']) $(b).disabled = creating || failed || catSaving || catStale || (b !== 'chargeManual' && (blocked || !!pending)); };
 // A proposal adds to (sign 1) or takes out of (sign -1) the account, whole or not at all; it never replaces it.
 function mergeLines(cur, p, sign, nameOf) {
   const next = { ...cur }, found = p.lines.map((l) => `${l.qty} ${nameOf(l.id, l.qty)}`).join(', '), problems = [];
@@ -515,8 +938,8 @@ function paintAgent() {
   const sel = catalog.filter((i) => qty[i.id] > 0), total = listCents(); paintAction();
   if (sel.length && viewing) { viewing = false; paintDetail(); } // arming a sale takes the screen from the previous charge
   $('menu').innerHTML = '';
-  for (const i of catalog) { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', 'Agregar ' + i.name); const a = document.createElement('span'); a.textContent = (qty[i.id] ? qty[i.id] + '× ' : '') + i.name; const c = document.createElement('b'); c.textContent = pesos(i.priceCents); b.append(a, c); b.onclick = () => { if (catSaving || catStale) return; pending = null; edit(); qty[i.id] = Math.min((qty[i.id] || 0) + 1, 20); paintAgent(); }; $('menu').append(b); }
-  const r = $('agres'); r.innerHTML = ''; paintLabel(); gate(); paintCat();
+  for (const i of catalog) { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', 'Agregar ' + i.name); const a = document.createElement('span'); a.textContent = (qty[i.id] ? qty[i.id] + '× ' : '') + i.name; const c = document.createElement('b'); c.textContent = pesos(i.priceCents); b.append(a, c); b.onclick = () => { if (creating) return; if (catSaving || catStale) return; pending = null; edit(); qty[i.id] = Math.min((qty[i.id] || 0) + 1, 20); paintAgent(); }; $('menu').append(b); }
+  const r = $('agres'); r.innerHTML = ''; paintLabel(); gate(); paintCat(); paintCatalogEditor();
   if (blocked) {
     const box = document.createElement('div'); box.className = 'doubts';
     const h = document.createElement('b'); h.textContent = 'Revisa antes de cobrar:'; box.append(h);
@@ -531,17 +954,25 @@ function paintAgent() {
     const no = document.createElement('button'); no.type = 'button'; no.textContent = 'Descartar'; no.onclick = () => { touch(); pending = null; paintAgent(); };
     box.append(no); r.append(box);
   }
+  if (!catalog.length) {
+    const p=el('p','Aún no tienes productos. Agrégalos en Productos.','mut empty-state');
+    const button=el('button','Ir a productos');
+    button.type='button';
+    button.onclick=()=>setTab('products');
+    r.append(p,button);
+    return;
+  }
   if (!sel.length) { if (!blocked && !pending) r.append(el('p', $('mic').hidden ? 'Toca un producto o escribe lo que vendes.' : 'Di lo que vendes, por ejemplo «dos cafés y un pan», o toca un producto.', 'mut empty-state')); return; }
   const ul = document.createElement('ul');
   for (const i of sel) {
     const li = document.createElement('li'); const t = document.createElement('span'); t.textContent = `${qty[i.id]} ${(qty[i.id] > 1 ? i.plural : i.name).toLowerCase()} · ${pesos(qty[i.id] * i.priceCents)} `;
     const decreaseButton = document.createElement('button'); decreaseButton.type = 'button'; decreaseButton.textContent = '−'; decreaseButton.setAttribute('aria-label', 'Quitar un ' + i.name);
-    decreaseButton.onclick = () => { pending = null; edit(); qty[i.id] -= 1; paintAgent(); };
+    decreaseButton.onclick = () => { if (creating) return; pending = null; edit(); qty[i.id] -= 1; paintAgent(); };
     li.append(t, decreaseButton); ul.append(li);
   }
   const d = document.createElement('div'); d.className = 'total'; d.textContent = pesos(total);
   const testNote = el('div', chargeMode === 'live' || total === 1 ? '' : 'En prueba, CoDi cobra $0.01.', 'mut');
-  const lim = document.createElement('button'); lim.type = 'button'; lim.textContent = 'Vaciar'; lim.onclick = () => { clearTicket(); catClose(); };
+  const lim = document.createElement('button'); lim.type = 'button'; lim.textContent = 'Vaciar'; lim.onclick = () => { if (creating) return; clearTicket(); catClose(); };
   r.append(ul, d, testNote, lim);
 }
 const clearTicket = () => { touch(); sale = null; qty = {}; pending = null; blocked = false; doubts = []; notice = ''; edited = false; proposed = false; $('agentStatus').textContent = ''; paintAgent(); };
@@ -551,6 +982,8 @@ const catItems = () => catDraft ?? catalog.map(({ id, name, priceCents }) => ({ 
 const catSaid = () => { const l = catalogLines(catalog, catItems()); return l.length ? `Quedan para guardar: ${l.join('. ')}.` : 'No queda ningún cambio en productos.'; };
 // Applies one spoken command to the draft and returns what to say. «deshaz» goes back one step.
 function catSay(heard) {
+  if(catSaving||catStale) return 'Espera a que termine de cargar la lista.';
+  catalogFeedback('');
   const t = heard.replace(CAT_PREFIX, '').trim().toLowerCase();
   if (/^(deshaz|deshacer|deshazlo)\b/.test(t)) { if (!catUndo.length) return 'No hay nada que deshacer.'; catDraft = catUndo.pop(); paintCat(); return 'Deshecho. ' + catSaid(); }
   const r = catalogStep(catItems(), heard);
@@ -563,45 +996,79 @@ function paintCat() {
   const lines = catDraft ? catalogLines(catalog, catDraft) : [];
   $('catPanel').hidden = !token || tab !== 'checkout' || (!lines.length && !catStale); $('catLines').innerHTML = ''; for (const l of lines) $('catLines').append(el('li', l));
   const open = ticketLines().length > 0 || creating;
-  $('catSave').disabled = open || catSaving; $('catSave').textContent = catStale ? 'Reintentar' : 'Guardar productos'; $('catUndoButton').disabled = !catUndo.length || catSaving; $('catDiscard').disabled = catSaving;
+  $('catSave').disabled = open || catSaving; $('catSave').textContent = catSaving ? 'Guardando productos…' : catStale ? 'Reintentar carga' : 'Guardar productos'; $('catUndoButton').disabled = !catUndo.length || catSaving || catStale; $('catDiscard').disabled = catSaving || catStale;
   $('catNote').textContent = open ? 'Se podrán guardar al cerrar la venta.' : '';
 }
 // After a sale is closed the pending changes are read out; saving needs the tap.
 function catClose() { paintCat(); if (catDraft && catalogLines(catalog, catDraft).length) speak(catSaid() + ' Toca Guardar productos para confirmar.'); }
-$('catUndoButton').onclick = () => { if (!catUndo.length) return; catDraft = catUndo.pop(); paintCat(); };
-$('catDiscard').onclick = () => { catDraft = null; catUndo = []; catBase = null; $('catStatus').textContent = ''; paintCat(); };
+$('catUndoButton').onclick = () => { if (catSaving || catStale || !catUndo.length) return; catalogFeedback(''); catDraft = catUndo.pop(); paintCat(); };
+$('catDiscard').onclick = () => { if (catSaving || catStale) return; catalogFeedback(''); catDraft = null; catUndo = []; catBase = null; $('catStatus').textContent = ''; paintCat(); };
 // The draft stays on any failure or conflict; the next sale waits for the answer and the new list.
 $('catSave').onclick = async () => {
   if (catSaving || (!catDraft && !catStale) || ticketLines().length || creating) return;
   if (flowOn) stopVoice(); // a voice session already running must not sell with the old list
-  catSaving = true; ver++; $('catStatus').textContent = 'Guardando…'; paintCat(); gate(); // ver++: a proposal already on its way no longer applies
+  catSaving = true; ver++; editorRevision++; catalogFeedback('Guardando productos…'); paintCatalogEditor(); paintCat(); gate(); // ver++: a proposal already on its way no longer applies
   try {
     if (!catStale) {
       await api('/catalog', { method: 'PUT', body: JSON.stringify({ version: catBase, items: catDraft.map(({ id, name, priceCents }) => ({ id, name, priceCents })) }) });
-      catDraft = null; catUndo = []; catBase = null; catStale = true; // stored: until the list is read again the old one must not sell
+      catDraft = null; catUndo = []; catBase = null; catStale = true; catalogReloadOwner = 'panel'; // stored: until the list is read again the old one must not sell
     }
-    await loadCatalog(); catStale = false; $('catStatus').textContent = 'Productos guardados.';
+    await reloadCatalogAfterSave();
+    catalogFeedback(catDraft && catalogLines(catalog, catDraft).length ? 'Lista cargada. Los cambios del panel siguen sin guardar.' : 'Productos guardados. Ya puedes usar los nuevos precios.');
   } catch (e) {
-    $('catStatus').textContent = catStale ? `Se guardó, pero no se pudo recargar: ${e.message}. Toca para reintentar.` : e.message;
-    if (!catStale && /cambi/.test(e.message)) { // another screen saved first: the draft is kept and compared with the new list, a second tap confirms
-      try { await loadCatalog(); catBase = catalogVersion; $('catStatus').textContent = 'El catálogo cambió. Revisa los cambios con la lista nueva y toca Guardar otra vez.'; } catch {}
+    catalogFeedback(catStale ? 'Productos guardados. Falta cargar la lista nueva. Toca Reintentar carga.' : 'No pudimos confirmar el guardado. Conservamos tus cambios.');
+    if (!catStale && e.status === 409) { // another screen saved first: the draft is kept and compared with the new list, a second tap confirms
+      try { await loadCatalog(); catBase = catalogVersion; catalogFeedback('El catálogo cambió. Revisa los cambios con la lista nueva y toca Guardar otra vez.'); } catch {}
     }
-  } finally { catSaving = false; paintCat(); gate(); paintAgent(); }
+  } finally { catSaving = false; paintCatalogEditor(); paintCat(); gate(); paintAgent(); }
 };
+let editorRevision = 0, catalogReloadOwner = null;
+
+function catalogFeedback(text) {
+    const node = $('catalogNotice');
+    node.hidden = !text;
+    if (node.textContent !== text) node.textContent = text;
+    $('catStatus').textContent = '';
+    $('estadoCatalogo').textContent = '';
+}
+
+function paintCatalogEditor() {
+    const open = ticketLines().length > 0 || creating;
+    $('catalogOpenNotice').hidden = !open;
+    $('catalogOpenNotice').textContent = 'Hay una cuenta abierta. Termínala o vacíala antes de guardar precios.';
+    $('guardarCatalogo').disabled = open || catSaving;
+    $('guardarCatalogo').textContent = catSaving ? 'Guardando productos…' : catStale ? 'Reintentar carga' : fromPhoto ? 'Revisar y guardar' : 'Guardar productos';
+    $('catalogFields').disabled = catSaving || catStale;
+}
+
+async function reloadCatalogAfterSave() {
+    if (catalogReloadOwner === 'editor') await editCatalog(true);
+    else await loadCatalog();
+    catStale = false;
+    catalogReloadOwner = null;
+}
+
 let draftVersion = 0, dirty = false, fromPhoto = false; // dirty: unsaved changes in the draft, which leaving the tab keeps
 function addRow(p = { name: '', priceCents: null }) {
   const row = document.createElement('div'); row.className = 'fp'; row.dataset.id = p.id ?? '';
   const name = Object.assign(document.createElement('input'), { value: p.name, maxLength: 30, placeholder: 'Producto' }); name.setAttribute('aria-label', 'Nombre del producto');
   const label = () => { const n = name.value.trim() || 'producto nuevo'; price.setAttribute('aria-label', 'Precio de ' + n); remove.setAttribute('aria-label', 'Borrar ' + n); }; // the row is named for a screen reader
   const price = Object.assign(document.createElement('input'), { value: p.priceCents == null ? '' : p.priceCents / 100, inputMode: 'decimal', placeholder: '$' }); price.setAttribute('aria-label', 'Precio en pesos');
-  const remove = Object.assign(document.createElement('button'), { type: 'button', textContent: '✕' }); remove.setAttribute('aria-label', 'Borrar producto'); remove.onclick = () => { if (row.dataset.removed) delete row.dataset.removed; else row.remove(); dirty = true; };
+  const remove = Object.assign(document.createElement('button'), { type: 'button', textContent: '✕' }); remove.setAttribute('aria-label', 'Borrar producto'); remove.onclick = () => { if (catSaving || catStale) return; editorRevision++; catalogFeedback(''); if (row.dataset.removed) delete row.dataset.removed; else row.remove(); dirty = true; };
   name.addEventListener('input', label); label(); row.append(name, price, remove); $('filasCatalogo').append(row);
 }
-async function editCatalog() {
-  await loadCatalog(); draftVersion = catalogVersion; $('filasCatalogo').innerHTML = ''; catalog.forEach(addRow); dirty = false; $('resumenCambios').textContent = '';
+async function editCatalog(force = false) {
+  const mine = editorRevision;
+  await loadCatalog();
+  if (!force && (dirty || mine !== editorRevision)) {
+    return false;
+  }
+  draftVersion = catalogVersion; $('filasCatalogo').innerHTML = ''; catalog.forEach(addRow); dirty = false; $('resumenCambios').textContent = '';
   fromPhoto = false; $('guardarCatalogo').textContent = 'Guardar';
+  editorRevision++;
+  return true;
 }
-$('filasCatalogo').oninput = () => { dirty = true; };
+$('filasCatalogo').oninput = () => { if (catSaving || catStale) return; dirty = true; editorRevision++; catalogFeedback(''); paintCatalogEditor(); };
 // «1,000» is a thousand to the writer and 1.00 after replacing the comma: refused (null) instead.
 const cents = (v) => /,\d{3}/.test(v) ? null : Math.round(Number(v.replace(',', '.')) * 100);
 const draftRows = () => [...$('filasCatalogo').children].filter((r) => !r.dataset.removed);
@@ -609,6 +1076,8 @@ const draftSnapshot = () => JSON.stringify(draftRows().map((r) => [r.children[0]
 // A dictated command only fills the draft, all or nothing. Rules first; what they do not understand goes to the AI, which
 // also only proposes. True if the draft changed.
 async function applyVoice(heard) {
+  if (catSaving || catStale) return;
+  const mine = ++editorRevision;
   if (!heard) { $('resumenCambios').textContent = 'No te escuché.'; return; }
   const rows = draftRows();
   let { changes, error } = parseCatalogCommand(heard, rows.map((r) => ({ name: r.children[0].value }))), by = '';
@@ -619,8 +1088,9 @@ async function applyVoice(heard) {
       const items = rows.map((r) => ({ name: r.children[0].value, priceCents: r.children[1].value ? cents(r.children[1].value) : null }));
       ({ changes } = await api('/catalog/command', { method: 'POST', body: JSON.stringify({ text: heard, items }) }));
       if (cancelled) return;
+      if (mine !== editorRevision || catSaving || catStale) return;
       error = draftSnapshot() === before ? null : 'No cambié nada: el borrador cambió mientras pensaba. Repítelo.'; by = ' (con IA)';
-    } catch (e) { error = e.message; }
+    } catch (e) { if (mine !== editorRevision || catSaving || catStale) return; error = e.message; }
   }
   if (error) { $('resumenCambios').textContent = error; speak(error); return; }
   const lines = changes.map((c) => {
@@ -630,7 +1100,7 @@ async function applyVoice(heard) {
     const before = row.children[1].value; row.children[1].value = (c.priceCents / 100).toFixed(2); row.dataset.changed = '1';
     return `${name}: $${before} → ${pesos(c.priceCents)}`;
   });
-  dirty = true;
+  dirty = true; editorRevision++; catalogFeedback(''); paintCatalogEditor();
   $('resumenCambios').textContent = `Cambios sin guardar${by}:\n${lines.join('\n')}`;
   return true;
 }
@@ -692,6 +1162,7 @@ async function shrink(file) {
 const plain = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase();
 // Known names take the price read; new ones are added; nothing is removed. An unreadable price stays empty to be typed.
 function fillFromPhoto(items) {
+  if (catSaving || catStale) return;
   const rows = [...$('filasCatalogo').children].filter((r) => !r.dataset.removed), lines = [];
   for (const it of items) {
     const row = rows.find((r) => plain(r.children[0].value) === plain(it.name)), shown = it.priceCents == null ? '' : (it.priceCents / 100).toFixed(2);
@@ -700,29 +1171,130 @@ function fillFromPhoto(items) {
     if (!shown || Math.round(Number(before) * 100) === it.priceCents) continue;
     row.children[1].value = shown; row.dataset.changed = '1'; lines.push(`${row.children[0].value}: $${before} → $${shown}`);
   }
-  if (lines.length) { dirty = true; fromPhoto = true; $('guardarCatalogo').textContent = 'Revisar y guardar'; }
+  if (lines.length) { dirty = true; editorRevision++; catalogFeedback(''); paintCatalogEditor(); fromPhoto = true; $('guardarCatalogo').textContent = 'Revisar y guardar'; }
   $('resumenCambios').textContent = lines.length ? `Revisa contra la foto; sin guardar:\n${lines.join('\n')}` : items.length ? 'La foto no cambia nada.' : 'No encontré productos en la foto.';
 }
 $('fotoBtn').onclick = () => $('foto').click();
 $('foto').onchange = async () => {
-  const file = $('foto').files[0]; $('foto').value = ''; // the same photo can be chosen again
+  const file = $('foto').files[0];
+  $('foto').value = '';
   if (!file) return;
-  $('fotoBtn').disabled = true; $('resumenCambios').textContent = 'Leyendo la foto…';
+
+  // Initial guard check
+  if (catSaving || catStale) return;
+
+  const mine = ++editorRevision;
+  $('fotoBtn').disabled = true;
+  $('resumenCambios').textContent = 'Leyendo la foto…';
+
   try {
     const { blob, url } = await shrink(file);
-    $('fotoVista').src = url; $('fotoVista').hidden = false;
-    fillFromPhoto((await api('/catalog/photo', { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: blob })).items);
-  } catch (e) { $('resumenCambios').textContent = e.message; } finally { $('fotoBtn').disabled = false; }
+    if (mine !== editorRevision || catSaving || catStale) return;
+    $('fotoVista').src = url;
+    $('fotoVista').hidden = false;
+
+    // Capture revision before API call
+
+
+    // Perform API call
+    const result = await api('/catalog/photo', {
+      method: 'POST',
+      headers: { 'content-type': 'image/jpeg' },
+      body: blob
+    });
+
+    // Guard check before filling from photo result
+    if (mine !== editorRevision || catSaving || catStale) return;
+
+    fillFromPhoto(result.items);
+  } catch (e) {
+    // Only update summary if still valid
+    if (mine === editorRevision && !catSaving && !catStale) {
+      $('resumenCambios').textContent = e.message;
+    }
+  } finally {
+    // Final state update
+    $('fotoBtn').disabled = catSaving || catStale;
+  }
 };
-$('agregarProducto').onclick = () => { dirty = true; addRow(); $('filasCatalogo').lastChild.firstChild.focus(); };
+$('agregarProducto').onclick = () => { if (catSaving || catStale) return; dirty = true; editorRevision++; catalogFeedback(''); addRow(); $('filasCatalogo').lastChild.firstChild.focus(); };
 async function saveCatalog() {
-  const items = [...$('filasCatalogo').children].filter((r) => !r.dataset.removed).map((r) => ({ id: r.dataset.id || undefined, name: r.children[0].value, priceCents: cents(r.children[1].value) }));
-  $('guardarCatalogo').disabled = true;
-  try {
-    await api('/catalog', { method: 'PUT', body: JSON.stringify({ version: draftVersion, items }) });
-    clearTicket(); await editCatalog(); $('estadoCatalogo').textContent = 'Guardado.';
-    return true;
-  } catch (e) { $('estadoCatalogo').textContent = e.message; if (/cambió/.test(e.message)) dirty = false; return false; } finally { $('guardarCatalogo').disabled = false; }
+    // Check conditions to return false immediately if creating, saving, or has ticket lines
+    if (creating || catSaving || ticketLines().length > 0) {
+        paintCatalogEditor();
+        return false;
+    }
+
+    // Stop voice if flowOn is active
+    if (flowOn) {
+        stopVoice();
+    }
+
+    // Capture snapshot items from the DOM
+    const snapshotItems = Array.from($('filasCatalogo').children)
+        .filter(row => !row.dataset.removed)
+        .map(row => ({
+            id: row.dataset.id || undefined,
+            name: row.children[0].value,
+            priceCents: cents(row.children[1].value)
+        }));
+
+    // Set saving state and increment revisions
+    catSaving = true;
+    editorRevision++;
+    ver++;
+    catalogFeedback('Guardando productos…');
+    paintCatalogEditor();
+    gate();
+
+    try {
+        // Attempt PUT if catalog is not stale, otherwise perform GET
+        if (!catStale) {
+            await api('/catalog', {
+                method: 'PUT',
+                body: JSON.stringify({
+                    version: draftVersion,
+                    items: snapshotItems
+                })
+            });
+
+            // On success, mark as stale and set owner
+            catStale = true;
+            catalogReloadOwner = 'editor';
+        }
+
+        // Reload the catalog after save (executes regardless of stale state)
+        await reloadCatalogAfterSave();
+        catalogFeedback('Productos guardados. Ya puedes usar los nuevos precios.');
+        return true;
+    } catch (e) {
+        // Handle errors based on catStale state
+        if (catStale) {
+            catalogFeedback('Productos guardados. Falta cargar la lista nueva. Toca Reintentar carga.');
+        } else {
+            // Handle conflict or bad request
+            if (e.status === 409) {
+                try {
+                    await loadCatalog();
+                    draftVersion = catalogVersion;
+                    catalogFeedback('El catálogo cambió. Conservamos tu borrador; revisa las diferencias antes de guardar otra vez.');
+                    $('resumenCambios').textContent = catalogLines(catalog, snapshotItems).join('\n');
+                } catch {
+                    catalogFeedback('El catálogo cambió y no pudimos cargar la lista. Conservamos tu borrador.');
+                }
+            } else {
+                catalogFeedback(e.status === 400 ? e.message : 'No pudimos guardar los productos. Conservamos tu borrador.');
+            }
+            dirty = true;
+        }
+    } finally {
+        catSaving = false;
+        paintCatalogEditor();
+        gate();
+        paintCat();
+    }
+
+    return false;
 }
 // A photo can propose products that are not on the menu: the first tap only asks to check them, the second one saves.
 $('guardarCatalogo').onclick = () => {
@@ -733,6 +1305,7 @@ $('guardarCatalogo').onclick = () => {
 // Asks the server what `text` names and adds it to the account, or takes it out if the phrase starts with «quita…».
 // Returns the proposal, or null if it failed or the ticket changed meanwhile.
 async function proposeText(text) {
+  if (creating) return;
   if (catSaving || catStale) return null; // the catalog is being saved, or its new list not read yet: no order meanwhile
   const b = $('agbtn'), mine = ++ver; // any later edit bumps ver: this response then no longer applies
   const parts = splitEdits(text);
@@ -867,9 +1440,7 @@ async function voiceFlow() {
   const asked = Date.now(), c = parseIntent(await listen(15000), 'confirm');
   if (cancelled) return;
   if (c.kind !== 'confirm' || Date.now() - asked > 15000 || ver !== v0 || blocked || pending) return end('Cobro cancelado. No se cobró nada.');
-  await create(cm);
-  if ($('err').textContent) return end('No se pudo crear el cobro.');
-  await end(cm === 'codi' ? 'Listo. El QR está en pantalla.' : `Registrado en ${cm === 'cash' ? 'efectivo' : 'transferencia'}, sin verificar.`);
+  const ready=await create(cm); if(cancelled)return; await end(creationAnnouncement(ready,cm));
 }
 if (SR && 'speechSynthesis' in window) {
   $('mic').hidden = false; $('micNotice').hidden = false; paintAction();
@@ -893,7 +1464,7 @@ if (SR && 'speechSynthesis' in window) {
 try { if (!token) sessionStorage.removeItem('cart'); const c = JSON.parse(sessionStorage.getItem('cart')); if (c) ({ qty, sale, blocked, doubts, proposed, pending = null, catalogVersion } = c); } catch {}
 try { $('loginerr').textContent = sessionStorage.getItem('notice') ?? ''; sessionStorage.removeItem('notice'); } catch {}
 finishSignIn().catch(failSignIn);
-show(); keepAwake(); refresh(); setInterval(refresh, 2000); setInterval(paintDetail, 1000);
+show(); keepAwake(); refresh(); setInterval(refresh, 3000); setInterval(paintDetail, 1000);
 </script>
 </body>
 </html>
