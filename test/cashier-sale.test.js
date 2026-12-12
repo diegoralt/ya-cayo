@@ -361,14 +361,14 @@ test('cashier.html H4: progress while the charge is created, focus on the QR, na
   assert.match(html, /interactive-widget=resizes-content/); // the fixed bar rides above the keyboard instead of under it
   const el = () => ({ children: [], dataset: {}, style: {}, attrs: {}, textContent: '', set innerHTML(_) { this.children = []; }, append(...c) { this.children.push(...c); }, setAttribute(k, v) { this.attrs[k] = v; }, addEventListener(t, f) { this['on' + t] = f; }, scrollIntoView() {}, focus() {} });
   const made = { id: 'o1', concept: 'Café', amount_cents: 3000, list_cents: 3000, status: 'pending', expires_at: Math.floor(Date.now() / 1000) + 300, attempt: 'x', qr_image: 'AAAA' };
-  const els = {}, $ = (id) => (els[id] ??= el()); let release = () => {}, orders = [], focused = 0;
+  const els = {}, $ = (id) => (els[id] ??= el()); let release = () => {}, orders = [], focused = 0; const ticks = [];
   const fetch = async (url, init = {}) => {
     const reply = (status, d) => ({ ok: status < 300, status, json: async () => d });
     if (init.method === 'POST') { await new Promise((r) => { release = r; }); orders = [made]; return reply(201, made); }
     return reply(200, url === '/api/catalog' ? { version: 0, chargeMode: 'live', items: [{ id: 'cafe', name: 'Café', plural: 'Cafés', priceCents: 3000 }] } : url === '/api/orders' ? [...orders] : {});
   };
   const ctx = vm.createContext({
-    ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window: {}, setInterval() {}, document: { getElementById: $, createElement: el, addEventListener() {} },
+    ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window: {}, setInterval: (f) => ticks.push(f), document: { getElementById: $, createElement: el, addEventListener() {} },
     sessionStorage: { getItem: (k) => (k === 'token' ? '1' : null), setItem() {}, removeItem() {} },
   });
   vm.runInContext(code, ctx);
@@ -376,6 +376,8 @@ test('cashier.html H4: progress while the charge is created, focus on the QR, na
   $('detalle').focus = () => { focused++; };
   $('menu').children[0].onclick();
   const charging = $('cobrar').onclick(); await new Promise((r) => setTimeout(r, 20));
+  assert.equal($('cobrar').textContent, 'Creando cobro…');
+  for (const tick of ticks) tick(); // the one-second repaints must not give the button back while the POST is slow
   assert.equal($('cobrar').textContent, 'Creando cobro…');
   assert.equal($('ok').textContent, 'Creando cobro…');
   release(); await charging;
