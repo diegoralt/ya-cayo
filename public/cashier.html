@@ -430,7 +430,7 @@ async function paintDay() {
     const sum = rows.reduce((a, r) => a + r[1], 0), sure = d.codi.listCents;
     // In test mode the server confirmed one cent per sale, never the list total: say which is which.
     const confirmed = d.codi.cents === d.codi.listCents ? `Confirmado por el servidor ${pesos(sure)}` : `${d.codi.count} cobros CoDi confirmados (cobraron ${pesos(d.codi.cents)}) · total de lista ${pesos(sure)}`;
-    box.append(el('div', 'Confirmado hoy (CoDi)', 'mut'), el('div', pesos(sure), 'total'), el('div', confirmed, 'mut'), el('div', `Efectivo y transferencia, sin verificar: ${pesos(sum - sure)}`, 'mut'));
+    box.append(el('div', 'Confirmado hoy (CoDi)', 'mut'), el('div', pesos(d.codi.cents), 'total'), el('div', confirmed, 'mut'), el('div', `Efectivo y transferencia, sin verificar: ${pesos(sum - sure)}`, 'mut'));
     for (const [t, v, nv, n] of rows) {
       const bar = el('div', null, nv ? 'bar nv' : 'bar'), fill = el('i'); fill.style.width = (sum ? Math.round(v / sum * 100) : 0) + '%'; bar.append(fill);
       const m = el('div', null, 'met'); m.append(el('span', `${t} · ${n}`), el('b', pesos(v)));

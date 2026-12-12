@@ -412,4 +412,10 @@ test('cashier.html H5: «Confirmado hoy» is CoDi confirmed, and unverified mone
   assert.equal(total.textContent, '$30.00'); // not $55.00
   assert.match(confirmed.textContent, /Confirmado por el servidor \$30\.00/);
   assert.equal(unverified.textContent, 'Efectivo y transferencia, sin verificar: $25.00');
+  // Test mode: a $30.00 list sale collected one cent. The big number is the cent; the list total is said apart, never as confirmed money.
+  Object.assign(day.codi, { cents: 1, listCents: 3000 });
+  await vm.runInContext('paintDay()', ctx);
+  const [, big, line] = $('corteDatos').children;
+  assert.equal(big.textContent, '$0.01');
+  assert.match(line.textContent, /cobraron \$0\.01.*total de lista \$30\.00/);
 });
