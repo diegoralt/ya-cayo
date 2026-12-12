@@ -36,3 +36,19 @@ La mutación en scratch que retira solo el tratamiento público de `PENDREC` hac
 **Capacidad del arreglo público:** la lectura consistente de `PENDREC` añade 1 RCU al pagador (4 RCU / 1 WCU por consulta caliente). El polling pasa de 4 a 5 segundos para conservar la tabla de 10 RCU / 10 WCU; no se reduce la consistencia ni se amplía infraestructura. La prueba usa el intervalo real del HTML en la proyección y conserva el límite global: con 50 órdenes, dos cajas y tres pagadores, 9.6 RCU/s y 9.5 WCU/s. El techo por llamada documenta el coste medido nuevo; no sustituye la comprobación agregada. La confirmación automática puede tardar hasta un segundo más entre consultas.
 
 Verificación final de esta corrección: `sh ~/.claude/bin/verify` correcto, con 61 pruebas JavaScript, 156 de backend, 19 de infraestructura, PHP y síntesis CDK. El barrido autorizado se repetirá sobre el commit final antes de publicar.
+
+
+## Quinta ronda · incertidumbre sin invitación a pagar
+
+Diego autorizó otra ronda con GPT-6.1-Sol/high. El lanzador interactivo quedó detenido antes de enviar el encargo en un aviso de actualización del CLI. Se cerró esa terminal sin responder el menú y se ejecutó la revisión independiente con `codex exec`, el mismo modelo/esfuerzo y el perfil `rev` verificado. El wrapper interactivo no completó su flujo; el informe sí se produjo y su validador detectó P0/P1/P2 0/1/1. No habilita el push. Se conserva íntegro en `review-diff-round5-codex.md`.
+
+Se aceptan ambos hallazgos y Qwen propone sus correcciones:
+
+- **P1:** el pagador distingue `uncertain` cuando falla una lectura sin hechos conocidos. Conserva importe y token, pero oculta QR, ayuda e instrucciones para pagar y sustituye «Vas a pagar». Solo una nueva respuesta correcta puede restaurar la invitación. La matriz de hechos confirmados mantiene pago, incidencias y registro en caja durante fallos posteriores.
+- **P2:** el filtro público de `PENDREC` preserva también `paidAtCounter`. El registro manual no produce un sello de pago CoDi ni permite volver a pagar; conserva QR nulo.
+
+La prueba backend→DOM exige ahora que QR, ayuda y acordeón estén ocultos durante ambos 503. Se recorre recuperación tanto a pendiente como a confirmado. La regresión de efectivo consulta el handler público durante el fallo de pey y de nuevo dentro del lease, manteniendo el hecho local y sin consultas extra. Al retirar cada arreglo por separado en scratch, falla su regresión (QR visible o 503 donde debía conservarse el registro en caja). Las pruebas usan DynamoDB Local, FakePey y DOM simulado, sin acreditar render real.
+
+Hace falta confirmar independientemente el nuevo commit antes de publicar. La quinta ronda adicional ya se consumió y el flujo global fija tres: otra ronda requiere autorización expresa; no se modifica el informe para aparentar una aprobación.
+
+Verificación final de los arreglos de quinta ronda: `sh ~/.claude/bin/verify` correcto, con 62 pruebas JavaScript, 158 de backend, 19 de infraestructura, PHP y síntesis CDK; capacidad dentro de 10 RCU / 10 WCU sin ajustes nuevos.

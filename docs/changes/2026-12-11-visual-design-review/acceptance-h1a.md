@@ -47,3 +47,14 @@ Son pruebas con DynamoDB Local, FakePey y DOM simulado, sin pago bancario ni com
 **Capacidad del arreglo público:** la lectura consistente de `PENDREC` añade 1 RCU al pagador (4 RCU / 1 WCU por consulta caliente). El polling pasa de 4 a 5 segundos para conservar la tabla de 10 RCU / 10 WCU; no se reduce la consistencia ni se amplía infraestructura. La prueba usa el intervalo real del HTML en la proyección y conserva el límite global: con 50 órdenes, dos cajas y tres pagadores, 9.6 RCU/s y 9.5 WCU/s. El techo por llamada documenta el coste medido nuevo; no sustituye la comprobación agregada. La confirmación automática puede tardar hasta un segundo más entre consultas.
 
 Verificación final de esta corrección: `sh ~/.claude/bin/verify` correcto, con 61 pruebas JavaScript, 156 de backend, 19 de infraestructura, PHP y síntesis CDK. El barrido autorizado se repetirá sobre el commit final antes de publicar.
+
+
+## Arreglo de la quinta ronda
+
+Se añade `uncertain` al pagador: durante una consulta fallida sin hechos conocidos desaparecen el QR y ambas ayudas para pagar y cambia el título a «Verificando el cobro», manteniendo importe y token. Dos secuencias reales backend→DOM comprueban pendiente → 503 → 503 dentro del lease → recuperación a pendiente o a confirmado. Se comprueba también que los hechos de pago, incidencia y registro en caja se conservan cuando falla una consulta posterior.
+
+La ruta pública mantiene `paidAtCounter` aunque pey falle; la regresión de efectivo verifica 200 con banderas falsas y QR nulo, incluyendo la lectura repetida dentro del lease. Las mutaciones que eliminan el estado incierto del frontend o la conservación del registro manual en el backend hacen fallar sus respectivas pruebas.
+
+El informe de quinta ronda se conserva sin alterar. El arreglo local no constituye una aprobación independiente ni habilita publicar; otra ronda requiere una nueva excepción al límite global.
+
+Verificación final de los arreglos de quinta ronda: `sh ~/.claude/bin/verify` correcto, con 62 pruebas JavaScript, 158 de backend, 19 de infraestructura, PHP y síntesis CDK; capacidad dentro de 10 RCU / 10 WCU sin ajustes nuevos.

@@ -89,6 +89,7 @@ const STATES = {
   offline: ['e-warn', 'No pude conectar', 'Reintentando solo. Revisa tu conexión a internet. Si ya pagaste, no vuelvas a pagar.'],
   notFound: ['e-bad', 'Este enlace no existe o ya no está disponible', 'Contacta al negocio para revisar este enlace. Si ya pagaste, no vuelvas a pagar.'],
 };
+STATES.uncertain = ["e-warn", "⏳ Consultando el pago", "No pudimos consultar el estado. Si ya pagaste, no vuelvas a pagar. Estamos reintentando este mismo cobro."];
 const PAYMENT_HELP = $('ayuda').textContent;
 let v = null, failed = false, notFound = false, qrFailed = false;
 function setStatus(k, sub) {
@@ -100,6 +101,7 @@ function setStatus(k, sub) {
 }
 const TITLES = { paid: 'Pagaste', delivered: 'Pagaste', duplicate: 'Pagaste', late: 'Pago recibido fuera de tiempo', counter: 'Cobro en caja', counterExtra: 'Cobro en caja',
   invalid: 'Pago por revisar', expired: 'Cobro vencido', closing: 'Verificando el cobro' };
+TITLES.uncertain = 'Verificando el cobro';
 const QR_FAILED = 'No pudimos mostrar el QR de este cobro. Si ya pagaste, no vuelvas a pagar. Pide al negocio que revise este mismo cobro.';
 function paint() {
   if (notFound) { $('tarjeta').hidden = true; $('paymentHelp').hidden = true; return setStatus('notFound'); }
@@ -119,7 +121,7 @@ function paint() {
   const k = confirmed ? (v.duplicate ? 'duplicate' : v.status)
     : v.paidAtCounter ? (incident ? 'counterExtra' : 'counter')
     : incident ? (v.late && !v.invalid && !v.extra && !v.duplicate ? 'late' : 'invalid')
-    : v.expired ? 'expired' : resto === 0 ? 'closing' : 'waiting';
+    : v.expired ? 'expired' : failed ? 'uncertain' : resto === 0 ? 'closing' : 'waiting';
   // 3. Set status subtext based on issues and confirmed state
   const subtext = issues.length ? (confirmed ? 'Pago confirmado. ' : '') + issues.join(' ') + ' No vuelvas a pagar; contacta al negocio para revisarlo.' : (failed && (k === 'waiting' || k === 'closing') ? 'No pudimos consultar el estado. Si ya pagaste, no vuelvas a pagar. Estamos reintentando este mismo cobro.' : undefined);
   setStatus(k, subtext);

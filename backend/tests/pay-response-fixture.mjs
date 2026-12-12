@@ -41,11 +41,17 @@ for (let i = 1; i <= 4; i++) {
     assert.match(view.$("estado").dataset.k, /no vuelvas a pagar/i);
     assert.strictEqual(view.$('sello').hidden, true);
     assert.strictEqual(view.$('monto').textContent, amount);
-  } else {
-    assert.strictEqual(view.$('sello').hidden, false);
-    assert.strictEqual(view.$('titulo').textContent, 'Pagaste');
     assert.strictEqual(view.$('qr').hidden, true);
     assert.strictEqual(view.$('paymentHelp').hidden, true);
+    assert.strictEqual(view.$('ayuda').hidden, true);
+    assert.notStrictEqual(view.$("titulo").textContent, "Vas a pagar");
+  } else {
+    const confirmed = steps[i].body.status === "paid" || steps[i].body.status === "delivered";
+    assert.strictEqual(view.$('sello').hidden, !confirmed);
+    assert.strictEqual(view.$('titulo').textContent, confirmed ? 'Pagaste' : 'Vas a pagar');
+    assert.strictEqual(view.$('qr').hidden, confirmed);
+    assert.strictEqual(view.$('paymentHelp').hidden, confirmed);
+    assert.strictEqual(view.$('ayuda').hidden, confirmed);
   }
 }
 

@@ -228,7 +228,10 @@ for (const { name, closing } of tests) {
     assert(/si ya pagaste, no vuelvas a pagar/i.test(view.$('estado').dataset.k));
     assert(amountText === view.$('monto').textContent);
     assert(view.$('sello').hidden === true);
-    assert(view.$('qr').hidden === closing);
+    assert.strictEqual(view.$("qr").hidden, true);
+    assert.strictEqual(view.$("ayuda").hidden, true);
+    assert.strictEqual(view.$("paymentHelp").hidden, true);
+    assert.notStrictEqual(view.$("titulo").textContent, "Vas a pagar");
 
     transport.failed = false;
     await view.poll();
@@ -243,3 +246,45 @@ for (const { name, closing } of tests) {
     }
   });
 }
+
+test('pay.html: known facts remain visible after failed poll', async () => {
+  const changes = [
+    { paidAtCounter: true },
+    { status: "paid" },
+    { status: "delivered" },
+    { invalid: true },
+    { late: true },
+    { duplicate: true },
+    { extra: true }
+  ];
+
+  for (const change of changes) {
+    let transport = { failed: false };
+    let payment = { ...waiting, qrImage: "AAAA", ...change };
+    let view = await page(payment, { transport });
+
+    // Remember the dataset.k value of the estado element
+    const stateSignature = view.$("estado").dataset.k;
+
+    // Set transport to failed
+    transport.failed = true;
+
+    // Poll the view
+    await view.poll();
+
+    // Assert that estado.dataset.k remains unchanged
+    assert.strictEqual(view.$("estado").dataset.k, stateSignature);
+
+    // Assert that qr is hidden
+    assert(view.$("qr").hidden);
+
+    // Assert that paymentHelp is hidden
+    assert(view.$("paymentHelp").hidden);
+
+    // Assert that ayuda is hidden
+    assert(view.$("ayuda").hidden);
+
+    // Assert that sello is hidden equals !(payment.status === paid or delivered)
+    assert.strictEqual(view.$("sello").hidden, !(payment.status === "paid" || payment.status === "delivered"));
+  }
+});

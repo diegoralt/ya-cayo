@@ -200,7 +200,7 @@ def make_handler(db, pey, secret, holder="[titular por declarar]", fee=0.03, cha
             if done:
                 stale()
             result = _public(order_view(db, o["id"], with_image=True, o=None if done else o), holder)
-            if result["status"] not in ("paid", "delivered") and not any(result.get(flag) for flag in ("invalid", "late", "duplicate", "extra")) and db.get(f"PENDREC#{o['id']}"):
+            if result["status"] not in ("paid", "delivered") and not any(result.get(flag) for flag in ("invalid", "late", "duplicate", "extra")) and not result["paidAtCounter"] and db.get(f"PENDREC#{o['id']}"):
                 return _resp(503, {"error": "No pudimos consultar el pago. Si ya pagaste, no vuelvas a pagar."})
             return _resp(200, result)
         if not path.startswith("/api/"):
