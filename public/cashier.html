@@ -88,8 +88,8 @@
   .waiting-charges { display:flex; gap:8px; overflow-x:auto; margin:-4px 0 12px; padding-bottom:2px; } .waiting-charges b { font-family:var(--mono); font-variant-numeric:tabular-nums; }
   .waiting-charges button { flex:0 0 auto; display:grid; text-align:left; line-height:1.2; border-color:var(--info); background:var(--infobg); } .waiting-charges button[aria-pressed="true"] { box-shadow:inset 0 0 0 2px var(--info); } .waiting-charges small { color:var(--mut); font-weight:600; }
   #agbtn { width:100%; margin-top:6px; }
-  #action-bar { position:fixed; left:0; right:0; bottom:calc(56px + env(safe-area-inset-bottom)); z-index:5; display:grid; grid-template-columns:auto 1fr; gap:8px; padding:8px 12px; background:#fff; border-top:1px solid var(--line); box-shadow:0 -4px 12px rgba(29,26,47,.08); }
-  #action-bar button { margin:0; width:auto; } #action-bar #cobrar { width:100%; }
+  #action-bar { position:fixed; left:0; right:0; bottom:calc(56px + env(safe-area-inset-bottom)); z-index:5; display:flex; gap:8px; padding:8px 12px; background:#fff; border-top:1px solid var(--line); box-shadow:0 -4px 12px rgba(29,26,47,.08); }
+  #action-bar button { margin:0; width:auto; flex:0 0 auto; } #action-bar #cobrar, #action-bar:has(#cobrar[hidden]) #mic { flex:1; }
   @media (max-width:859px) { #app[data-viewing="1"] { display:none; } } /* one surface at a time: a charge on screen takes the place of the sale form */
   .empty-state { margin:8px 0; text-align:center; }
 </style>
