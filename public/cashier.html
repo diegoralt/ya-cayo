@@ -574,7 +574,7 @@ $('catDiscard').onclick = () => { catDraft = null; catUndo = []; catBase = null;
 $('catSave').onclick = async () => {
   if (catSaving || (!catDraft && !catStale) || ticketLines().length || creating) return;
   if (flowOn) stopVoice(); // a voice session already running must not sell with the old list
-  catSaving = true; $('catStatus').textContent = 'Guardando…'; paintCat(); gate();
+  catSaving = true; ver++; $('catStatus').textContent = 'Guardando…'; paintCat(); gate(); // ver++: a proposal already on its way no longer applies
   try {
     if (!catStale) {
       await api('/catalog', { method: 'PUT', body: JSON.stringify({ version: catBase, items: catDraft.map(({ id, name, priceCents }) => ({ id, name, priceCents })) }) });

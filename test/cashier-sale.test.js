@@ -59,7 +59,7 @@ test('cashier.html: the voice flow charges once, with the lines and method said,
   const code = html.split('<script type="module">')[1].split('</script>')[0].replace(/^import .*$/m, '');
   const timer = (f, ms) => { const t = setTimeout(f, ms); if (ms > 1000) t.unref(); return t; };
   const el = () => ({ children: [], dataset: {}, style: {}, textContent: '', set innerHTML(_) { this.children = []; }, append(...c) { this.children.push(...c); }, setAttribute() {}, scrollIntoView() {}, focus() {} });
-  let serverVersion = 0, getFails = false;
+  let serverVersion = 0, getFails = false, agentHold = null;
   let putReply = async () => ({ ok: true, status: 200, json: async () => ({ version: 1 }) });
   const run = async (heard, onSpeak = () => {}) => {
     const orders = [], puts = [], said = [], store = { token: '1' }, els = {}, $ = (id) => (els[id] ??= el());
@@ -69,7 +69,7 @@ test('cashier.html: the voice flow charges once, with the lines and method said,
       if (init.method === 'PUT') { puts.push(JSON.parse(init.body)); return putReply(); }
       if (init.method === 'POST') {
         const body = JSON.parse(init.body);
-        if (url === '/api/agent') return reply(200, agent(body.text));
+        if (url === '/api/agent') { await agentHold; return reply(200, agent(body.text)); }
         orders.push(body); return reply(201, { id: 'o1', recorded: body.method !== 'codi', method: body.method });
       }
       if (url === '/api/catalog') return getFails ? reply(502, { error: 'sin red' }) : reply(200, { version: serverVersion, chargeMode: 'live', items: [{ id: 'cafe', name: 'Café', plural: 'Cafés', priceCents: 3000 }, { id: 'pan', name: 'Pan', plural: 'Panes', priceCents: 1500 }, { id: 'te', name: 'Té', plural: 'Tés', priceCents: 2000 }] });
@@ -123,6 +123,13 @@ test('cashier.html: the voice flow charges once, with the lines and method said,
   // Codex, PR #49: closing with CoDi (the charge is created before the panel is painted again) leaves «Guardar productos» enabled.
   const viaCodi = await run(['en productos sube el café a 35', 'un café', 'CoDi', 'confirmo']);
   assert.equal(viaCodi.orders[0].method, 'codi'); assert.equal(viaCodi.$('catSave').disabled, false);
+  // Codex, PR #49 (round 3): a typed order already on its way when «Guardar productos» is tapped does not land in the sale.
+  const flight = await run(['en productos sube el café a 35']);
+  let free; agentHold = new Promise((r) => { free = r; });
+  flight.$('agtxt').value = 'un café'; const proposal = flight.$('agbtn').onclick();
+  putReply = async () => ({ ok: true, status: 200, json: async () => ({ version: 1 }) }); getFails = true;
+  await flight.$('catSave').onclick(); free(); await proposal; getFails = false; agentHold = null;
+  assert.equal(flight.$('cobrar').hidden, true); assert.equal(flight.$('catSave').textContent, 'Reintentar');
   const undone = await run(['en productos sube el café a 35', 'en productos deshaz', 'un café', 'en efectivo', 'confirmo']);
   assert.equal(undone.$('catPanel').hidden, true);
   assert.equal(undone.orders.length, 1);
