@@ -114,9 +114,14 @@ def status(db, pey, order, key, total, now=None):
     o = order_by(db, f"ATTEMPT#{bind['attempt']}") if bind and bind.get("order_key") == key else None
     if not o or not o.get("qr_id"):
         return 404, {"error": "sin cobro para ese pedido"}
-    done = reconcile_on_read(db, pey, [o], now)
-    return 200, _out(bind, order_view(db, o["id"], now, o=None if done else o), total)
 
+    done = reconcile_on_read(db, pey, [o], now)
+    result = _out(bind, order_view(db, o["id"], now, o=None if done else o), total)
+
+    if result['status'] != 'paid' and result['review'] is False and db.get(f"PENDREC#{o['id']}"):
+        return 503, {'error': 'No pudimos consultar el pago. Si ya pagaste, no vuelvas a pagar.'}
+
+    return 200, result
 
 def handle(db, pey, secret, raw, headers, now=None):
     """POST /api/store. Returns (http code, body)."""

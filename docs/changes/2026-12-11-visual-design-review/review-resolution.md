@@ -10,3 +10,13 @@ La suite completa volvió a pasar después de este ajuste: 59 pruebas JavaScript
 ## Segunda ronda
 
 Se aceptan los dos P2 de `review-diff-round2-codex.md`: la variable nueva `estado` de la prueba se renombra a `stateMessage`; se añade la recuperación automática completa al test persistente. La secuencia verifica error de imagen, persistencia del aviso durante el polling, clic real del botón, imagen visible otra vez y exactamente tres GET al mismo token. La comprobación por mutación en un scratch confirma que retirar el manejador hace fallar esa prueba. Además se prueba el 404: oculta tarjeta y ayuda y detiene el polling. Los identificadores DOM preexistentes no se renombraron.
+
+## Tercera ronda · cierre pendiente de autorización
+
+Se aceptan el P1 y el P2 de `review-diff-round3-codex.md`. Qwen propuso los cambios y las pruebas:
+
+- **P1:** `backend/store.py` consulta la marca duradera `PENDREC` después de la reconciliación compartida. Devuelve 503 para un estado pendiente/desconocido sin hechos confirmados, por lo que el plugin usa su rama de reconsulta sin CTA. Mantiene 200 para pagos válidos e incidencias conocidas. No cambia el esquema ni evita el lease.
+- **P2:** el mensaje del pagador tras perder la consulta conserva la advertencia de no repetir el pago. Se comprueban esperando y reloj terminado, con recuperación posterior.
+- **Pruebas:** se transfieren respuestas reales del backend al render PHP; se conserva el mismo cobro y se aplica una sola vez. Se prueban hechos conocidos, fallo de otro lector y el límite de consultas. Verificación completa: 61 JavaScript, 154 backend, 19 infraestructura, PHP y CDK correctos; el presupuesto de capacidad sigue en verde sin ajustar techos.
+
+La corrección local no modifica el veredicto histórico ni habilita el push. La confirmación independiente del nuevo HEAD requiere una cuarta ronda autorizada: `~/.claude/reference/ai-native-workflow.md`, sección «Revisión cruzada», fija «tope de 3 rondas por cambio». El barrido de secretos sigue pendiente de la autorización de lectura automática de `.env`.

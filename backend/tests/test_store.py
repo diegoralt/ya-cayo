@@ -4,6 +4,7 @@ import base64
 import hashlib
 import hmac
 import json
+import subprocess
 import time
 import unittest
 from pathlib import Path
@@ -267,6 +268,92 @@ class Store(unittest.TestCase):
             self.assertEqual(self.call(p)[0], 400, p)
         self.assertEqual(self.pey.created, [])
 
+
+    def test_upstream_failure_reaches_plugin_and_recovers_once(self):
+        # Create order and assert 201
+        create_response = self.call(req('create'), now=NOW)
+        assert create_response[0] == 201
+        created_order = create_response[1]
+
+        # Simulate upstream failure
+        self.pey.txs = [paid('T1', 3000, NOW + 2)]
+        self.pey.query_fails = True
+
+        # Call status and assert 503
+        failure = self.call(req('status'), now=NOW + 3)
+        assert failure[0] == 503
+
+        # Call status again and assert 503 and no new queries
+        cached = self.call(req('status'), now=NOW + 4)
+        assert cached[0] == 503 and len(self.pey.queries) == 1
+
+        # Simulate upstream recovery
+        self.pey.query_fails = False
+        recovery = self.call(req('status'), now=NOW + 9)
+        assert recovery[0] == 200 and recovery[1]['status'] == 'paid' and recovery[1]['transactionId'] == 'T1' and recovery[1]['payPath'] == created_order['payPath']
+
+        # Call status again and assert paid and two queries
+        repeated = self.call(req('status'), now=NOW + 10)
+        assert repeated[1]['status'] == 'paid' and len(self.pey.queries) == 2 and len(self.pey.created) == 1
+
+        # Run PHP fixture to validate HTML output
+        steps = [{'code': code, 'body': body} for code, body in (failure, cached, recovery, repeated)]
+        root = Path(__file__).resolve().parents[2]
+        result = subprocess.run(['docker', 'run', '--rm', '--network', 'none', '-i', '-v', str(root / 'wordpress') + ':/w:ro', 'php:8.3.14-cli', 'php', '/w/tests/store-response-test.php'], input=json.dumps(steps), text=True, capture_output=True, timeout=60)
+        assert result.returncode == 0, f"Error: {result.stderr}"
+        rendered = json.loads(result.stdout)
+        assert len(rendered) == 4
+
+        # Validate first two entries
+        for entry in rendered[:2]:
+            assert entry['status'] is None and entry['paid'] is False and entry['completions'] == 0 and 'No pudimos consultar' in entry['html'] and 'no vuelvas a pagar' in entry['html'] and 'Pagar con CoDi' not in entry['html']
+
+        # Validate last two entries
+        for entry in rendered[2:]:
+            assert entry['status'] == 'paid' and entry['paid'] is True and entry['completions'] == 1 and 'Pago confirmado' in entry['html']
+
+    def test_known_payment_facts_survive_upstream_failure(self):
+        for amount, expected_status, expected_review in [(3000, 'paid', False), (2500, 'pending', True)]:
+            with self.subTest(amount=amount, expected_status=expected_status, expected_review=expected_review):
+                self.setUp()
+                self.call(req('create'), now=NOW)
+                self.pey.txs = [paid('T1', amount, NOW + 2)]
+                status, body = self.call(req('status'), now=NOW + 3)
+                self.assertEqual(status, 200)
+                self.assertEqual(body['status'], expected_status)
+                self.assertIs(body['review'], expected_review)
+                self.pey.query_fails = True
+                status, body = self.call(req('status'), now=NOW + 9)
+                self.assertEqual(status, 200)
+                self.assertEqual(body['status'], expected_status)
+                self.assertIs(body['review'], expected_review)
+                if expected_status == 'paid':
+                    self.assertEqual(body['transactionId'], 'T1')
+                else:
+                    self.assertIsNone(body['transactionId'])
+                self.assertEqual(len(self.pey.queries), 2)
+                attempt = self.db.get('STORE#wc:123')['attempt']
+                bound_order = core.order_by(self.db, 'ATTEMPT#' + attempt)['id']
+                self.assertIsNotNone(self.db.get(f'PENDREC#{bound_order}'))
+
+    def test_shared_reconcile_failure_stays_unknown_during_lease(self):
+        from reconciliation import reconcile_on_read
+        self.setUp()
+        self.call(req('create'), now=NOW)
+        bind = self.db.get('STORE#wc:123')
+        order = core.order_by(self.db, 'ATTEMPT#' + bind['attempt'])
+        self.pey.txs = [paid('T1', 3000, NOW + 1)]
+        self.pey.query_fails = True
+        reconcile_on_read(self.db, self.pey, [order], now=NOW + 2, log=lambda _: None)
+        status, body = self.call(req('status'), now=NOW + 3)
+        self.assertEqual(status, 503)
+        self.assertEqual(len(self.pey.queries), 1)
+        self.pey.query_fails = False
+        status, body = self.call(req('status'), now=NOW + 8)
+        self.assertEqual(status, 200)
+        self.assertEqual(body['transactionId'], 'T1')
+        self.assertEqual(len(self.pey.queries), 2)
+        self.assertEqual(len(self.pey.created), 1)
 
 if __name__ == "__main__":
     unittest.main()

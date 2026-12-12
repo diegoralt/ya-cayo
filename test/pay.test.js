@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 // H5 (U19): the payer's page promises nothing it cannot do, and never prints the raw QR text.
-const page = async (payment, { fail = false, status = 200 } = {}) => {
+const page = async (payment, { fail = false, status = 200, transport = null } = {}) => {
   const html = readFileSync(new URL('../public/pay.html', import.meta.url), 'utf8');
   const code = html.split('<script>')[1].split('</script>')[0];
   const els = {}, el = () => ({ dataset: {}, style: {}, textContent: '', hidden: false, append() {}, set innerHTML(_) {} });
@@ -17,7 +17,7 @@ const page = async (payment, { fail = false, status = 200 } = {}) => {
     document: { getElementById: $, createElement: el }, location: { pathname: '/pay/tok' }, setInterval(fn, ms) { intervals[ms] = fn; }, Date, encodeURIComponent, Math, String,
     fetch: async (url, init = {}) => {
       requests.push({ url, method: init.method ?? 'GET' });
-      if (fail) throw new Error('offline');
+      if (fail || transport?.failed) throw new Error('offline');
       return { ok: status >= 200 && status < 300, status, json: async () => payment };
     },
   }));
@@ -207,3 +207,39 @@ test('pay.html: an invalid token hides the payment card and CoDi help', async ()
   await poll();
   assert(requests.length === 1);
 });
+
+const tests = [
+  { name: 'Waiting with closing=false', closing: false },
+  { name: 'Waiting with closing=true', closing: true },
+];
+
+for (const { name, closing } of tests) {
+  test(name, async () => {
+    const transport = { failed: false };
+    const payment = { ...waiting, qrImage: 'AAAA', expiresAt: closing ? Math.floor(Date.now() / 1000) - 5 : waiting.expiresAt };
+    const view = await page(payment, { transport });
+    assert(view.$('tarjeta').hidden === false);
+    assert(view.$('sello').hidden === true);
+    const amountText = view.$('monto').textContent;
+
+    transport.failed = true;
+    await view.poll();
+    assert(/No pudimos consultar/.test(view.$('estado').dataset.k));
+    assert(/si ya pagaste, no vuelvas a pagar/i.test(view.$('estado').dataset.k));
+    assert(amountText === view.$('monto').textContent);
+    assert(view.$('sello').hidden === true);
+    assert(view.$('qr').hidden === closing);
+
+    transport.failed = false;
+    await view.poll();
+    assert(!/No pudimos consultar/.test(view.$('estado').dataset.k));
+    assert(amountText === view.$('monto').textContent);
+    assert(view.$('qr').hidden === closing);
+    assert(view.$('sello').hidden === true);
+
+    assert(view.requests.length === 3);
+    for (const request of view.requests) {
+      assert(request.method === 'GET' && request.url === '/api/payment/tok');
+    }
+  });
+}

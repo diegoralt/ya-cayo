@@ -121,7 +121,7 @@ function paint() {
     : incident ? (v.late && !v.invalid && !v.extra && !v.duplicate ? 'late' : 'invalid')
     : v.expired ? 'expired' : resto === 0 ? 'closing' : 'waiting';
   // 3. Set status subtext based on issues and confirmed state
-  const subtext = issues.length ? (confirmed ? 'Pago confirmado. ' : '') + issues.join(' ') + ' No vuelvas a pagar; contacta al negocio para revisarlo.' : (failed && (k === 'waiting' || k === 'closing') ? 'Sin conexión: reintentando. Si ya pagaste, se confirmará al reconectar.' : undefined);
+  const subtext = issues.length ? (confirmed ? 'Pago confirmado. ' : '') + issues.join(' ') + ' No vuelvas a pagar; contacta al negocio para revisarlo.' : (failed && (k === 'waiting' || k === 'closing') ? 'No pudimos consultar el estado. Si ya pagaste, no vuelvas a pagar. Estamos reintentando este mismo cobro.' : undefined);
   setStatus(k, subtext);
   const esp = k === 'waiting';
   const img = esp && v.qrImage ? (v.qrImage.startsWith('data:') ? v.qrImage : 'data:image/png;base64,' + v.qrImage) : null;
