@@ -1,0 +1,61 @@
+Revisó: codex · hash de entrada: 49e037993828113e41fb0d78fb4c300b64f50e03
+
+## Diagnóstico
+
+La base visual es coherente y los colores de texto principales pasan AA; el problema central es mantener la certeza entre varias ventas.
+En un mostrador ruidoso, una confirmación puede desaparecer de la vista mientras se arma otra cuenta.
+El pagador necesita otro celular para escanear: hoy descubre esa limitación después del QR.
+Priorizar identificación de cobros, importe real y recuperación de errores antes de retocar la marca.
+Revisión por código y DOM simulado; sin render a 390 px ni prueba física al sol.
+
+## Hallazgos priorizados
+
+Estimaciones por hallazgo: **RÁPIDO** ≤2 h, solo CSS/microcopy; **MEDIO** ≤1 día; **GRANDE** fuera del plazo del 15-dic-2026, 23:59. No representan una promesa de ejecutar toda la lista antes de la entrega.
+
+**V01 · Alta · Caja: pago confirmado invisible al preparar otra venta · MEDIO.** Evidencia: `public/cashier.html:293`, `:321`, `:348`, `:369`. Comprobado en DOM: llega `paid`, desaparece «En espera», detalle y reportes siguen ocultos. Con ruido se pierde el aviso hablado y no se sabe qué entregar. Añadir una bandeja persistente, visible en cualquier sección, hasta abrir el cobro: «Pago confirmado · #42 · 2 cafés · $50.00», con botón «Ver cobro» de 48 px. Texto de 16 px, `#0b7a52` sobre `#e0f5ec` (**4.70:1**). Alimentarla exclusivamente con confirmaciones del servidor; abrirla no registra entrega.
+
+**V02 · Alta · En espera: dos cuentas iguales son indistinguibles · MEDIO.** Evidencia: `public/cashier.html:353`, `:360`. DOM comprobado: dos órdenes de $25 muestran el mismo monto y «QR · 06:00», sin concepto ni folio. En una fila de clientes invita a enseñar el QR equivocado. Cada tarjeta debe decir «#42 · 1 café», «$25.00», «Vence en 05:42»; mínimo 144 × 80 px, texto de 16 px y temporizador de 14 px. Mantener desplazamiento horizontal y selección marcada. Usar la identidad de la orden, sin inventar perfiles de caja.
+
+**V03 · Alta · Pagador: requisito de otro celular demasiado tarde · RÁPIDO.** Evidencia: `public/pay.html:58`, `:61`, `:68`, `:78`. El QR domina antes de explicar que no puede escanearse desde la misma pantalla; la guía vuelve a decir «Vuelve aquí, escanea». Sustituir el subtítulo superior de espera por «Escanea con la app de tu banco desde otro celular. Si solo tienes este, pide en caja otra forma de pago». En la guía: «Desde el otro celular, escanea el QR y confirma en tu banco». Texto de ayuda de 16 px. Esto aclara el límite; V12 aborda resolverlo.
+
+**V04 · Alta · Caja en prueba: la promesa del botón no es el importe cobrado · MEDIO.** Evidencia: `public/cashier.html:323`, `:342`, `:543`. Se destaca el total de lista y «Cobrar $75.00 con CoDi», aunque debajo se informa que se cobra $0.01. Debilita confianza y hace difícil interpretar el video. En modo de prueba, CTA exacto «Probar QR · $0.01»; en el detalle, $0.01 como importe principal de 36 px y «Total ilustrativo de la cuenta: $75.00» de 16 px. Mantener el rótulo en venta, QR y reporte; no cambiar importes ni estados del servidor.
+
+**V05 · Alta · Venta por voz: las preguntas decisivas no quedan escritas · MEDIO.** Evidencia: `public/cashier.html:767`, `:777`, `:827`, `:865`. `say()` habla las instrucciones, pero la pantalla muestra principalmente escucha/transcripción; en ruido no se sabe qué está preguntando. Reflejar cada pregunta completa en un bloque de 16 px, `role="status"`, junto al ticket: «Son $75.00. ¿Cómo paga: CoDi, efectivo o transferencia?» y «CoDi · di “confirmo” o toca Cobrar». Rotular también «Leyendo total», «Escuchando» y «Procesando»; el aro de color no basta. Conservar confirmación explícita, límites de tiempo y botones como alternativa.
+
+**V06 · Alta · Productos: guardar borra la venta abierta · MEDIO.** Evidencia: `public/cashier.html:182`, `:565`, `:723`. DOM comprobado: una línea de venta pasa a cero tras guardar. La advertencia está después del botón; el panel de cambios sí bloquea guardar durante una venta. Aplicar esa misma restricción al editor: «Hay una cuenta abierta. Termínala o vacíala antes de guardar precios». Mostrarla antes de Guardar, a 16 px, y conservar el borrador. No vaciar silenciosamente la venta ni confundir guardar precios con cerrar un cobro.
+
+**V07 · Media · Productos/ticket: se pierde el foco al editar · MEDIO.** Evidencia: `public/cashier.html:517`, `:519`, `:535`. DOM comprobado: tras activar un producto enfocado, el botón se elimina y el foco termina en `BODY`. Teclado y ayudas técnicas obligan a recorrer de nuevo la pantalla. Conservar los nodos o restaurar el foco por ID de producto y acción; anunciar «2 cafés · total $50.00» sin releer todo el ticket. Fijar los controles de cantidad en mínimo 44 × 44 px, con 8 px de separación. Mantener el contorno de foco de 3 px `#0b5cd5` sobre blanco (**5.99:1**).
+
+**V08 · Media · Caja/pagador: información operativa pequeña al sol · RÁPIDO.** Evidencia: `public/cashier.html:14`, `:71`, `public/pay.html:13`, `:57`, `:61`. Titular, concepto, detalle de cuenta y ayuda heredan 13.6 px; el contraste pasa, pero exige lectura fina en exterior. Subir esas zonas a 16 px/1.5 y reservar 14 px para notas secundarias; mantener montos entre 36–45 px. Para mayor margen al sol, CTA `#a8174f` con blanco (**7.24:1**, actual **4.84:1**). Mantener texto `#1d1a2f` sobre blanco (**16.92:1**), padding de tarjeta 16 px y separación entre bloques 16–24 px. Es una mejora de legibilidad, no un incumplimiento AA demostrado.
+
+**V09 · Media · Caja vacía: pide tocar productos que no existen · MEDIO.** Evidencia: `public/cashier.html:518`, `:534`, `:601`. DOM comprobado con catálogo vacío: cero botones y «Toca un producto o escribe lo que vendes». Un comercio nuevo no sabe cómo empezar. Estado específico: «Aún no tienes productos», «Agrega nombres y precios para armar tu primera cuenta» y botón «Agregar productos» de 48 px que abra Productos. Mantener «Otro monto» como alternativa explícita. Si falla la carga, mostrar el error y «Reintentar»; no presentar el fallo como catálogo vacío.
+
+**V10 · Media · Compartir enlace: fallo silencioso · MEDIO.** Evidencia: `public/cashier.html:461`. Si portapapeles o compartir fallan, el `catch` no comunica nada; quien cobra cree que envió el enlace. Distinguir cancelación voluntaria de fallo. Para fallo: «No pudimos compartir el enlace. Inténtalo de nuevo» en `#errd`, y ofrecer enlace seleccionable con «Copiar enlace». Controles de 48 px; error `#a1262b` sobre `#fde8e8` (**6.33:1**). «Enlace copiado» solo cuando la copia termine bien.
+
+**V11 · Media · WooCommerce: error de consulta parece invitación a pagar · MEDIO.** Evidencia: `wordpress/ya-cayo-woocommerce/ya-cayo-woocommerce.php:95`, `:236`. Una consulta fallida devuelve `null` y cae en el mismo «Pagar con CoDi» que una espera normal. Además, recargar toda la página cada 10 s interrumpe lectura y foco. Separar «No pudimos consultar el pago. Reintentaremos. Si ya pagaste, no vuelvas a pagar» del estado pendiente. Actualizar solo el bloque de estado mediante consulta al servidor de la tienda, con `role="status"`, sin recarga completa ni pérdida de foco. CTA secundario de al menos 44 px; nunca inferir pago por regresar del QR. Apariencia del tema: NO VERIFICADA.
+
+**V12 · Estratégica · Pagador/WooCommerce: completar el pago con un solo celular · GRANDE.** Evidencia: `public/pay.html:61`, `wordpress/ya-cayo-woocommerce/ya-cayo-woocommerce.php:237`. El enlace abre otro QR y no ofrece una vía utilizable en ese mismo teléfono. Para una compra móvil remota, pedir «otra forma en caja» no resuelve el recorrido. Diseñar y validar una alternativa real antes de prometer un CTA «Pagar desde este celular» de 56 px. Requiere comprobar soporte bancario/API, consentimiento y reconciliación con una sola orden y sin dos cobros vivos. No añadir un botón ficticio ni un enlace bancario supuesto. Antes de la entrega, aplicar V03 y declarar este límite.
+
+## Qué NO tocar
+
+- **Marca:** Ya Cayó como identidad; CoDi como método. No añadir sellos de oficialidad de pey/Banxico. Mantener «Por reglas, sin IA» y los avisos de tratamiento de voz/foto (`public/cashier.html:146`, `:173`, `:493`).
+- **Certeza y estados:** conservar espera, confirmado, vencido, tardío, duplicado, monto incorrecto y registro manual separados; texto además de color (`public/cashier.html:282`, `public/pay.html:77`). «Pagado» sigue dependiendo de respuesta del servidor. Mantener el aviso de conexión y deshabilitación de cobro (`public/cashier.html:104`, `:500`), y recuperación automática del pagador (`public/pay.html:103`, `:118`).
+- **Sistema visual:** caja y pagador comparten paleta, tipografía del sistema, cifras tabulares, radios de 10 px en controles y 14 px en tarjetas, sombra discreta y ticket reconocible. No hace falta otra identidad ni más sombras. Contrastes calculados: secundario `#5d5873`/blanco **6.75:1**; espera `#33308a`/`#e8e6fb` **8.88:1**; advertencia `#8a5a00`/`#fff1d0` **5.29:1**; éxito **4.70:1**. Borde de input `#8c86a6`/blanco **3.46:1**. No confundir bordes decorativos suaves con texto ilegible.
+- **Acceso y movimiento:** conservar `lang="es-MX"`, zoom permitido, foco visible, avisos `aria-live`, botones de 44–58 px de alto y barra inferior accesible. `prefers-reduced-motion` ya elimina animación del sello y transiciones principales (`public/cashier.html:33`, `public/pay.html:32`); queda el desplazamiento de pulsación de 1 px, de prioridad baja.
+- **Maqueta y reportes:** conservar rótulos de datos ficticios, métricas simuladas y vencido preparado (`public/mockup.html:73`, `:177`, `:203`). Su paleta azul/gris es distinta, pero no es la app publicada: `backend/router.py:82` no sirve esa página. No invertir el plazo en igualarla. El reporte real ya separa confirmado de no verificado, excepciones y vacío (`public/cashier.html:437`, `:452`, `:192`).
+
+## Orden sugerido de aplicación
+
+1. V03 y V08: aclarar el límite del pagador y mejorar lectura; ajustes rápidos.
+2. V01, V02 y V04: saber qué cuenta se pagó y cuánto se cobró realmente.
+3. V06, V05 y V07: proteger la venta y hacer usable la voz sin depender del sonido.
+4. V09 y V10; V11 antes de mostrar WooCommerce como recorrido completo.
+5. V12 después de la entrega. Validar los cambios anteriores a 390 px con dos cobros iguales, ruido, desconexión y pago tardío, sin alterar las garantías de pago.
+
+## NO VERIFICADO
+
+- **Entrada:** se conserva arriba el hash recibido. `git hash-object intent.md` produce `b63bd49a85ad23313d74e38f576725d1dd157106`, distinto; no se recibió `entrada.md` para asociar el hash proporcionado a otro contenido. Base revisada: HEAD `982fab348ed4632705b64e6597d9bd7e96993d78`.
+- **Fuentes leídas:** `AGENTS.md`, `CLAUDE.md`, `REVIEW.md`, `docs/agentes.md`, `docs/arranque.md`, `docs/contexto.md`, el `intent.md` de esta carpeta; las cuatro superficies pedidas y `public/voice.js`. Consulta adicional limitada a rutas públicas y estilo de acceso en `backend/router.py` e `infra/stack.py`. Sin consultar otras auditorías, síntesis ni documentos externos al repo.
+- **Render/capturas:** Chrome y Chromium Headless de Playwright no arrancaron por `bootstrap_check_in … Permission denied (1100)` del entorno. No hay capturas ni medición visual de desbordes a 390 px, teclado virtual, áreas seguras, zoom al 200 %, lector de pantalla o sol real. Tamaños citados: CSS declarado; propuestas pendientes de prueba física.
+- **Comprobaciones realizadas:** DOM con jsdom y respuestas ficticias locales, sin autenticación ni APIs productivas: V01, V02, V06, V07 y V09. Esto comprueba comportamiento del DOM, no render ni funcionamiento bancario. Contraste calculado con luminancia relativa sRGB/WCAG, redondeado a dos decimales; no simula reflejos del sol.
+- **Instancia pública:** GET sin sesión a [pey.drkingsia.com](https://pey.drkingsia.com/) respondió HTTP 200; HTML descomprimido idéntico a `public/cashier.html` por SHA-256 `32a3ae1016631b6881ce7fe1b554cedc3811cca63331ca3a79155150ee46f3ae`. No se verificaron sesión Cognito, recuperación de contraseña, titular real, pantallas protegidas desplegadas, pagos, voz en ruido ni cámara. WooCommerce se revisó por PHP; sin tienda/tema ejecutados. No se ejecutó la suite funcional: no hubo cambios de código.
