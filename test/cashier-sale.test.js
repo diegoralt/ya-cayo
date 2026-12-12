@@ -133,15 +133,16 @@ test('cashier.html: the previous charge no longer dominates; «En espera» bring
   }));
   await new Promise((r) => setTimeout(r, 30));
   assert.equal($('detalle').hidden, true); // opening the page does not put an old charge on top
-  assert.equal($('espera').hidden, false);
-  assert.equal($('espera').children.length, 1); // only the live one waits, not the paid one
-  assert.match($('espera').children[0].children[1].textContent, /^QR · 0[45]:\d\d$/);
-  $('espera').children[0].onclick();
+  assert.equal($('waiting-charges').hidden, false);
+  assert.equal($('waiting-charges').children.length, 1); // only the live one waits, not the paid one
+  assert.match($('waiting-charges').children[0].children[1].textContent, /^QR · 0[45]:\d\d$/);
+  $('waiting-charges').children[0].onclick();
   assert.equal($('detalle').hidden, false);
   assert.equal($('resumen').textContent, '$30.00');
+  assert.equal($('app').dataset.viewing, '1'); // the sale form gives way (on a phone) while a charge is on screen
   $('menu').children[0].onclick(); // a product: arming the next sale
   assert.equal($('detalle').hidden, true);
-  $('espera').children[0].onclick(); // and the QR is one tap away, without touching the account
+  $('waiting-charges').children[0].onclick(); // and the QR is one tap away, without touching the account
   assert.equal($('detalle').hidden, false);
 });
 
@@ -162,5 +163,5 @@ test('cashier.html: the bottom bar shows the total to charge, and leaves while a
   $('menu').children[0].onclick(); $('menu').children[0].onclick();
   assert.equal($('cobrar').hidden, false);
   assert.equal($('cobrar').textContent, 'Cobrar $60.00 con CoDi');
-  assert.equal($('accion').hidden, false);
+  assert.equal($('action-bar').hidden, false);
 });
