@@ -29,3 +29,9 @@ Una tarea = una transición o función, archivos concretos y la prueba esperada;
 
 ## Fuera de este plan
 UX V12 (pagar con un solo celular), G01, G05, voz con micrófono real, VoiceOver/TalkBack, pago real de $0.01 desde el celular del pagador (pendientes de Diego a mano), WooCommerce con tema real (sin entorno para verificarlo; solo el texto de C16 en el plugin).
+
+## Retomada con Codex · 12-dic-2026
+
+H1a tiene implementación y aceptación local en `acceptance-h1a.md`; permanece abierto hasta completar revisión y publicación. En esta retomada Codex coordina e integra las propuestas de Qwen. Se añadió `qwen2.5-coder:7b` como alternativa local dentro de la familia autorizada; no se delegó implementación a otro modelo. Los borradores requirieron correcciones de rutas, clasificación de transacciones y uso de los helpers. La primera generación larga de pruebas agotó su límite de 7000 tokens; para las siguientes se acotaron las salidas a 2000 y se revisaron fragmentos antes de integrarlos. Esto impide prometer el alcance restante sin reestimar por tarea; siguen vigentes los cuatro hitos aprobados y el orden de recortes, que requiere avisar a Diego.
+
+Antes del push falta resolver un conflicto concreto: el barrido obligatorio `scripts/secrets-sweep.sh` compara con valores de `.env`, cuya lectura está prohibida en esta sesión. No se ejecutó ni se da por sustituido por otro procedimiento.

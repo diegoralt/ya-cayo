@@ -217,6 +217,40 @@ class Store(unittest.TestCase):
         self.assertEqual(len(self.pey.created), 1)  # no second QR
         self.assertEqual(self.call(req("status"), now=NOW + 370)[1]["status"], "paid")
 
+    def test_status_reports_review_apart_from_paid(self):
+        self.call(req("create"))
+        self.pey.txs = [paid("T1", 2500, NOW + 5)]
+        resp = self.call(req("status"), now=NOW + 10)
+        self.assertEqual(resp[0], 200)
+        self.assertEqual(resp[1]["status"], "pending")
+        self.assertIs(resp[1]["review"], True)
+
+        self.pey.txs = [paid("T2", 3000, NOW + 5), paid("T3", 3000, NOW + 6)]  # T1 is recorded already (invalid)
+        resp = self.call(req("status"), now=NOW + 20)
+        self.assertEqual(resp[0], 200)
+        self.assertEqual(resp[1]["status"], "paid")
+        self.assertEqual(resp[1]["transactionId"], "T2")
+        self.assertIs(resp[1]["review"], True)
+
+    def test_no_review_flag_without_incidents(self):
+        self.call(req("create"))
+        resp = self.call(req("status"), now=NOW + 10)
+        self.assertEqual(resp[0], 200)
+        self.assertIs(resp[1]["review"], False)
+
+    def test_expired_charge_with_a_late_payment_is_never_renewed(self):
+        self.call(req("create"))
+        self.pey.txs = [paid("T1", 3000, NOW + 400)]
+        resp = self.call(req("create"), now=NOW + 500)
+        self.assertEqual(resp[0], 409)
+        self.assertIs(resp[1]["review"], True)
+        self.assertEqual(len(self.pey.created), 1)
+
+        resp = self.call(req("status"), now=NOW + 510)
+        self.assertEqual(resp[0], 200)
+        self.assertEqual(resp[1]["status"], "expired")
+        self.assertIs(resp[1]["review"], True)
+
     def test_status_polling_is_capped_and_never_creates(self):
         self.assertEqual(self.call(req("status"))[0], 404)
         self.assertEqual(self.pey.created, [])

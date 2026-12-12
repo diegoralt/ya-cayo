@@ -28,15 +28,19 @@ def _cents(v):
     return v if isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= CAP_CENTS else None
 
 
+REVIEW = ("invalid", "late", "duplicate", "extra")  # classifications that need a person: never a reason to charge again
+
+
 def _out(bind, v, total):
     """What the plugin compares before marking: store, order, amount and currency must all match its own order."""
     valid = [t["transaction_id"] for t in v["transactions"] if t["classification"] == "valid"]
     same = v["amount_cents"] == int(bind["amount_cents"]) == total
     status = "paid" if v["status"] in PAID and same and valid else "expired" if v["expired"] else "pending"
+    review = any(t["classification"] in REVIEW for t in v["transactions"])  # a fact apart from `status`
     return {"store": STORE, "order": bind["order"], "orderKey": bind["order_key"], "amountCents": v["amount_cents"],
             "currency": bind["currency"],
             "status": status, "transactionId": valid[0] if status == "paid" else None,
-            "payPath": f"/pay/{v['token']}", "expiresAt": v["expires_at"]}
+            "payPath": f"/pay/{v['token']}", "expiresAt": v["expires_at"], "review": review}
 
 
 def _current(db, pey, bind, now):
@@ -61,6 +65,10 @@ def create(db, pey, order, key, total, ttl=360, now=None, max_live=MAX_LIVE):
         o, ok = _current(db, pey, bind, now)
         if not ok:
             return 503, {"error": "no se pudo consultar pey; reintenta"}
+        if o and mine and o["status"] not in PAID and now > o["expires_at"] \
+                and any(t["classification"] in REVIEW for t in order_view(db, o["id"], now)["transactions"]):
+            # renewing would show the payer a fresh QR while a payment of theirs awaits a person: they could pay twice
+            return 409, {"error": "hay un pago por revisar en este pedido; contacta a la tienda", "review": True}
         if o and o["status"] in PAID and mine:
             if int(bind["amount_cents"]) != total:
                 return 409, {"error": "el pedido ya se pagó con otro total"}
