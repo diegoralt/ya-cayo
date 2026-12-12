@@ -353,3 +353,39 @@ test('cashier.html H3: final-only decisions, live transcript, mic errors, held p
   assert.equal(held.said.filter((x) => /Ya cayó/.test(x)).length, 1); // not lost
   assert.match(held.said.at(-1), /Ya cayó el pago/); // spoken after the flow, never between its prompts
 });
+
+// H4 (U05, U17): a slow POST shows «Creando cobro…» and gives it back; the QR takes focus once; editor rows are named for a screen reader.
+test('cashier.html H4: progress while the charge is created, focus on the QR, named editor rows', async () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  const code = html.split('<script type="module">')[1].split('</script>')[0].replace(/^import .*$/m, '');
+  assert.match(html, /interactive-widget=resizes-content/); // the fixed bar rides above the keyboard instead of under it
+  const el = () => ({ children: [], dataset: {}, style: {}, attrs: {}, textContent: '', set innerHTML(_) { this.children = []; }, append(...c) { this.children.push(...c); }, setAttribute(k, v) { this.attrs[k] = v; }, addEventListener(t, f) { this['on' + t] = f; }, scrollIntoView() {}, focus() {} });
+  const made = { id: 'o1', concept: 'Café', amount_cents: 3000, list_cents: 3000, status: 'pending', expires_at: Math.floor(Date.now() / 1000) + 300, attempt: 'x', qr_image: 'AAAA' };
+  const els = {}, $ = (id) => (els[id] ??= el()); let release = () => {}, orders = [], focused = 0;
+  const fetch = async (url, init = {}) => {
+    const reply = (status, d) => ({ ok: status < 300, status, json: async () => d });
+    if (init.method === 'POST') { await new Promise((r) => { release = r; }); orders = [made]; return reply(201, made); }
+    return reply(200, url === '/api/catalog' ? { version: 0, chargeMode: 'live', items: [{ id: 'cafe', name: 'Café', plural: 'Cafés', priceCents: 3000 }] } : url === '/api/orders' ? [...orders] : {});
+  };
+  const ctx = vm.createContext({
+    ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window: {}, setInterval() {}, document: { getElementById: $, createElement: el, addEventListener() {} },
+    sessionStorage: { getItem: (k) => (k === 'token' ? '1' : null), setItem() {}, removeItem() {} },
+  });
+  vm.runInContext(code, ctx);
+  await new Promise((r) => setTimeout(r, 30));
+  $('detalle').focus = () => { focused++; };
+  $('menu').children[0].onclick();
+  const charging = $('cobrar').onclick(); await new Promise((r) => setTimeout(r, 20));
+  assert.equal($('cobrar').textContent, 'Creando cobro…');
+  assert.equal($('ok').textContent, 'Creando cobro…');
+  release(); await charging;
+  assert.notEqual($('cobrar').textContent, 'Creando cobro…');
+  assert.equal($('ok').textContent, '');
+  assert.equal(focused, 1);
+  // Editor rows: the price and the delete button say which product they belong to, and follow the name.
+  vm.runInContext("addRow({ name: 'Café', priceCents: 3000 })", ctx);
+  const [name, price, remove] = $('filasCatalogo').children.at(-1).children;
+  assert.deepEqual([price.attrs['aria-label'], remove.attrs['aria-label']], ['Precio de Café', 'Borrar Café']);
+  name.value = 'Té'; name.oninput();
+  assert.deepEqual([price.attrs['aria-label'], remove.attrs['aria-label']], ['Precio de Té', 'Borrar Té']);
+});
