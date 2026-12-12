@@ -246,3 +246,30 @@ test('cashier.html: «Cobrar» pressed while the mic listens stops the recogniti
   assert.equal($('app').dataset.viewing, '1');
   assert.equal(orders.length, 1);
 });
+
+// Codex, PR #45 (round 3): the new charge shows even while the list is still being read again.
+test('cashier.html: a charge just made stays on screen while GET /orders is still slow', async () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  const code = html.split('<script type="module">')[1].split('</script>')[0].replace(/^import .*$/m, '');
+  const el = () => ({ children: [], dataset: {}, style: {}, textContent: '', set innerHTML(_) { this.children = []; }, append(...c) { this.children.push(...c); }, setAttribute() {}, scrollIntoView() {}, focus() {} });
+  const made = { id: 'o1', concept: 'Café', amount_cents: 3000, list_cents: 3000, status: 'pending', expires_at: Math.floor(Date.now() / 1000) + 300, attempt: 'x', qr_image: 'AAAA' };
+  const ticks = [], els = {}, $ = (id) => (els[id] ??= el()); let slow = null, release = () => {}, orders = [];
+  const fetch = async (url, init = {}) => {
+    const reply = (status, d) => ({ ok: status < 300, status, json: async () => d });
+    if (init.method === 'POST') { slow = new Promise((r) => { release = r; }); return reply(201, made); }
+    if (url === '/api/orders') { await slow; return reply(200, [...orders]); }
+    return reply(200, url === '/api/catalog' ? { version: 0, chargeMode: 'live', items: [{ id: 'cafe', name: 'Café', plural: 'Cafés', priceCents: 3000 }] } : {});
+  };
+  vm.runInContext(code, vm.createContext({
+    ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window: {}, setInterval: (f) => ticks.push(f), document: { getElementById: $, createElement: el, addEventListener() {} },
+    sessionStorage: { getItem: (k) => (k === 'token' ? '1' : null), setItem() {}, removeItem() {} },
+  }));
+  slow = Promise.resolve(); await new Promise((r) => setTimeout(r, 30));
+  $('menu').children[0].onclick();
+  const charging = $('cobrar').onclick(); await new Promise((r) => setTimeout(r, 20)); // POST done, list still on its way
+  ticks[1](); // the one-second repaint
+  assert.equal($('app').dataset.viewing, '1');
+  assert.equal($('detalle').hidden, false);
+  orders.push(made); release(); await charging;
+  assert.equal($('detalle').hidden, false);
+});

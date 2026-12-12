@@ -387,7 +387,7 @@ async function create(method, manual = false) {
     const o = await api('/orders', { method: 'POST', body: JSON.stringify(body) });
     if (manual) manualOf = ''; else clearTicket();
     if (o.recorded) $('ok').textContent = `Registrado en ${METHOD[o.method]} · no verificado.`;
-    else { selId = o.id; viewing = true; }
+    else { if (!orders.some((x) => x.id === o.id)) orders = [o, ...orders]; selId = o.id; viewing = true; } // the answer is the whole order: shown before the list is read again
     await refresh();
     if (!o.recorded) $('detalle').scrollIntoView({ block: 'start' }); // el QR es lo siguiente que el cajero necesita
   } catch (e) {
