@@ -81,7 +81,8 @@ function yacayo_applied($order) {
  * applied order is never touched, and a lost response is recovered by asking again (status is a read). Returns the
  * status seen; «paid» only if the stored order shows the payment. A confirmed payment that could not be applied
  * returns «applying» (transient: ask again) or «mismatch» (the total or currency changed after the charge: the shop
- * must resolve it by hand).
+ * must resolve it by hand). «review»: the backend holds a payment of this order that needs a person (wrong amount, late,
+ * duplicate) and none is confirmed. null = unknown (query failed or the answer is not about this order).
  */
 function yacayo_sync($order) {
 	if (!$order || $order->get_payment_method() !== 'yacayo') {
@@ -108,6 +109,9 @@ function yacayo_sync($order) {
 			return 'mismatch';
 		}
 		return 'applying';
+	}
+	if (($r['review'] ?? false) === true) {
+		return 'review'; // a payment awaits a person and none is confirmed: never invite a second payment
 	}
 	return $r['status'];
 }
@@ -221,15 +225,24 @@ function yacayo_thankyou($order_id) {
 		return;
 	}
 	if ($status === 'expired') {
-		echo '<p>El cobro venció sin pago. Puedes volver a pagar desde tu cuenta, en el pedido.</p>';
+		echo '<p>El QR venció. Si ya pagaste, no vuelvas a pagar; contacta a la tienda para revisar tu pago.</p>';
 		return;
 	}
 	if ($status === 'mismatch') { // no refresh: it will not fix itself
 		echo '<p><strong>Recibimos tu pago, pero el total del pedido cambió después del cobro.</strong> Contacta a la tienda para resolverlo; no vuelvas a pagar.</p>';
 		return;
 	}
+	if ($status === 'review') {
+		echo '<p><strong>Recibimos un pago de este pedido que requiere revisión.</strong> No vuelvas a pagar; contacta a la tienda para resolverlo.</p>';
+		return;
+	}
 	if ($status === 'applying') {
 		echo '<p><strong>Recibimos tu pago.</strong> Estamos confirmando el pedido; esta página se actualiza sola. No vuelvas a pagar.</p>'
+			. '<meta http-equiv="refresh" content="10">';
+		return;
+	}
+	if ($status === null) {
+		echo '<p><strong>No pudimos consultar el pago.</strong> Estamos reintentando; si ya pagaste, no vuelvas a pagar.</p>'
 			. '<meta http-equiv="refresh" content="10">';
 		return;
 	}

@@ -70,6 +70,7 @@ class FakeOrder {
 	public function get_id() { return 123; }
 	public function get_payment_method() { return $this->method_seen; }
 	public function get_order_key() { return $this->key_seen; }
+	public function get_meta($k) { return $k === '_yacayo_pay_path' ? '/pay/x' : ''; }
 	public function payment_complete($tx) {
 		if (!self::$complete_ok) { return false; }
 		self::$completions++; $this->paid_seen = true; $this->tx_seen = $tx;
@@ -153,6 +154,13 @@ function wp_generate_uuid4() { return 'u'; }
 function is_wp_error($r) { return false; }
 function wp_remote_post($url, $args) {
 	$GLOBALS['CALLS']++;
+	if (isset($GLOBALS['REMOTE'])) {
+		$remote = $GLOBALS['REMOTE'];
+		if (is_string($remote) && $remote === 'error') {
+			return array('code' => 0, 'body' => '');
+		}
+		return array('code' => $remote['code'], 'body' => $remote['body']);
+	}
 	return array('code' => 200, 'body' => json_encode(array('status' => 'paid', 'transactionId' => 'T1', 'store' => 'wc', 'order' => '123',
 		'orderKey' => 'wc_order_A123', 'amountCents' => 3000, 'currency' => 'MXN')));
 }
@@ -184,6 +192,96 @@ $before = FakeOrder::$completions;
 check(yacayo_sync(wc_get_order_fresh()) === 'paid' && FakeOrder::$completions === $before, 'sync: paid then cancelled is reported paid and left alone');
 $reset();
 check(strpos(thankyou_html(), 'Pago confirmado') !== false && FakeOrder::$paid, 'thank-you: success says «Pago confirmado»');
+function remote($arr) {
+	$GLOBALS['REMOTE'] = array('code' => 200, 'body' => json_encode($arr));
+}
+
+$base = array('store' => 'wc', 'order' => '123', 'orderKey' => 'wc_order_A123', 'amountCents' => 3000, 'currency' => 'MXN', 'payPath' => '/pay/x');
+
+// Case a
+$reset();
+remote(array_merge($base, array('status' => 'pending', 'review' => true)));
+$sync = yacayo_sync(wc_get_order_fresh());
+check($sync === 'review', 'Case a: sync should be review');
+check(strpos(thankyou_html(), 'requiere revisión') !== false, 'Case a: HTML must contain "requiere revisión"');
+check(strpos(thankyou_html(), 'Pagar con CoDi') === false, 'Case a: HTML must NOT contain "Pagar con CoDi"');
+check(strpos(thankyou_html(), 'refresh') === false, 'Case a: HTML must NOT contain "refresh"');
+check(FakeOrder::$paid === false, 'Case a: FakeOrder::$paid should be false');
+
+// Case b
+$reset();
+remote(array_merge($base, array('status' => 'expired', 'review' => true)));
+$sync = yacayo_sync(wc_get_order_fresh());
+check($sync === 'review', 'Case b: sync should be review');
+check(strpos(thankyou_html(), 'venció sin pago') === false, 'Case b: HTML must NOT contain "venció sin pago"');
+
+// Case c
+$reset();
+remote(array_merge($base, array('status' => 'paid', 'transactionId' => 'T1', 'review' => true)));
+$sync = yacayo_sync(wc_get_order_fresh());
+check($sync === 'paid', 'Case c: sync should be paid');
+check(FakeOrder::$paid === true, 'Case c: FakeOrder::$paid should be true');
+check(strpos(thankyou_html(), 'Pago confirmado') !== false, 'Case c: HTML must contain "Pago confirmado"');
+
+// Case d
+$reset();
+remote(array_merge($base, array('status' => 'pending', 'review' => false)));
+$sync = yacayo_sync(wc_get_order_fresh());
+check($sync === 'pending', 'Case d: sync should be pending');
+check(strpos(thankyou_html(), 'Pagar con CoDi') !== false, 'Case d: HTML must contain "Pagar con CoDi"');
+
+// Case e
+$reset();
+$GLOBALS['REMOTE'] = 'error';
+$sync = yacayo_sync(wc_get_order_fresh());
+check($sync === null, 'Case e: sync should be null');
+check(strpos(thankyou_html(), 'No pudimos consultar') !== false, 'Case e: HTML must contain "No pudimos consultar"');
+check(strpos(thankyou_html(), 'no vuelvas a pagar') !== false, 'Case e: HTML must contain "no vuelvas a pagar"');
+check(strpos(thankyou_html(), 'Pagar con CoDi') === false, 'Case e: HTML must NOT contain "Pagar con CoDi"');
+check(strpos(thankyou_html(), 'refresh') !== false, 'Case e: HTML must contain "refresh"');
+
+// Case f
+$reset();
+remote(array_merge($base, array('orderKey' => 'wc_order_OTRA', 'status' => 'pending')));
+$sync = yacayo_sync(wc_get_order_fresh());
+check($sync === null, 'Case f: sync should be null');
+check(strpos(thankyou_html(), 'Pagar con CoDi') === false, 'Case f: HTML must NOT contain "Pagar con CoDi"');
+
+foreach ([0, 429, 500, 503] as $code) {
+    $reset();
+    $GLOBALS['REMOTE'] = ['code' => $code, 'body' => ''];
+    $sync = yacayo_sync(wc_get_order_fresh());
+    $html = thankyou_html();
+    check(strpos($html, 'No pudimos consultar') !== false, 'Missing failure message');
+    check(strpos($html, 'no vuelvas a pagar') !== false, 'Missing retry message');
+    check(strpos($html, 'refresh') !== false, 'Missing refresh instruction');
+    check(strpos($html, 'Pagar con CoDi') === false, 'Should not show payment button');
+    check(!FakeOrder::$paid, 'Order should not be marked as paid');
+
+    remote(array_merge($base, ['status' => 'paid', 'transactionId' => 'T1', 'review' => true]));
+    $completions_before = FakeOrder::$completions;
+    $sync = yacayo_sync(wc_get_order_fresh());
+    check($sync === 'paid', 'Sync should return paid after recovery');
+    $sync = yacayo_sync(wc_get_order_fresh());
+    $html = thankyou_html();
+    check(strpos($html, 'Pago confirmado') !== false, 'Missing success message');
+    check(FakeOrder::$completions === $completions_before + 1, 'Completion count mismatch');
+}
+
+$reset();
+remote(array_merge($base, ['status' => 'pending', 'review' => true, 'orderKey' => 'wc_order_DIFFERENT']));
+$sync = yacayo_sync(wc_get_order_fresh());
+$html = thankyou_html();
+check(strpos($html, 'Pagar con CoDi') === false, 'Mismatch recovery: should not show CTA');
+check(strpos($html, 'no vuelvas a pagar') !== false, 'Mismatch recovery: should show retry message');
+
+remote(array_merge($base, ['status' => 'pending', 'review' => true]));
+$sync = yacayo_sync(wc_get_order_fresh());
+$sync = yacayo_sync(wc_get_order_fresh()); // Trigger review sync
+$html = thankyou_html();
+check(strpos($html, 'requiere revisión') !== false, 'Review sync failed');
+check(!FakeOrder::$paid, 'Order should not be paid yet');
+$GLOBALS['REMOTE'] = null;
 // Audit fixes: plain-HTTP api_base never sends a request nor completes an order, even if the (unsigned) answer says paid.
 $reset(); $API_BASE = 'http://x.test'; $CALLS = 0;
 check(yacayo_sync(wc_get_order_fresh()) === null && $CALLS === 0 && !FakeOrder::$paid, 'http api_base: no request sent, nothing completed');
