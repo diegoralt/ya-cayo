@@ -165,3 +165,54 @@ test('cashier.html: the bottom bar shows the total to charge, and leaves while a
   assert.equal($('cobrar').textContent, 'Cobrar $60.00 con CoDi');
   assert.equal($('action-bar').hidden, false);
 });
+
+// H2, Codex in PR #45: several live charges at once, a proposal still on its way when a QR is opened, and a charge that leaves the list.
+test('cashier.html: two live charges swap without writes and a third does not touch them; a stale proposal and a vanished charge do not strand the screen', async () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  const code = html.split('<script type="module">')[1].split('</script>')[0].replace(/^import .*$/m, '');
+  const el = () => ({ children: [], dataset: {}, style: {}, textContent: '', set innerHTML(_) { this.children = []; }, append(...c) { this.children.push(...c); }, setAttribute() {}, scrollIntoView() {}, focus() {} });
+  const now = Math.floor(Date.now() / 1000);
+  const mk = (id, cents) => ({ id, concept: 'Café ' + id, amount_cents: cents, list_cents: cents, status: 'pending', expires_at: now + 300, attempt: 'x' + id, qr_image: 'AAAA' });
+  const boot = async (orders, hold = {}) => {
+    const writes = [], ticks = [], els = {}, $ = (id) => (els[id] ??= el());
+    const fetch = async (url, init = {}) => {
+      const reply = (status, d) => ({ ok: status < 300, status, json: async () => d });
+      if (init.method) {
+        writes.push([init.method, url]);
+        if (url === '/api/agent') { await hold.agent; return reply(200, { lines: [{ id: 'cafe', qty: 1 }], incomplete: false, doubts: [], notice: 'por reglas, sin IA' }); }
+        const o = mk('n' + writes.length, 3000); orders.push(o); return reply(201, o);
+      }
+      return reply(200, url === '/api/catalog' ? { version: 0, chargeMode: 'live', items: [{ id: 'cafe', name: 'Café', plural: 'Cafés', priceCents: 3000 }] } : url === '/api/orders' ? [...orders] : {});
+    };
+    vm.runInContext(code, vm.createContext({
+      ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window: {}, setInterval: (f) => ticks.push(f), document: { getElementById: $, createElement: el, addEventListener() {} },
+      sessionStorage: { getItem: (k) => (k === 'token' ? '1' : null), setItem() {}, removeItem() {} },
+    }));
+    await new Promise((r) => setTimeout(r, 30));
+    return { $, writes, refresh: ticks[0] };
+  };
+  // Two live charges: swapping between them writes nothing; a third sale charges once and leaves both where they were.
+  const orders = [mk('a1', 3000), mk('a2', 4500)];
+  const { $, writes, refresh } = await boot(orders);
+  assert.equal($('waiting-charges').children.length, 2);
+  $('waiting-charges').children[1].onclick(); assert.equal($('resumen').textContent, '$45.00');
+  $('waiting-charges').children[0].onclick(); assert.equal($('resumen').textContent, '$30.00');
+  assert.deepEqual(writes, []);
+  $('menu').children[0].onclick(); // arming a third sale
+  await $('cobrar').onclick();
+  assert.deepEqual(writes, [['POST', '/api/orders']]); // one POST, no cancel or re-create of the two that were waiting
+  assert.deepEqual(orders.map((o) => o.id).slice(0, 2), ['a1', 'a2']);
+  assert.equal($('waiting-charges').children.length, 3);
+  assert.equal($('app').dataset.viewing, '1');
+  // The charge on screen leaves the list (only the latest 20 are listed): the sale form comes back instead of an empty screen.
+  orders.length = 0; await refresh();
+  assert.equal($('app').dataset.viewing, '');
+  // An AI proposal still on its way when a QR is opened no longer applies: it does not change the sale nor take the screen back.
+  let release; const held = new Promise((r) => { release = r; });
+  const t2 = await boot([mk('b1', 3000)], { agent: held });
+  t2.$('agtxt').value = 'un café'; const proposing = t2.$('agbtn').onclick();
+  t2.$('waiting-charges').children[0].onclick();
+  release(); await proposing;
+  assert.equal(t2.$('app').dataset.viewing, '1');
+  assert.doesNotMatch(t2.$('menu').children[0].children[0].textContent, /1×/);
+});

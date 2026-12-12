@@ -304,8 +304,10 @@ function paintList() {
   }
 }
 function paintDetail() {
-  $('red').hidden = !failed; paintAction();
+  $('red').hidden = !failed;
   const o = orders.find((x) => x.id === selId);
+  if (viewing && !o) viewing = false; // the charge left the list (only the latest 20 are listed): give the sale form back
+  paintAction();
   $('detalle').hidden = !o || !token || tab !== 'checkout' || !viewing; paintWaiting(); if (!o) return;
   const n = label(o), [cls, t, s] = ESTADO[n], texto = failed ? 'No pude consultar al servidor · reintentando' : s, key = cls + t + texto;
   $('resumen').textContent = pesos(o.list_cents ?? o.amount_cents); $('resumen2').textContent = `#${o.id} · ${o.concept}` + (o.list_cents && o.list_cents !== o.amount_cents ? ` · CoDi cobra ${pesos(o.amount_cents)}` : '');
@@ -341,7 +343,7 @@ function paintWaiting() {
     for (const o of live) {
       const bt = document.createElement('button'); bt.type = 'button'; bt.dataset.id = o.id; bt.setAttribute('aria-pressed', viewing && o.id === selId);
       const a = document.createElement('b'); a.textContent = pesos(o.list_cents ?? o.amount_cents); const s = document.createElement('small');
-      bt.append(a, s); bt.onclick = () => { if (flowOn) stopVoice(); selId = o.id; viewing = true; paintList(); paintDetail(); $('detalle').scrollIntoView({ block: 'start' }); };
+      bt.append(a, s); bt.onclick = () => { if (flowOn) stopVoice(); touch(); selId = o.id; viewing = true; paintList(); paintDetail(); $('detalle').scrollIntoView({ block: 'start' }); };
       box.append(bt);
     }
   }
