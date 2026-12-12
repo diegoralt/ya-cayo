@@ -708,7 +708,7 @@ const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let recog = null, cancelled = false, flowOn = false;
 // Speaks even if the 🔊 toggle is off: the total must be heard before a voice confirmation. Resolves true only if the
 // utterance ended; an error, an exception or the 15 s timeout resolve false.
-const ring = (s) => { $('mic').dataset.state = s; }; // static ring per state: listening | thinking | speaking | ''
+const ring = (s) => { if (s) $('mic').dataset.state = s; else delete $('mic').dataset.state; }; // static ring per state: listening | thinking | speaking | ''
 const say = (txt) => new Promise((res) => {
   try { const u = Object.assign(new SpeechSynthesisUtterance(txt), { lang: 'es-MX' }); u.onend = () => res(true); u.onerror = () => res(false); speechSynthesis.speak(u); ring('speaking'); setTimeout(() => res(false), 15000 + txt.length * 100); } catch { res(false); }
 });
