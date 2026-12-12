@@ -406,7 +406,7 @@ async function create(method, manual = false) {
     $('err').textContent = e.message;
     if (e.code === 'catalog_changed') await loadCatalog().catch(() => {});
     if (e.code === 'has_qr') { selId = e.orderId; viewing = true; paintList(); paintDetail(); $('detalle').scrollIntoView({ block: 'start' }); }
-  } finally { creating = false; if ($('ok').textContent === 'Creando cobro…') $('ok').textContent = ''; for (const b of ACTION_BUTTONS) $(b).disabled = false; paintAction(); gate(); }
+  } finally { creating = false; if ($('ok').textContent === 'Creando cobro…') $('ok').textContent = ''; for (const b of ACTION_BUTTONS) $(b).disabled = false; paintAction(); gate(); paintCat(); }
 }
 // A charge made by hand takes over from the voice: the mic stops and a proposal still on its way no longer applies.
 const byHand = (f) => () => { if (flowOn) stopVoice(); touch(); return f(); };

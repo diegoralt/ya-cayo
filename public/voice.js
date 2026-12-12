@@ -202,7 +202,10 @@ export function catalogLines(saved, draft) {
   for (const i of draft) {
     const o = old.get(i.id);
     if (!o) lines.push(`nuevo: ${i.name}, ${spoken(i.priceCents)}`);
-    else if (o.priceCents !== i.priceCents) lines.push(`${i.name} de ${spoken(o.priceCents)} a ${spoken(i.priceCents)}`);
+    else {
+      if (o.name !== i.name) lines.push(`${o.name} ahora se llama ${i.name}`); // a rename made elsewhere would be undone by saving this draft: say so
+      if (o.priceCents !== i.priceCents) lines.push(`${i.name} de ${spoken(o.priceCents)} a ${spoken(i.priceCents)}`);
+    }
   }
   for (const o of saved) if (!draft.some((i) => i.id === o.id)) lines.push(`se quita ${o.name}`);
   return lines;

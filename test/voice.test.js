@@ -211,4 +211,6 @@ test('catalogLines: the whole difference with the saved list, in speakable words
   assert.deepEqual(catalogLines(saved, saved), []);
   const draft = [{ id: 'cafe', name: 'Café', priceCents: 3500 }, { name: 'Pastel', priceCents: 4000 }];
   assert.deepEqual(catalogLines(saved, draft), ['Café de 30 pesos a 35 pesos', 'nuevo: Pastel, 40 pesos', 'se quita Pan']);
+  // Codex, PR #49: after a conflict the draft would undo a rename made elsewhere; the summary says so.
+  assert.deepEqual(catalogLines([{ id: 'pan', name: 'Pan dulce', priceCents: 1500 }], [{ id: 'pan', name: 'Pan', priceCents: 1500 }]), ['Pan dulce ahora se llama Pan']);
 });

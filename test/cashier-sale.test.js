@@ -119,6 +119,9 @@ test('cashier.html: the voice flow charges once, with the lines and method said,
   clash.$('menu').children[0].onclick(); assert.equal(clash.$('cobrar').hidden, true); // the old list does not sell
   getFails = false; await clash.$('catSave').onclick();
   assert.equal(clash.$('catPanel').hidden, true); serverVersion = 0;
+  // Codex, PR #49: closing with CoDi (the charge is created before the panel is painted again) leaves «Guardar productos» enabled.
+  const viaCodi = await run(['en productos sube el café a 35', 'un café', 'CoDi', 'confirmo']);
+  assert.equal(viaCodi.orders[0].method, 'codi'); assert.equal(viaCodi.$('catSave').disabled, false);
   const undone = await run(['en productos sube el café a 35', 'en productos deshaz', 'un café', 'en efectivo', 'confirmo']);
   assert.equal(undone.$('catPanel').hidden, true);
   assert.equal(undone.orders.length, 1);
