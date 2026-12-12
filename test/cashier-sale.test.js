@@ -117,6 +117,7 @@ test('cashier.html: the voice flow charges once, with the lines and method said,
   assert.equal(clash.puts.at(-1).version, 1);
   assert.equal(clash.$('catPanel').hidden, false); assert.equal(clash.$('catSave').textContent, 'Reintentar'); assert.match(clash.$('catStatus').textContent, /no se pudo recargar/);
   clash.$('menu').children[0].onclick(); assert.equal(clash.$('cobrar').hidden, true); // the old list does not sell
+  clash.$('agtxt').value = 'un café'; await clash.$('agbtn').onclick(); assert.equal(clash.$('cobrar').hidden, true); // nor does a typed order (Codex, PR #49)
   getFails = false; await clash.$('catSave').onclick();
   assert.equal(clash.$('catPanel').hidden, true); serverVersion = 0;
   // Codex, PR #49: closing with CoDi (the charge is created before the panel is painted again) leaves «Guardar productos» enabled.

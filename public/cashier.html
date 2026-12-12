@@ -733,7 +733,7 @@ $('guardarCatalogo').onclick = () => {
 // Asks the server what `text` names and adds it to the account, or takes it out if the phrase starts with «quita…».
 // Returns the proposal, or null if it failed or the ticket changed meanwhile.
 async function proposeText(text) {
-  if (catSaving) return null; // the catalog is being saved: no order meanwhile
+  if (catSaving || catStale) return null; // the catalog is being saved, or its new list not read yet: no order meanwhile
   const b = $('agbtn'), mine = ++ver; // any later edit bumps ver: this response then no longer applies
   const parts = splitEdits(text);
   b.disabled = true; $('err').textContent = ''; $('agentStatus').textContent = 'Pensando…';
