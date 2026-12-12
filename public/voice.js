@@ -183,3 +183,27 @@ export function parseCatalogCommand(raw, rows) {
   }
   return { changes };
 }
+// H6: «en productos…» said while selling edits a draft of the catalog (a copy: the saved list is never touched here).
+export const CAT_PREFIX = /^\s*en (?:el )?(?:productos|cat[aá]logo)\b[\s,:]*/i;
+export function catalogStep(items, text) {
+  const result = parseCatalogCommand(text.replace(CAT_PREFIX, '').trim(), items);
+  if (result.error) return { error: result.error };
+  const draft = items.map((i) => ({ ...i }));
+  for (const c of result.changes) { // indexes point at `items`: removals are marked and dropped at the end
+    if (c.index === undefined) draft.push({ name: c.name, priceCents: c.priceCents });
+    else if (c.remove) draft[c.index].gone = true;
+    else draft[c.index].priceCents = c.priceCents;
+  }
+  return { draft: draft.filter((i) => !i.gone) };
+}
+// What saving `draft` would change in `saved`, as sentences to read aloud.
+export function catalogLines(saved, draft) {
+  const spoken = (c) => spokenTotal(c).replace(/^(Son|Es) /, ''), old = new Map(saved.map((i) => [i.id, i])), lines = [];
+  for (const i of draft) {
+    const o = old.get(i.id);
+    if (!o) lines.push(`nuevo: ${i.name}, ${spoken(i.priceCents)}`);
+    else if (o.priceCents !== i.priceCents) lines.push(`${i.name} de ${spoken(o.priceCents)} a ${spoken(i.priceCents)}`);
+  }
+  for (const o of saved) if (!draft.some((i) => i.id === o.id)) lines.push(`se quita ${o.name}`);
+  return lines;
+}

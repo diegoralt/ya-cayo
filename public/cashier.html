@@ -144,6 +144,13 @@
       <div id="agentStatus" class="mut" role="status" aria-live="polite"></div>
       <div class="menu" id="menu" aria-label="Menú"></div>
       <div id="agres" class="mut" role="status" aria-live="polite"></div>
+      <section id="catPanel" class="doubts" aria-label="Cambios pendientes en productos" hidden>
+        <b>Cambios en productos, sin guardar</b>
+        <ul id="catLineas"></ul>
+        <div class="mut" id="catNota"></div>
+        <div class="mut" id="catEstado" role="status" aria-live="polite"></div>
+        <div class="sec"><button id="catGuardar" type="button">Guardar productos</button> <button id="catDeshacer" type="button">Deshacer</button> <button id="catDescartar" type="button">Descartar</button></div>
+      </section>
     </section>
     <div class="sec" style="margin-top:8px">
       <button id="efectivo" type="button">Efectivo</button>
@@ -196,7 +203,7 @@
   <button type="button" id="t-products">Productos</button>
 </nav>
 <script type="module">
-import { parseIntent, splitEdits, spokenTotal, parseCatalogCommand } from '/voice.js';
+import { parseIntent, splitEdits, spokenTotal, parseCatalogCommand, CAT_PREFIX, catalogStep, catalogLines } from '/voice.js';
 const $ = (id) => document.getElementById(id);
 const pesos = (c) => '$' + (c / 100).toFixed(2);
 let token = ''; try { token = sessionStorage.getItem('token') ?? ''; } catch {}
@@ -488,7 +495,8 @@ function paintLabel() {
 // `blocked`: the account itself needs a look (edited, or prices changed) until «Confirmar ticket». `pending`: a doubtful
 // proposal, which changed nothing, until the next one, a tap on a product, «Descartar» or «Vaciar». Both block the charge.
 let doubts = [], blocked = false, pending = null, failed = false; // failed: no answer from the server
-const gate = () => { for (const b of ['cobrar', 'efectivo', 'transferencia', 'chargeManual']) $(b).disabled = failed || (b !== 'chargeManual' && (blocked || !!pending)); };
+let catSaving = false; // H6: the catalog is being saved: no sale starts meanwhile
+const gate = () => { for (const b of ['cobrar', 'efectivo', 'transferencia', 'chargeManual']) $(b).disabled = failed || catSaving || (b !== 'chargeManual' && (blocked || !!pending)); };
 // A proposal adds to (sign 1) or takes out of (sign -1) the account, whole or not at all; it never replaces it.
 function mergeLines(cur, p, sign, nameOf) {
   const next = { ...cur }, found = p.lines.map((l) => `${l.qty} ${nameOf(l.id, l.qty)}`).join(', '), problems = [];
@@ -506,8 +514,8 @@ function paintAgent() {
   const sel = catalog.filter((i) => qty[i.id] > 0), total = listCents(); paintAction();
   if (sel.length && viewing) { viewing = false; paintDetail(); } // arming a sale takes the screen from the previous charge
   $('menu').innerHTML = '';
-  for (const i of catalog) { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', 'Agregar ' + i.name); const a = document.createElement('span'); a.textContent = (qty[i.id] ? qty[i.id] + '× ' : '') + i.name; const c = document.createElement('b'); c.textContent = pesos(i.priceCents); b.append(a, c); b.onclick = () => { pending = null; edit(); qty[i.id] = Math.min((qty[i.id] || 0) + 1, 20); paintAgent(); }; $('menu').append(b); }
-  const r = $('agres'); r.innerHTML = ''; paintLabel(); gate();
+  for (const i of catalog) { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', 'Agregar ' + i.name); const a = document.createElement('span'); a.textContent = (qty[i.id] ? qty[i.id] + '× ' : '') + i.name; const c = document.createElement('b'); c.textContent = pesos(i.priceCents); b.append(a, c); b.onclick = () => { if (catSaving) return; pending = null; edit(); qty[i.id] = Math.min((qty[i.id] || 0) + 1, 20); paintAgent(); }; $('menu').append(b); }
+  const r = $('agres'); r.innerHTML = ''; paintLabel(); gate(); paintCat();
   if (blocked) {
     const box = document.createElement('div'); box.className = 'doubts';
     const h = document.createElement('b'); h.textContent = 'Revisa antes de cobrar:'; box.append(h);
@@ -536,7 +544,41 @@ function paintAgent() {
   r.append(ul, d, testNote, lim);
 }
 const clearTicket = () => { touch(); sale = null; qty = {}; pending = null; blocked = false; doubts = []; notice = ''; edited = false; proposed = false; $('agentStatus').textContent = ''; paintAgent(); };
-// Catalog editor: a draft of its own; the server validates and is the only one that stores it.
+// H6: catalog changes dictated while selling wait here (in memory) and are saved only by the button, once the sale is closed.
+let catDraft = null, catUndo = [], catBase = null;
+const catItems = () => catDraft ?? catalog.map(({ id, name, priceCents }) => ({ id, name, priceCents }));
+const catSaid = () => { const l = catalogLines(catalog, catItems()); return l.length ? `Quedan para guardar: ${l.join('. ')}.` : 'No queda ningún cambio en productos.'; };
+// Applies one spoken command to the draft and returns what to say. «deshaz» goes back one step.
+function catSay(heard) {
+  const t = heard.replace(CAT_PREFIX, '').trim().toLowerCase();
+  if (/^(deshaz|deshacer|deshazlo)\b/.test(t)) { if (!catUndo.length) return 'No hay nada que deshacer.'; catDraft = catUndo.pop(); paintCat(); return 'Deshecho. ' + catSaid(); }
+  const r = catalogStep(catItems(), heard);
+  if (r.error) return r.error;
+  catUndo.push(catDraft); if (catBase === null) catBase = catalogVersion; catDraft = r.draft; paintCat();
+  return catSaid() + ' Se guardan al cerrar la venta.';
+}
+function paintCat() {
+  if (!catDraft) { catUndo = []; catBase = null; } // back to the saved list: nothing left to undo or to compare
+  const lines = catDraft ? catalogLines(catalog, catDraft) : [];
+  $('catPanel').hidden = !lines.length; $('catLineas').innerHTML = ''; for (const l of lines) $('catLineas').append(el('li', l));
+  const open = ticketLines().length > 0 || creating;
+  $('catGuardar').disabled = open || catSaving; $('catDeshacer').disabled = !catUndo.length || catSaving; $('catDescartar').disabled = catSaving;
+  $('catNota').textContent = open ? 'Se podrán guardar al cerrar la venta.' : '';
+}
+// After a sale is closed the pending changes are read out; saving needs the tap.
+async function catClose() { paintCat(); if (!$('catPanel').hidden) { await say(catSaid() + ' Toca Guardar productos para confirmar.'); } }
+$('catDeshacer').onclick = () => { if (!catUndo.length) return; catDraft = catUndo.pop(); paintCat(); };
+$('catDescartar').onclick = () => { catDraft = null; catUndo = []; catBase = null; $('catEstado').textContent = ''; paintCat(); };
+// The draft stays on any failure or conflict; the next sale waits for the answer and the new list.
+$('catGuardar').onclick = async () => {
+  if (catSaving || !catDraft || ticketLines().length || creating) return;
+  catSaving = true; $('catEstado').textContent = 'Guardando…'; paintCat(); gate();
+  try {
+    await api('/catalog', { method: 'PUT', body: JSON.stringify({ version: catBase, items: catDraft.map(({ id, name, priceCents }) => ({ id, name, priceCents })) }) });
+    catDraft = null; catUndo = []; catBase = null; await loadCatalog(); $('catEstado').textContent = 'Productos guardados.';
+  } catch (e) { $('catEstado').textContent = e.message; }
+  finally { catSaving = false; paintCat(); gate(); paintAgent(); }
+};
 let draftVersion = 0, dirty = false, fromPhoto = false; // dirty: unsaved changes in the draft, which leaving the tab keeps
 function addRow(p = { name: '', priceCents: null }) {
   const row = document.createElement('div'); row.className = 'fp'; row.dataset.id = p.id ?? '';
@@ -741,7 +783,9 @@ async function ask(prompt, step, ms, tries, retryPrompt) {
   let next = prompt, last = null;
   for (let n = 0; n < tries && !cancelled; n++) {
     await sayOrStop(next); if (cancelled) return null;
-    const it = last = parseIntent(await listen(ms), step); if (cancelled) return null;
+    const heard = await listen(ms); if (cancelled) return null;
+    if (CAT_PREFIX.test(heard)) { await sayOrStop(catSay(heard)); if (cancelled) return null; next = prompt; n--; continue; }
+    const it = last = parseIntent(heard, step);
     if (it.kind === 'cancel') return it;
     if (it.kind === 'long') { next = LONG; continue; }
     if (it.kind !== 'noise' && it.kind !== 'unknown') return it;
@@ -815,13 +859,13 @@ async function voiceFlow() {
   if (c.kind !== 'confirm' || Date.now() - asked > 15000 || ver !== v0 || blocked || pending) return end('Cobro cancelado. No se cobró nada.');
   await create(cm);
   if ($('err').textContent) return end('No se pudo crear el cobro.');
-  if (cm === 'codi') return end('Listo. El QR está en pantalla.');
-  return end(`Registrado en ${cm === 'cash' ? 'efectivo' : 'transferencia'}, sin verificar.`);
+  await end(cm === 'codi' ? 'Listo. El QR está en pantalla.' : `Registrado en ${cm === 'cash' ? 'efectivo' : 'transferencia'}, sin verificar.`);
+  if (!cancelled) await catClose();
 }
 if (SR && 'speechSynthesis' in window) {
   $('mic').hidden = false; $('micNotice').hidden = false; paintAction();
   $('mic').onclick = async () => {
-    if (flowOn) return stopVoice();
+    if (flowOn) return stopVoice(); if (catSaving) return;
     flowOn = true; cancelled = false; $('mic').setAttribute('aria-pressed', 'true'); $('mic').textContent = '⏹ Detener';
     try { await voiceFlow(); } catch (e) { $('err').textContent = 'La voz falló: ' + e.message; } finally {
       flowOn = false; ring(''); held.splice(0).forEach(speak); try { recog?.abort(); } catch {} $('mic').setAttribute('aria-pressed', 'false'); $('mic').textContent = '🎙 Hablar'; if (cancelled) $('agentStatus').textContent = 'Voz detenida.';

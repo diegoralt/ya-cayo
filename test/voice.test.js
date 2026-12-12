@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseIntent, splitEdits, spokenTotal, parseCatalogCommand } from '../public/voice.js';
+import { parseIntent, splitEdits, spokenTotal, parseCatalogCommand, catalogStep, catalogLines, CAT_PREFIX } from '../public/voice.js';
 
 const k = (t, s) => parseIntent(t, s).kind;
 
@@ -117,7 +117,7 @@ test('voice flow: if the total or the question cannot be spoken, nothing is char
     const said = [], charges = [], proposed = [], totals = [];
     const els = {}, $ = (id) => (els[id] ??= { textContent: '', hidden: false, dataset: {} });
     const ctx = vm.createContext({
-      $, parseIntent, spokenTotal, setTimeout, clearTimeout, Date,
+      $, parseIntent, spokenTotal, setTimeout, clearTimeout, Date, CAT_PREFIX, catSay: () => '', catClose: async () => {}, catSaving: false,
       SR: class { start() { const t = heard.shift() ?? ''; setTimeout(() => { this.onresult?.({ results: [Object.assign([{ transcript: t }], { isFinal: true })] }); this.onend(); }); } abort() {} },
       SpeechSynthesisUtterance: class { constructor(t) { this.text = t; } },
       speechSynthesis: { cancel() {}, speak(u) { said.push(u.text); setTimeout(() => (speaks ? u.onend() : u.onerror({ error: 'synthesis-failed' }))); } },
@@ -190,4 +190,25 @@ test('splitEdits: one phrase that takes out and adds is applied in parts, in eit
   assert.equal(splitEdits('agrega a agrega b agrega c agrega d agrega e'), null);
   assert.equal(parseIntent('agrega un pan y quita un café', 'next').kind, 'text');
   assert.equal(parseIntent('un pan y quita un café', 'next').kind, 'mixed');
+});
+
+// H6: catalog changes dictated in Cobrar («en productos…») edit a draft; nothing is saved here.
+test('catalogStep: add, price and remove edit a copy of the draft; the saved list is never touched', () => {
+  const saved = [{ id: 'cafe', name: 'Café', priceCents: 3000 }, { id: 'pan', name: 'Pan', priceCents: 1500 }];
+  assert.ok(CAT_PREFIX.test('En productos sube el café a 35') && CAT_PREFIX.test('en el catálogo quita el pan') && !CAT_PREFIX.test('un café en productos'));
+  const up = catalogStep(saved, 'en productos sube el café a 35');
+  assert.deepEqual(up.draft, [{ id: 'cafe', name: 'Café', priceCents: 3500 }, { id: 'pan', name: 'Pan', priceCents: 1500 }]);
+  assert.equal(saved[0].priceCents, 3000);
+  const added = catalogStep(up.draft, 'en productos agrega pastel a 40');
+  assert.deepEqual(added.draft.at(-1), { name: 'Pastel', priceCents: 4000 });
+  const gone = catalogStep(added.draft, 'en productos quita el pan');
+  assert.deepEqual(gone.draft.map((i) => i.name), ['Café', 'Pastel']);
+  assert.match(catalogStep(saved, 'en productos baila el café').error, /No cambié nada/);
+  assert.equal(catalogStep(saved, 'en productos quita el jugo').draft, undefined);
+});
+test('catalogLines: the whole difference with the saved list, in speakable words', () => {
+  const saved = [{ id: 'cafe', name: 'Café', priceCents: 3000 }, { id: 'pan', name: 'Pan', priceCents: 1500 }];
+  assert.deepEqual(catalogLines(saved, saved), []);
+  const draft = [{ id: 'cafe', name: 'Café', priceCents: 3500 }, { name: 'Pastel', priceCents: 4000 }];
+  assert.deepEqual(catalogLines(saved, draft), ['Café de 30 pesos a 35 pesos', 'nuevo: Pastel, 40 pesos', 'se quita Pan']);
 });
