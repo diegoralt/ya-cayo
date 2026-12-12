@@ -91,6 +91,7 @@
   #action-bar { position:fixed; left:0; right:0; bottom:calc(56px + env(safe-area-inset-bottom)); z-index:5; display:flex; gap:8px; padding:8px 12px; background:#fff; border-top:1px solid var(--line); box-shadow:0 -4px 12px rgba(29,26,47,.08); }
   #action-bar button { margin:0; width:auto; flex:0 0 auto; } #action-bar #cobrar, #action-bar:has(#cobrar[hidden]) #mic { flex:1; }
   @media (max-width:859px) { #app[data-viewing="1"] { display:none; } } /* one surface at a time: a charge on screen takes the place of the sale form */
+  #mic[data-state] { box-shadow:0 0 0 3px #fff, 0 0 0 6px var(--info); } #mic[data-state="thinking"] { box-shadow:0 0 0 3px #fff, 0 0 0 6px var(--mut); } #mic[data-state="speaking"] { box-shadow:0 0 0 3px #fff, 0 0 0 6px var(--tinta); }
   .empty-state { margin:8px 0; text-align:center; }
 </style>
 </head>
@@ -281,7 +282,8 @@ const ESTADO = {
   Vencido: ['e-bad', '⌛ QR vencido', 'Crea un cobro nuevo. Seguimos revisando 30 min por si alguien pagó justo antes.'],
   'Pago tardío': ['e-warn', '⚠ Pago tardío · sin entrega automática', 'Llegó tras el vencimiento. Decide a mano; devolución = registro manual.'],
 };
-function speak(txt) { if (voiceOn && 'speechSynthesis' in window) { try { speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(txt), { lang: 'es-MX' })); } catch {} } }
+const held = []; // payment notices that arrive while the voice flow reads or listens wait for it to end; they never cut a reading
+function speak(txt) { if (voiceOn && typeof flowOn !== 'undefined' && flowOn) { held.push(txt); return; } if (voiceOn && 'speechSynthesis' in window) { try { speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(txt), { lang: 'es-MX' })); } catch {} } }
 
 let listSig = '';
 function paintList() {
@@ -706,17 +708,27 @@ const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let recog = null, cancelled = false, flowOn = false;
 // Speaks even if the 🔊 toggle is off: the total must be heard before a voice confirmation. Resolves true only if the
 // utterance ended; an error, an exception or the 15 s timeout resolve false.
+const ring = (s) => { $('mic').dataset.state = s; }; // static ring per state: listening | thinking | speaking | ''
 const say = (txt) => new Promise((res) => {
-  try { const u = Object.assign(new SpeechSynthesisUtterance(txt), { lang: 'es-MX' }); u.onend = () => res(true); u.onerror = () => res(false); speechSynthesis.cancel(); speechSynthesis.speak(u); setTimeout(() => res(false), 15000 + txt.length * 100); } catch { res(false); }
+  try { const u = Object.assign(new SpeechSynthesisUtterance(txt), { lang: 'es-MX' }); u.onend = () => res(true); u.onerror = () => res(false); speechSynthesis.speak(u); ring('speaking'); setTimeout(() => res(false), 15000 + txt.length * 100); } catch { res(false); }
 });
 // The prompts of the flow (above all the total and «¿Confirmo…?») must be heard: if one was not spoken, the flow stops
 // before listening, so nothing is confirmed by voice (Codex, pre-push review of PR #19).
 const sayOrStop = async (txt) => { if (!(await say(txt)) && !cancelled) throw new Error('no pude leer en voz alta. No se cobró nada; usa los botones.'); };
-const listen = (ms, status = 'agentStatus') => new Promise((res) => { // «Escuchando» shows on the tab that listens
-  const r = recog = new SR(); r.lang = 'es-MX'; r.interimResults = false; r.maxAlternatives = 1;
-  let out = '', t = setTimeout(() => r.abort(), ms); r.onresult = (e) => { out = e.results[0][0].transcript; }; r.onerror = () => {};
-  r.onend = () => { clearTimeout(t); recog = null; $(status).textContent = ''; res(out); };
-  $(status).textContent = '🎙 Escuchando'; try { r.start(); } catch { res(''); }
+const MIC_ERRORS = { 'not-allowed': 'El micrófono está bloqueado. Permítelo en el navegador o usa los botones.', 'service-not-allowed': 'El micrófono está bloqueado. Permítelo en el navegador o usa los botones.', 'audio-capture': 'No encuentro un micrófono. Usa los botones.', network: 'No hay conexión con el servicio de voz. Usa los botones.' };
+// Only final results decide; the provisional text is shown, never acted on. A blocked or missing mic rejects with its own message.
+const listen = (ms, status = 'agentStatus') => new Promise((res, rej) => { // «Escuchando» shows on the tab that listens
+  const r = recog = new SR(); r.lang = 'es-MX'; r.interimResults = true; r.maxAlternatives = 1;
+  let out = '', fail = null, t = setTimeout(() => r.abort(), ms);
+  r.onresult = (e) => {
+    const all = Array.from(e.results ?? []);
+    out = all.filter((x) => x.isFinal).map((x) => x[0].transcript).join(' ').trim();
+    const shown = all.map((x) => x[0].transcript).join(' ').trim();
+    if (!out && shown) $(status).textContent = '🎙 Escuchando: «' + shown + '»';
+  };
+  r.onerror = (e) => { fail = MIC_ERRORS[e?.error] ?? null; };
+  r.onend = () => { clearTimeout(t); recog = null; $(status).textContent = ''; ring(''); fail && !cancelled ? rej(new Error(fail)) : res(out); };
+  $(status).textContent = '🎙 Escuchando'; ring('listening'); try { r.start(); } catch { ring(''); res(''); }
 });
 // Asks, listens and parses until `want` matches; up to `tries` times. Returns the intent or null (cancelled / gave up).
 // An order over the text cap is asked again shorter; if it stays too long, the intent «long» comes back.
@@ -733,7 +745,8 @@ async function ask(prompt, step, ms, tries, retryPrompt) {
   return last?.kind === 'long' ? last : null;
 }
 const LONG = 'El pedido es muy largo. Dilo más corto.';
-const stopVoice = () => { cancelled = true; try { recog?.abort(); speechSynthesis.cancel(); } catch {} };
+const stopVoice = () => { cancelled = true; try { recog?.abort(); speechSynthesis.cancel(); } catch {} ring(''); };
+const think = (t) => { ring('thinking'); return proposeText(t); };
 async function voiceFlow() {
   const end = async (msg) => { $('agentStatus').textContent = msg; if (!cancelled) await say(msg); };
   const o = await ask('¿Qué hay que cobrar?', 'order', 10000, 2, 'No te escuché. ¿Qué hay que cobrar?');
@@ -741,7 +754,7 @@ async function voiceFlow() {
   if (!o || o.kind !== 'text') return end(o ? 'Cancelado.' : 'No te escuché. Usa el teclado o los botones.');
   let p, text = o.text;
   for (let n = 0; ; n++) {
-    $('agtxt').value = text; p = await proposeText(text);
+    $('agtxt').value = text; p = await think(text);
     if (cancelled) return;
     if (!p) return end('No pude armar la cuenta. Corrígela con los botones.');
     if (!pending && p.lines.length) break;
@@ -763,7 +776,7 @@ async function voiceFlow() {
     if (m.kind === 'mixed') { next = 'No entendí: di el método o «quita…».'; continue; }
     if (m.kind === 'long') { next = LONG; continue; }
     if (m.kind === 'text') {
-      $('agtxt').value = m.text; if (!(await proposeText(m.text))) return end('No pude armar la cuenta. Corrígela con los botones.');
+      $('agtxt').value = m.text; if (!(await think(m.text))) return end('No pude armar la cuenta. Corrígela con los botones.');
       if (cancelled) return;
       next = pending ? `${pending.title}. ${pending.doubts[0] ?? ''}. Repítelo, o toca Descartar.` : null;
       continue;
@@ -777,7 +790,7 @@ async function voiceFlow() {
   let added = false;
   const addBeside = async () => {
     if (m?.kind !== 'method' || !m.text) return true;
-    $('agtxt').value = m.text; if (!(await proposeText(m.text))) { await end('No pude armar la cuenta. Corrígela con los botones.'); return false; }
+    $('agtxt').value = m.text; if (!(await think(m.text))) { await end('No pude armar la cuenta. Corrígela con los botones.'); return false; }
     if (cancelled) return false;
     if (pending || blocked) { await end('Hay dudas: revisa la cuenta.'); return false; }
     v0 = ver; added = true; m = { kind: 'method', method: m.method }; return true;
@@ -806,7 +819,7 @@ if (SR && 'speechSynthesis' in window) {
     if (flowOn) return stopVoice();
     flowOn = true; cancelled = false; $('mic').setAttribute('aria-pressed', 'true'); $('mic').textContent = '⏹ Detener';
     try { await voiceFlow(); } catch (e) { $('err').textContent = 'La voz falló: ' + e.message; } finally {
-      flowOn = false; try { recog?.abort(); } catch {} $('mic').setAttribute('aria-pressed', 'false'); $('mic').textContent = '🎙 Hablar'; if (cancelled) $('agentStatus').textContent = 'Voz detenida.';
+      flowOn = false; ring(''); held.splice(0).forEach(speak); try { recog?.abort(); } catch {} $('mic').setAttribute('aria-pressed', 'false'); $('mic').textContent = '🎙 Hablar'; if (cancelled) $('agentStatus').textContent = 'Voz detenida.';
     }
   };
   $('micCatalogo').hidden = false; $('ayudaVoz').hidden = false;
@@ -814,7 +827,7 @@ if (SR && 'speechSynthesis' in window) {
     if (flowOn) return stopVoice();
     flowOn = true; cancelled = false; $('micCatalogo').textContent = '⏹ Detener';
     try { const heard = await listen(15000, 'resumenCambios'); if (!cancelled && (parseIntent(heard, 'save').kind === 'save' || (await applyVoice(heard)))) await confirmSave(); } catch (e) { $('resumenCambios').textContent = 'La voz falló: ' + e.message; } finally {
-      flowOn = false; $('micCatalogo').textContent = '🎙 Dictar cambios';
+      flowOn = false; held.splice(0).forEach(speak); $('micCatalogo').textContent = '🎙 Dictar cambios';
     }
   };
 } else { $('micNotice').hidden = false; $('micNotice').textContent = 'Este navegador no permite dictar. Arma la cuenta con los botones o escribiendo.'; }
