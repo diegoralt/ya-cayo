@@ -4,19 +4,25 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 // H5 (U19): the payer's page promises nothing it cannot do, and never prints the raw QR text.
-const page = async (payment, { fail = false } = {}) => {
+const page = async (payment, { fail = false, status = 200 } = {}) => {
   const html = readFileSync(new URL('../public/pay.html', import.meta.url), 'utf8');
   const code = html.split('<script>')[1].split('</script>')[0];
   const els = {}, el = () => ({ dataset: {}, style: {}, textContent: '', hidden: false, append() {}, set innerHTML(_) {} });
   const $ = (id) => (els[id] ??= el());
   $('sello').hidden = true; // as the HTML ships it
   $('ayuda').textContent = html.match(/<p class="mut" id="ayuda">(.*?)<\/p>/)[1]; // what the HTML ships with
+  const requests = [];
+  const intervals = {};
   vm.runInContext(code, vm.createContext({
-    document: { getElementById: $, createElement: el }, location: { pathname: '/pay/tok' }, setInterval() {}, Date, encodeURIComponent, Math, String,
-    fetch: async () => { if (fail) throw new Error('offline'); return { ok: true, status: 200, json: async () => payment }; },
+    document: { getElementById: $, createElement: el }, location: { pathname: '/pay/tok' }, setInterval(fn, ms) { intervals[ms] = fn; }, Date, encodeURIComponent, Math, String,
+    fetch: async (url, init = {}) => {
+      requests.push({ url, method: init.method ?? 'GET' });
+      if (fail) throw new Error('offline');
+      return { ok: status >= 200 && status < 300, status, json: async () => payment };
+    },
   }));
   await new Promise((r) => setTimeout(r, 10));
-  return { $, html, els };
+  return { $, html, els, requests, poll: intervals[4000] };
 };
 const waiting = { holder: 'Café Uno', concept: 'Café', amountCents: 3000, status: 'pending', expiresAt: Math.floor(Date.now() / 1000) + 300 };
 
@@ -151,13 +157,13 @@ test('pay.html: paid+all four flags shows all incident phrases, preserves stamp'
   assert.equal($('titulo').textContent, 'Pagaste', 'paid+all flags: title Pagaste');
   assert.equal($('qr').hidden, true, 'paid+all flags: qr hidden');
   assert.equal($('paymentHelp').hidden, true, 'paid+all flags: paymentHelp hidden');
-  const estado = $('estado').dataset.k;
-  assert.match(estado, /confirmado/i, 'paid+all flags: confirmed');
-  assert.match(estado, /importe distinto/i, 'paid+all flags: invalid');
-  assert.match(estado, /fuera de tiempo/i, 'paid+all flags: late');
-  assert.match(estado, /duplicado/i, 'paid+all flags: duplicate');
-  assert.match(estado, /otro pago/i, 'paid+all flags: extra');
-  assert.match(estado, /no vuelvas a pagar/i, 'paid+all flags: no pay again');
+  const stateMessage = $('estado').dataset.k;
+  assert.match(stateMessage, /confirmado/i, 'paid+all flags: confirmed');
+  assert.match(stateMessage, /importe distinto/i, 'paid+all flags: invalid');
+  assert.match(stateMessage, /fuera de tiempo/i, 'paid+all flags: late');
+  assert.match(stateMessage, /duplicado/i, 'paid+all flags: duplicate');
+  assert.match(stateMessage, /otro pago/i, 'paid+all flags: extra');
+  assert.match(stateMessage, /no vuelvas a pagar/i, 'paid+all flags: no pay again');
 });
 
 test('pay.html: a broken QR image offers recovery', async () => {
@@ -167,4 +173,37 @@ test('pay.html: a broken QR image offers recovery', async () => {
   qrEl.onerror();
   assert.equal(qrEl.hidden, true, 'broken image: qr hidden');
   assert.equal($('reloadQr').hidden, false, 'broken image: reloadQr visible');
+});
+
+test('pay.html: QR retry survives polling and reloads the same token without creating another charge', async () => {
+  const { $, html, els, requests, poll } = await page({ ...waiting, qrImage: 'AAAA' });
+  assert.strictEqual($('qr').hidden, false);
+  assert.strictEqual($('reloadQr').hidden, true);
+  $('qr').onerror();
+  assert.strictEqual($('qr').hidden, true);
+  assert.strictEqual($('reloadQr').hidden, false);
+  await poll();
+  assert.strictEqual($('qr').hidden, true);
+  assert.strictEqual($('reloadQr').hidden, false);
+  assert.strictEqual(typeof $('reloadQr').onclick, 'function');
+  $('reloadQr').onclick();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.strictEqual($('qr').hidden, false);
+  assert.strictEqual($('reloadQr').hidden, true);
+  assert.deepStrictEqual(requests, [
+    { url: '/api/payment/tok', method: 'GET' },
+    { url: '/api/payment/tok', method: 'GET' },
+    { url: '/api/payment/tok', method: 'GET' }
+  ]);
+});
+
+test('pay.html: an invalid token hides the payment card and CoDi help', async () => {
+  const { $, html, els, requests, poll } = await page(null, { status: 404 });
+  assert(els.tarjeta.hidden);
+  assert(els.paymentHelp.hidden);
+  assert(els.sello.hidden);
+  assert(/no existe/.test(els.estado.dataset.k));
+  assert(/no vuelvas a pagar/i.test(els.estado.dataset.k));
+  await poll();
+  assert(requests.length === 1);
 });

@@ -4,7 +4,7 @@ Fecha: 12-dic-2026. Alcance: H1a de `plan.md`; no cierra H1b, H2, H3, H4 ni la e
 
 ## Resultado observado
 
-`sh ~/.claude/bin/verify` ejecutó `node --test && sh scripts/py-test.sh`: **57 pruebas JavaScript, 151 del backend y 19 de infraestructura, todas en verde**. El mismo procedimiento ejecutó el plugin PHP en Docker y `cdk synth`, también correctos. Sin AWS ni pagos reales.
+`sh ~/.claude/bin/verify` ejecutó `node --test && sh scripts/py-test.sh`: **59 pruebas JavaScript, 151 del backend y 19 de infraestructura, todas en verde**. El mismo procedimiento ejecutó el plugin PHP en Docker y `cdk synth`, también correctos. Sin AWS ni pagos reales.
 
 | ID / escenario | Resultado esperado | Observado / evidencia |
 |---|---|---|
@@ -14,8 +14,8 @@ Fecha: 12-dic-2026. Alcance: H1a de `plan.md`; no cierra H1b, H2, H3, H4 ni la e
 | C16 · tienda | Una incidencia sola no completa el pedido; un pago válido mantiene su transacción y se aplica una vez | `backend/tests/test_store.py` y `wordpress/tests/plugin-test.php`: revisión independiente del estado, confirmación válida con revisión, renovación impedida tras vencer con un pago tardío conocido |
 | C16 · consulta fallida o ajena | Reconsultar sin botón de pago ni afirmación de ausencia de pago | PHP: red, 429, 500, 503 y clave de pedido distinta; posterior recuperación con pago válido y una sola aplicación |
 | C02 · cero local | Ocultar QR sin alterar el estado financiero del servidor | Prueba DOM con expiresAt pasado y sin expired del servidor: mensaje de consulta y advertencia de no repetir |
-| C04 · QR ausente o roto | Aviso y recuperación del mismo token; ningún cobro nuevo | Pruebas DOM de imagen ausente y onerror real; comprobación manual de onerror → polling → clic en recuperación: tres GET al mismo token, ninguno crea una orden |
-| S03 / R05 · vencido | Título de cobro vencido, sin QR ni acordeón CoDi | Pruebas DOM de vencimiento; código de 404 oculta tarjeta y acordeón |
+| C04 · QR ausente o roto | Aviso y recuperación del mismo token; ningún cobro nuevo | Pruebas DOM de imagen ausente y onerror real; secuencia automatizada de onerror → polling → clic en recuperación: tres GET al mismo token, ninguno crea una orden. Al retirar el manejador solo en un scratch, la prueba nueva falla |
+| S03 / R05 · vencido | Título de cobro vencido, sin QR ni acordeón CoDi | Pruebas DOM de vencimiento; prueba de 404 oculta tarjeta, sello y acordeón y detiene consultas |
 | C05 / C08 / V03 | Copy para cualquier canal, explicar otro celular y avisar nueva pestaña | Texto del pagador y prueba de ayuda: negocio en lugar de mostrador; paso 3 corregido; enlace externo rotulado |
 
 ## Límites y siguiente verificación
