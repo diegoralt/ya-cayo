@@ -391,3 +391,25 @@ test('cashier.html H4: progress while the charge is created, focus on the QR, na
   name.value = 'Té'; name.oninput();
   assert.deepEqual([price.attrs['aria-label'], remove.attrs['aria-label']], ['Precio de Té', 'Borrar Té']);
 });
+
+// H5 (U21): the big number of the day is only what the server confirmed; cash and transfers are said apart, unverified.
+test('cashier.html H5: «Confirmado hoy» is CoDi confirmed, and unverified money is not added into it', async () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  const code = html.split('<script type="module">')[1].split('</script>')[0].replace(/^import .*$/m, '');
+  const el = (tag) => ({ tag, children: [], dataset: {}, style: {}, attrs: {}, textContent: '', className: '', set innerHTML(_) { this.children = []; }, append(...c) { this.children.push(...c); }, setAttribute() {}, addEventListener() {}, scrollIntoView() {}, focus() {} });
+  const els = {}, $ = (id) => (els[id] ??= el());
+  const day = { codi: { cents: 3000, listCents: 3000, count: 1 }, cash: { cents: 2000, count: 1 }, transfer: { cents: 500, count: 1 }, top: [], exceptions: [] };
+  const fetch = async (url) => ({ ok: true, status: 200, json: async () => (url === '/api/day' ? day : url === '/api/catalog' ? { version: 0, chargeMode: 'live', items: [] } : url === '/api/orders' ? [] : {}) });
+  const ctx = vm.createContext({
+    ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window: {}, setInterval() {}, document: { getElementById: $, createElement: el, addEventListener() {} },
+    sessionStorage: { getItem: (k) => (k === 'token' ? '1' : null), setItem() {}, removeItem() {} },
+  });
+  vm.runInContext(code, ctx);
+  await new Promise((r) => setTimeout(r, 30));
+  await vm.runInContext('paintDay()', ctx);
+  const [label, total, confirmed, unverified] = $('corteDatos').children;
+  assert.equal(label.textContent, 'Confirmado hoy (CoDi)');
+  assert.equal(total.textContent, '$30.00'); // not $55.00
+  assert.match(confirmed.textContent, /Confirmado por el servidor \$30\.00/);
+  assert.equal(unverified.textContent, 'Efectivo y transferencia, sin verificar: $25.00');
+});
