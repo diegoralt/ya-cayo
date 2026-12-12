@@ -20,3 +20,19 @@ Se aceptan el P1 y el P2 de `review-diff-round3-codex.md`. Qwen propuso los camb
 - **Pruebas:** se transfieren respuestas reales del backend al render PHP; se conserva el mismo cobro y se aplica una sola vez. Se prueban hechos conocidos, fallo de otro lector y el límite de consultas. Verificación completa: 61 JavaScript, 154 backend, 19 infraestructura, PHP y CDK correctos; el presupuesto de capacidad sigue en verde sin ajustar techos.
 
 La corrección local no modifica el veredicto histórico ni habilita el push. La confirmación independiente del nuevo HEAD requiere una cuarta ronda autorizada: `~/.claude/reference/ai-native-workflow.md`, sección «Revisión cruzada», fija «tope de 3 rondas por cambio». El barrido de secretos sigue pendiente de la autorización de lectura automática de `.env`.
+
+
+## Cuarta ronda · ruta pública
+
+Diego autorizó la cuarta ronda con el mismo modelo y esfuerzo, y el barrido automático de secretos sin abrir archivos ni mostrar valores. El barrido terminó sin hallazgos. El informe histórico `review-diff-round4-codex.md` conserva su veredicto y los límites de su ejecución: su nota del barrido describe lo que comprobó el revisor, no revoca la autorización posterior del usuario.
+
+Se acepta el P1 de la ruta pública: la protección de la tienda no impedía que `/api/payment/:token` devolviera un pendiente aparente tras fallar pey. Qwen propuso el tratamiento equivalente en `backend/router.py`: después de la reconciliación compartida, consulta `PENDREC` si no hay pago ni incidencia confirmados y devuelve 503 mientras exista. Un pago registrado o una incidencia conocida mantienen su respuesta 200. Se conservan el token, el contrato de campos y el lease; no se crea otro cobro ni se agregan datos financieros al contrato público. El pagador oculta la ayuda cuando falla su primera consulta.
+
+La regresión persistente transmite las cinco respuestas reales del handler al script real del pagador, ejecutado en un DOM simulado: pendiente → fallo de pey → fallo dentro del lease → recuperación → confirmación repetida. Comprueba advertencia de no repetir, importe conservado, confirmación recuperada, cinco GET al mismo token, un solo QR y tres consultas a pey. También comprueba un primer acceso con 503 y los hechos ya registrados durante fallos posteriores. Los helpers se adaptaron a las rutas, tuplas y elementos reales del proyecto; se descartaron propuestas Qwen que inventaban esas interfaces.
+
+La mutación en scratch que retira solo el tratamiento público de `PENDREC` hace fallar la regresión en el primer 503 esperado. El informe de cuarta ronda no se edita para simular aprobación. La confirmación independiente del arreglo requiere otra autorización: se consumió la ronda adicional que Diego aprobó, y el flujo global limita a tres rondas por cambio.
+
+
+**Capacidad del arreglo público:** la lectura consistente de `PENDREC` añade 1 RCU al pagador (4 RCU / 1 WCU por consulta caliente). El polling pasa de 4 a 5 segundos para conservar la tabla de 10 RCU / 10 WCU; no se reduce la consistencia ni se amplía infraestructura. La prueba usa el intervalo real del HTML en la proyección y conserva el límite global: con 50 órdenes, dos cajas y tres pagadores, 9.6 RCU/s y 9.5 WCU/s. El techo por llamada documenta el coste medido nuevo; no sustituye la comprobación agregada. La confirmación automática puede tardar hasta un segundo más entre consultas.
+
+Verificación final de esta corrección: `sh ~/.claude/bin/verify` correcto, con 61 pruebas JavaScript, 156 de backend, 19 de infraestructura, PHP y síntesis CDK. El barrido autorizado se repetirá sobre el commit final antes de publicar.

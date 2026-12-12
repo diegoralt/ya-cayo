@@ -39,3 +39,8 @@ Antes del push falta resolver un conflicto concreto: el barrido obligatorio `scr
 ### H1a · fallo aguas arriba descubierto en la tercera ronda
 
 Se completa el criterio original de consulta fallida → sin CTA reutilizando `PENDREC`, la traza ya existente de reconciliación pendiente. La tienda devuelve 503 mientras no pueda afirmar un pago válido ni una incidencia conocida; los hechos ya confirmados conservan prioridad. Se mantiene el lease compartido, no se añaden campos ni permisos y el coste caliente de status queda dentro del techo existente de 4 RCU / 1 WCU. La prueba integra respuestas reales del backend con el plugin bajo dobles de pey/WordPress, y el pagador prueba consulta correcta → fallo → recuperación con la advertencia de no repetir el pago. El arreglo pasó la suite local; antes de publicar faltan una ronda adicional autorizada (el P1 apareció en la tercera) y el barrido obligatorio.
+
+
+### Ajuste acotado tras la cuarta revisión
+
+Extender a `/api/payment/:token` el tratamiento de reconciliación fallida/pending de la tienda para cumplir el criterio original de incertidumbre sin invitar a repetir pagos. Qwen propone el código y las regresiones; los helpers se adaptan a las interfaces reales. Mantener hechos conocidos, token y lease compartido; ningún campo financiero público nuevo. La lectura consistente adicional cuesta 1 RCU por consulta del pagador: polling cada 5 s y proyección con el intervalo real para mantener 10 RCU / 10 WCU, sin ampliar capacidad. Confirmación independiente pendiente de otra ronda autorizada; no alterar los informes históricos ni saltar la compuerta de publicación.

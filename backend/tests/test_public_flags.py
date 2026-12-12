@@ -194,3 +194,93 @@ class PublicFlags(Base):
         assert type(data['invalid']) is bool
         assert type(data['late']) is bool
         assert type(data['duplicate']) is bool
+
+
+    def test_public_upstream_failure_reaches_payer(self):
+        from unittest.mock import patch
+        from pathlib import Path
+        import subprocess
+        # Create an order
+        code, order = self.call("POST", "/api/orders", {"concept": "t", "amount": 1})
+        self.assertEqual(code, 201)
+
+        # Initialize path and current time
+        path = "/api/payment/" + order["token"]
+        now = int(time.time())
+        steps = []
+
+        # Perform GET requests and record responses
+        for offset in (1,):
+            with patch("reconciliation.now_sec", return_value=now + offset):
+                code, body = self.call("GET", path, sub=None)
+                steps.append({"code": code, "body": body})
+
+        # Simulate upstream failure
+        self.pey.txs = {order["qr_id"]: [paid("T1", order["amount_cents"], now + 2)]}
+        self.pey.query_fails = True
+
+        # Perform GET requests with upstream failure
+        for offset in range(7, 9):
+            with patch("reconciliation.now_sec", return_value=now + offset):
+                code, body = self.call("GET", path, sub=None)
+                steps.append({"code": code, "body": body})
+
+        # Simulate successful upstream response
+        self.pey.query_fails = False
+
+        # Perform GET requests with successful upstream response
+        for offset in range(13, 15):
+            with patch("reconciliation.now_sec", return_value=now + offset):
+                code, body = self.call("GET", path, sub=None)
+                steps.append({"code": code, "body": body})
+
+
+        assert steps[0]['code'] == 200
+        assert steps[1]['code'] == 503
+        assert steps[2]['code'] == 503
+        assert steps[3]['code'] == 200
+        assert steps[4]['code'] == 200
+        assert steps[0]['body']['status'] == 'pending'
+        assert steps[3]['body']['status'] == 'paid'
+        assert steps[4]['body']['status'] == 'paid'
+        assert len(self.pey.queries) == 3
+        assert len(self.pey.created) == 1
+
+        # Run the fixture script
+        fixture = Path(__file__).resolve().parent / "pay-response-fixture.mjs"
+        result = subprocess.run(
+            ["node", str(fixture)],
+            input=json.dumps(steps),
+            text=True,
+            capture_output=True,
+            timeout=15
+        )
+
+        # Assert the result
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stderr, "")
+
+    def test_known_facts_survive_query_failure(self):
+        from unittest.mock import patch
+        for difference in (0, 1):
+            self.pey.query_fails = False
+            code, order = self.call("POST", "/api/orders", {"concept": "t", "amount": 1})
+            now = int(time.time())
+            self.pey.txs = {order["qr_id"]: [paid(str(order["id"]), order["amount_cents"] + difference, now)]}
+
+            with patch("reconciliation.now_sec", return_value=now + 1):
+                code, body = self.call("GET", "/api/payment/" + order["token"], sub=None)
+                self.assertEqual(code, 200)
+                if difference == 0:
+                    self.assertEqual(body["status"], "paid")
+                    self.assertFalse(body["invalid"])
+                else:
+                    self.assertEqual(body["status"], "pending")
+                    self.assertTrue(body["invalid"])
+
+            self.pey.query_fails = True
+            with patch("reconciliation.now_sec", return_value=now + 70):
+                code, body = self.call("GET", "/api/payment/" + order["token"], sub=None)
+            self.assertEqual(code, 200)
+            self.assertEqual(body["status"], "paid" if difference == 0 else "pending")
+            self.assertEqual(body["invalid"], bool(difference))

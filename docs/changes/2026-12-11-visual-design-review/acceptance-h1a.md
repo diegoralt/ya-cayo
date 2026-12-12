@@ -32,6 +32,18 @@ El código de esta corrección pasó la verificación local, pero su cierre inde
 
 **NO VERIFICADO:** render en navegador a 390 px de esta implementación, secuencias visuales de H5, QR real escaneable, tema real de WooCommerce, Cognito desplegado/correo recibido, voz y lectores de pantalla. Las pruebas DOM usan elementos simulados; no acreditan composición, foco o tamaño táctil. El ajuste visual y los estados de red con plazos siguen en H2/H3.
 
-**Barrido de secretos NO VERIFICADO:** `scripts/secrets-sweep.sh` lee internamente `.env`. No se ejecutó ante la prohibición de leer `.env*`; debe resolverse esa autorización antes del push. Tampoco se publicaron capturas: continúan excluidas localmente.
+**Barrido automático autorizado:** Diego permitió exclusivamente su lectura interna, sin mostrar valores ni abrir archivos manualmente. `sh scripts/secrets-sweep.sh` terminó sin hallazgos en árbol e historial. Debe repetirse antes del push después del último commit. Las capturas continúan excluidas localmente.
 
 Fuentes leídas: `AGENTS.md`, `CLAUDE.md`, `REVIEW.md`, `docs/agentes.md` desde la raíz, `docs/arranque.md`, `docs/contexto.md`, intent, plan, síntesis y revisión del plan de esta carpeta; secciones «Revisión cruzada» y «Modelo y esfuerzo» de la referencia global. Se preservó el registro de la sesión anterior, sin reanudarla.
+
+
+## Arreglo de la cuarta ronda
+
+`backend/router.py` extiende la protección `PENDREC` al pagador público. La regresión en `backend/tests/test_public_flags.py` alimenta `backend/tests/pay-response-fixture.mjs` con respuestas reales del handler; el fixture ejecuta el script de `public/pay.html` sin sustituir su lógica. Comprueba pendiente → 503 → 503 durante el lease → pago confirmado → confirmación repetida, mismo token y un solo QR; también un primer acceso con 503, sin ayuda de pago visible. Otra prueba conserva confirmaciones e incidencias conocidas cuando pey falla después. La prueba de mutación falla al retirar el arreglo solo en scratch.
+
+Son pruebas con DynamoDB Local, FakePey y DOM simulado, sin pago bancario ni comprobación visual real. El P1 de cuarta ronda está corregido localmente; su cierre independiente sigue pendiente de autorización para otra ronda. No se ha habilitado la publicación mediante cambios al informe histórico.
+
+
+**Capacidad del arreglo público:** la lectura consistente de `PENDREC` añade 1 RCU al pagador (4 RCU / 1 WCU por consulta caliente). El polling pasa de 4 a 5 segundos para conservar la tabla de 10 RCU / 10 WCU; no se reduce la consistencia ni se amplía infraestructura. La prueba usa el intervalo real del HTML en la proyección y conserva el límite global: con 50 órdenes, dos cajas y tres pagadores, 9.6 RCU/s y 9.5 WCU/s. El techo por llamada documenta el coste medido nuevo; no sustituye la comprobación agregada. La confirmación automática puede tardar hasta un segundo más entre consultas.
+
+Verificación final de esta corrección: `sh ~/.claude/bin/verify` correcto, con 61 pruebas JavaScript, 156 de backend, 19 de infraestructura, PHP y síntesis CDK. El barrido autorizado se repetirá sobre el commit final antes de publicar.

@@ -103,7 +103,7 @@ const TITLES = { paid: 'Pagaste', delivered: 'Pagaste', duplicate: 'Pagaste', la
 const QR_FAILED = 'No pudimos mostrar el QR de este cobro. Si ya pagaste, no vuelvas a pagar. Pide al negocio que revise este mismo cobro.';
 function paint() {
   if (notFound) { $('tarjeta').hidden = true; $('paymentHelp').hidden = true; return setStatus('notFound'); }
-  if (!v) return failed ? setStatus('offline') : undefined;
+  if (!v) { $('paymentHelp').hidden = true; return failed ? setStatus('offline') : undefined; }
   $('tarjeta').hidden = false;
   $('titular').textContent = v.holder; $('concepto').textContent = v.concept; $('monto').textContent = pesos(v.amountCents);
   const resto = Math.max(0, v.expiresAt - Math.floor(Date.now() / 1000));
@@ -145,7 +145,9 @@ async function load() {
   finally { busy = false; }
   paint();
 }
-load(); setInterval(load, 4000); setInterval(paint, 1000); // 4 s: cashier + 3 payers + thank-you page ≈ 1.85 req/s, under the 2 req/s stage throttle
+load();
+setInterval(load, 5000); // 5s keeps table10RCU/10WCU budget with strong PENDREC read
+setInterval(paint, 1000);
 </script>
 </body>
 </html>

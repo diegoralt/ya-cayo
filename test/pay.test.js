@@ -22,7 +22,7 @@ const page = async (payment, { fail = false, status = 200, transport = null } = 
     },
   }));
   await new Promise((r) => setTimeout(r, 10));
-  return { $, html, els, requests, poll: intervals[4000] };
+  return { $, html, els, requests, poll: intervals[5000] };
 };
 const waiting = { holder: 'Café Uno', concept: 'Café', amountCents: 3000, status: 'pending', expiresAt: Math.floor(Date.now() / 1000) + 300 };
 
