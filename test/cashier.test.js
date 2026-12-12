@@ -134,7 +134,7 @@ test('cashier.html: a long read-back is not given up while it is still being spo
   const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
   const code = html.slice(html.indexOf('const say = (txt)'), html.indexOf('// The prompts of the flow'));
   let waited;
-  const ctx = vm.createContext({ SpeechSynthesisUtterance: class {}, speechSynthesis: { cancel() {}, speak() {} }, setTimeout: (_, ms) => { waited = ms; } });
+  const ctx = vm.createContext({ ring() {}, SpeechSynthesisUtterance: class {}, speechSynthesis: { cancel() {}, speak() {} }, setTimeout: (_, ms) => { waited = ms; } });
   const text = 'Café de 30 pesos a 35 pesos. '.repeat(10); // about 20 s of speech
   vm.runInContext(code + '\nsay(text)', Object.assign(ctx, { text }));
   assert.ok(waited >= text.length * 90);

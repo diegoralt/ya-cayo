@@ -115,10 +115,10 @@ test('voice flow: if the total or the question cannot be spoken, nothing is char
   const code = html.slice(html.indexOf('let recog = null'), html.indexOf('if (SR && '));
   const run = async (speaks, heard = ['un café', 'CoDi', 'sí cobra'], perItem = 0) => {
     const said = [], charges = [], proposed = [], totals = [];
-    const els = {}, $ = (id) => (els[id] ??= { textContent: '', hidden: false });
+    const els = {}, $ = (id) => (els[id] ??= { textContent: '', hidden: false, dataset: {} });
     const ctx = vm.createContext({
       $, parseIntent, spokenTotal, setTimeout, clearTimeout, Date,
-      SR: class { start() { const t = heard.shift() ?? ''; setTimeout(() => { this.onresult?.({ results: [[{ transcript: t }]] }); this.onend(); }); } abort() {} },
+      SR: class { start() { const t = heard.shift() ?? ''; setTimeout(() => { this.onresult?.({ results: [Object.assign([{ transcript: t }], { isFinal: true })] }); this.onend(); }); } abort() {} },
       SpeechSynthesisUtterance: class { constructor(t) { this.text = t; } },
       speechSynthesis: { cancel() {}, speak(u) { said.push(u.text); setTimeout(() => (speaks ? u.onend() : u.onerror({ error: 'synthesis-failed' }))); } },
       proposeText: async (t) => { proposed.push(t); ctx.cart += /^dos /.test(t) ? 2 : 1; ctx.pending = /pastel/.test(t) ? { title: 'No agregué nada', doubts: ['no reconocí: un pastel'] } : null; ctx.ver++; return { lines: [{ id: 'cafe', qty: 1 }], incomplete: false, doubts: [] }; },

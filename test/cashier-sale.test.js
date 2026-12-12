@@ -73,7 +73,7 @@ test('cashier.html: the voice flow charges once, with the lines and method said,
       return reply(200, url === '/api/orders' ? [] : { fee: 0, codiAcceptance: {} });
     };
     const window = {
-      SpeechRecognition: class { start() { const t = heard.shift() ?? ''; timer(() => { this.onresult?.({ results: [[{ transcript: t }]] }); this.onend(); }, 0); } abort() {} },
+      SpeechRecognition: class { start() { const t = heard.shift() ?? ''; timer(() => { this.onresult?.({ results: [Object.assign([{ transcript: t }], { isFinal: true })] }); this.onend(); }, 0); } abort() {} },
       speechSynthesis: { cancel() {}, speak(u) { said.push(u.text); onSpeak(u.text, $); timer(() => u.onend(), 0); } },
     };
     vm.runInContext(code, vm.createContext({
@@ -272,4 +272,84 @@ test('cashier.html: a charge just made stays on screen while GET /orders is stil
   assert.equal($('detalle').hidden, false);
   orders.push(made); release(); await charging;
   assert.equal($('detalle').hidden, false);
+});
+
+// H3: only the final result decides, the provisional text is shown; a blocked mic says so; a payment notice never cuts a reading.
+test('cashier.html H3: final-only decisions, live transcript, mic errors, held payment notices', async () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  const code = html.split('<script type="module">')[1].split('</script>')[0].replace(/^import .*$/m, '');
+  const el = () => ({ children: [], dataset: {}, style: {}, textContent: '', set innerHTML(_) { this.children = []; }, append(...c) { this.children.push(...c); }, setAttribute() {}, scrollIntoView() {}, focus() {} });
+  // each heard item: a string (final), {interim, final} (provisional first), or {error}
+  const run = async (heard, { during, onReady } = {}) => {
+    const orders = [], said = [], seen = [], rings = [], els = {}, $ = (id) => (els[id] ??= el()); let ticks = [];
+    const fetch = async (url, init = {}) => {
+      const reply = (status, d) => ({ ok: status < 300, status, json: async () => d });
+      if (init.method === 'POST') {
+        const body = JSON.parse(init.body);
+        if (url === '/api/agent') return reply(200, { lines: [{ id: 'cafe', qty: 1 }], incomplete: false, doubts: [], notice: 'por reglas, sin IA' });
+        orders.push(body); return reply(201, { id: 'o1', recorded: body.method !== 'codi', method: body.method });
+      }
+      return reply(200, url === '/api/catalog' ? { version: 0, chargeMode: 'live', items: [{ id: 'cafe', name: 'Café', plural: 'Cafés', priceCents: 3000 }] } : url === '/api/orders' ? [] : {});
+    };
+    const window = {
+      SpeechRecognition: class {
+        start() {
+          const h = heard.shift() ?? '', r = (t, isFinal) => Object.assign([{ transcript: t }], { isFinal });
+          setTimeout(() => {
+            if (h.error) this.onerror?.({ error: h.error });
+            else {
+              const g = typeof h === 'string' ? { final: h } : h, show = () => seen.push($('agentStatus').textContent);
+              if (g.interim) { this.onresult?.({ results: [r(g.interim, false)] }); show(); }
+              if (g.finals || g.final) { this.onresult?.({ results: (g.finals ?? [g.final]).map((x) => r(x, true)) }); show(); }
+            }
+            this.onend();
+          }, 0);
+        }
+        abort() {}
+      },
+      speechSynthesis: { cancel() {}, speak(u) { said.push(u.text); during?.(u.text, $); setTimeout(() => u.onend?.(), 0); } },
+    };
+    const ctx = vm.createContext({
+      ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window, setInterval: (f) => ticks.push(f), setTimeout: (f, ms) => { const x = setTimeout(f, ms); if (ms > 1000) x.unref(); return x; }, clearTimeout, Date,
+      SpeechSynthesisUtterance: class { constructor(t) { this.text = t; } }, speechSynthesis: window.speechSynthesis, document: { getElementById: $, createElement: el, addEventListener() {} },
+      sessionStorage: { getItem: (k) => (k === 'token' ? '1' : null), setItem() {}, removeItem() {} },
+    });
+    vm.runInContext(code, ctx); onReady?.(ctx);
+    await new Promise((r) => setTimeout(r, 30));
+    await $('mic').onclick();
+    return { orders, said, seen, $, ctx };
+  };
+  // A provisional «cobra» that never becomes final, or is followed by a negative final, charges nothing.
+  assert.equal((await run(['un café', 'efectivo', { interim: 'cobra' }])).orders.length, 0);
+  assert.equal((await run(['un café', 'efectivo', { interim: 'cobra', final: 'no cobres' }])).orders.length, 0);
+  // The control: a final «confirmo» charges once; the provisional text was shown while listening.
+  const ok = await run(['un café', 'efectivo', { interim: 'confir', final: 'confirmo' }]);
+  assert.equal(ok.orders.length, 1);
+  assert.ok(ok.seen.some((t) => /Escuchando: «confir»/.test(t)), ok.seen.join('|'));
+  assert.equal('state' in ok.$('mic').dataset, false); // the ring is gone when the flow ends, not just emptied
+  // The final result replaces the provisional text on screen (one → two cafés), also when it arrives alone.
+  const fixed = await run(['un café', 'efectivo', { interim: 'un café', final: 'dos cafés' }, ]);
+  assert.deepEqual(fixed.seen.slice(-2), ['🎙 Escuchando: «un café»', '🎙 Escuchando: «dos cafés»']);
+  assert.deepEqual((await run([{ final: 'dos cafés' }])).seen, ['🎙 Escuchando: «dos cafés»']); // a final that comes alone is shown too
+  // A reading's 15 s guard must not fire after it ended: it would switch off the ring of the state that follows.
+  const timers = [];
+  const guard = await run(['un café'], { onReady: (c) => { const real = c.setTimeout; c.setTimeout = (f, ms) => { const x = real(f, ms); if (ms > 1000) timers.push([f, x]); return x; }; c.clearTimeout = (x) => { const i = timers.findIndex((y) => y[1] === x); if (i >= 0) timers.splice(i, 1); clearTimeout(x); }; } });
+  assert.equal(timers.filter(([f]) => /res\(false\)/.test(String(f))).length, 0); // every guard was cleared when its reading ended
+  // Any reading that ends (the catalog flow also uses say) leaves no «speaking» ring behind.
+  const after = await run(['un café', 'efectivo', 'confirmo']);
+  await vm.runInContext("say('Guardado.')", after.ctx);
+  assert.equal('state' in after.$('mic').dataset, false);
+  // Several final fragments are read as one phrase: a later «no cobres» or «y quita el pan» spoils the first «confirmo».
+  for (const finals of [['confirmo', 'no cobres'], ['cobra', 'y quita el pan']]) assert.equal((await run(['un café', 'efectivo', { finals }])).orders.length, 0, finals.join(' + '));
+  assert.equal((await run(['un café', 'efectivo', { finals: ['sí', 'cobra'] }])).orders.length, 1);
+  // A blocked microphone is named; nothing is charged.
+  const blocked = await run([{ error: 'not-allowed' }]);
+  assert.match(blocked.$('err').textContent, /micrófono está bloqueado/);
+  assert.equal(blocked.orders.length, 0);
+  // A payment notice that arrives while the flow talks waits until it ends; it is spoken then, never in the middle.
+  let page; // the page's own speak(), called while the flow is reading
+  const held = await run(['un café', 'efectivo', 'confirmo'], { during: (text) => { if (text === '¿Qué hay que cobrar?') page.speak('Ya cayó el pago de 30 pesos'); }, onReady: (c) => { page = c; } });
+  assert.equal(held.orders.length, 1);
+  assert.equal(held.said.filter((x) => /Ya cayó/.test(x)).length, 1); // not lost
+  assert.match(held.said.at(-1), /Ya cayó el pago/); // spoken after the flow, never between its prompts
 });
