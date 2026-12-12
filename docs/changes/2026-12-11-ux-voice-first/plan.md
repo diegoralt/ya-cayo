@@ -54,7 +54,7 @@ Lista cerrada de verbos: «confirmo/confirmado/confirma», «cobra/cóbralo/cób
 
 ## Hitos
 - [x] H1 (pedido+método conjunto y palabras «confirmo/confirma/cobra/cóbralo/cóbrale/cobrar», sin «sí/ok/dale»; vocabulario aceptado por Diego el 11-dic) Parser/flujo conjunto pedido+método y confirmación ratificada · valida: `node --test`
-- [ ] H2 (hecho: una superficie por momento, franja «En espera», total grande, theme-color, barra inferior con micrófono y «Cobrar $X con CoDi», microcopy «cuenta», estado vacío; falta: capturas de 390 px) Presentación de la caja y franja «En espera» · valida: `node --test` + capturas de 390 px (a mano, se dice)
+- [ ] H2 (hecho: una superficie por momento, franja «En espera», total grande, theme-color, barra inferior con micrófono y «Cobrar $X con CoDi», microcopy «cuenta», estado vacío; capturas de 390 px: solo «después», tomada en la sesión; sin «antes») Presentación de la caja y franja «En espera» · valida: `node --test` + capturas de 390 px (a mano, se dice)
 - [ ] H3 Flujo de voz: transcripción en vivo, estados, un recap, recuperación · valida: `node --test`
 - [ ] H4 Estados y accesibilidad · valida: `node --test` + teclado/VoiceOver (a mano)
 - [ ] H5 Pagador y reportes · valida: `node --test && sh scripts/py-test.sh`
