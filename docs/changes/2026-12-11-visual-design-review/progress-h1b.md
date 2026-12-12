@@ -17,3 +17,9 @@ Se conserva el contrato público de H1a. El campo privado de caja reutiliza `PEN
 `test/cashier-payment-states.test.js` ejecuta el render y handlers reales para confirmaciones, incidencias y recuperación del mismo QR. `test/cashier-sale.test.js` cubre los cuatro métodos con POST demorado. `test/cashier-certainty.test.js` y `test-support/cashier-page.mjs` ejecutan el módulo completo para bandeja, selección, mensajes tardíos, catálogo, creación y reportes. `backend/tests/test_cashier_certainty.py` entrega respuestas reales del handler al mismo módulo mediante `cashier-response-fixture.mjs`, incluida la recuperación desde fallo de consulta a pendiente o pagado.
 
 La aceptación visual y los límites están en `acceptance-h1b.md`. La revisión independiente de este hito debe realizarse sobre su propio commit y base, sin reutilizar el veredicto de H1a.
+
+## Correcciones de revisión · primera ronda
+
+Se aceptaron los tres hallazgos. Un contador de observaciones descarta listados iniciados antes de aplicar el resultado de una acción, incluida la incertidumbre sin cambio de versión financiera. Las lecturas de catálogo no pueden retroceder sobre una versión confirmada. Reintentar el QR fuerza la asignación de la misma imagen y conserva la salida de recuperación hasta `load`; un nuevo `error` la mantiene visible. Se identifica también el propietario de la imagen al cambiar de folio.
+
+La prueba concurrente completa está en `backend/tests/test_cashier_certainty.py` y `cashier-concurrent-response-fixture.mjs`. Las regresiones de imagen y catálogo están en `test/cashier-certainty.test.js`. Las tres fallan al retirar sus respectivos arreglos. Verificación posterior: 98 JS, 163 backend, 19 infraestructura, PHP y CDK. Revisión de las correcciones pendiente sobre el nuevo commit.

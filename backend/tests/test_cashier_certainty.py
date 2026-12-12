@@ -164,3 +164,36 @@ class CashierCertainty(Base):
         response = self.call("GET", "/api/orders")
         self.assertEqual(len(self.pey.queries), initial_query_count)
         self.assertEqual(len(self.pey.created), 1)
+
+    def test_old_listing_cannot_restore_qr_after_failed_check(self):
+        now = int(time.time())
+        code, order = self.call("POST", "/api/orders", {"concept": "t", "amount": 1})
+        assert code == 201
+
+        with patch("reconciliation.now_sec", return_value=now + 1):
+            old = self.call("GET", "/api/orders")[1]
+            self.pey.query_fails = True
+
+            with patch("reconciliation.now_sec", return_value=now + 7):
+                code, failed = self.call("POST", f"/api/orders/{order['id']}/reconcile")
+                assert code == 200
+                assert failed["ok"] is False and failed["order"]["checking"] is True
+
+            self.pey.query_fails = False
+
+            with patch("reconciliation.now_sec", return_value=now + 13):
+                code, recovered = self.call("POST", f"/api/orders/{order['id']}/reconcile")
+                assert code == 200
+                assert recovered["ok"] is True and recovered["order"]["checking"] is False
+
+            result = subprocess.run(
+                ["node", Path(__file__).parent / "cashier-concurrent-response-fixture.mjs"],
+                input=json.dumps({"old": old, "failed": failed, "recovered": recovered}),
+                text=True,
+                capture_output=True,
+                timeout=20,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            assert result.stderr == ""
+
+            assert len(self.pey.created) == 1

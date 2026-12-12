@@ -361,3 +361,60 @@ test('late historic navigation', async () => {
   assert.match(view.$('resumen2').textContent, /#1/);
   assert.strictEqual(view.requests.find(req => req.url === '/api/orders/99').method, 'GET');
 });
+
+test('same PNG is really retried and repeated image failure keeps recovery visible', async () => {
+// Test 1: QR reassign same PNG
+let sourceWrites = 0;
+const order = orderFixture(1, { qr_image: 'AAAA' });
+const view = await cashierPage({ orders: [order], send: async (url) => {
+  if (url === '/api/orders/1') return { code: 200, body: order };
+} });
+Object.defineProperty(view.$('qr'), 'src', { configurable: true, set(value) { sourceWrites++; }, get() { return 'data:image/png;base64,AAAA'; } });
+view.$('qr').dataset.s = '';
+await view.run('openOrder(1)');
+assert(sourceWrites === 1);
+view.$('qr').onerror();
+assert(view.$('qr').hidden === true);
+await view.$('reloadQr').onclick();
+assert.equal(sourceWrites, 2);
+assert.equal(view.$('qr').hidden, true);
+view.$('qr').onload();
+assert.equal(view.$('qr').hidden, false);
+view.$('qr').onerror();
+assert(view.$('qr').hidden === true && view.$('reloadQr').hidden === false);
+assert.equal(view.requests.filter(r=>r.method==='POST').length,0);
+
+
+});
+test('late catalogue response cannot roll back saved menu prices', async () => {
+
+let oldReply, hold = false, saved = false;
+const options = {};
+options.send = async (url, init) => {
+  if (url !== '/api/catalog') return;
+  if (url === '/api/catalog' && init.method === 'PUT') {
+    saved = true;
+    return { code: 200, body: {} };
+  }
+  if (saved) {
+    return { code: 200, body: { version: 1, chargeMode: 'live', agent: { ai: false }, items: [{ id: 'cafe', name: 'Café', priceCents: 3500 }] } };
+  }
+  if (hold) {
+    return new Promise(resolve => oldReply = () => resolve({code:200,body:{version:0,chargeMode:'live',agent:{ai:false},items:[{id:'cafe',name:'Café',priceCents:3000}]}}));
+  }
+  return { code: 200, body: { version: 0, chargeMode: 'live', agent: { ai: false }, items: [{ id: 'cafe', name: 'Café', priceCents: 3000 }] } };
+};
+const view=await cashierPage(options);
+await view.run('editCatalog()');
+hold = true;
+const stale = view.run('editCatalog()');
+await new Promise(setImmediate);
+view.$('filasCatalogo').children[0].children[1].value = '35';
+view.$('filasCatalogo').oninput();
+await view.run('saveCatalog()');
+assert(view.run('catalogVersion') === 1 && view.run('catalog[0].priceCents') === 3500 && view.$('filasCatalogo').children[0].children[1].value === '35');
+oldReply();
+await stale;
+assert(view.run('catalogVersion') === 1 && view.run('catalog[0].priceCents') === 3500 && view.$('filasCatalogo').children[0].children[1].value === '35');
+
+});

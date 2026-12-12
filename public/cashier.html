@@ -314,6 +314,7 @@ $('signOut').onclick = $('otherAccount').onclick = () => signOut().catch(() => l
 globalThis.onpageshow = (e) => { if (e.persisted) location.reload(); };
 
 let pinnedOrder = null;
+let orderReadVersion = 0;
 let orderNavigation = 0;
 
 function findOrder(id) {
@@ -438,18 +439,25 @@ function orderStamp(o) {
 }
 
 const qrFailures = new Set();
+const qrLoading = new Set();
 const qrReloading = new Set();
 
 async function reloadSelectedQr() {
     const id = selId;
-    if (id == null || qrReloading.has(id)) return;
+    if (id == null || qrReloading.has(id) || qrLoading.has(id)) return;
     qrReloading.add(id);
     paintDetail();
     try {
         const before = findOrder(id);
         const order = await api('/orders/' + id);
+        orderReadVersion++;
         replaceOrder(before, order);
-        qrFailures.delete(id);
+        const current = findOrder(id);
+        if (current && label(current, failed) === 'Esperando' && current.qr_image) {
+            qrFailures.add(id);
+            qrLoading.add(id);
+            if (selId === id) $('qr').dataset.s = '';
+        }
     } catch {
         qrFailures.add(id);
     } finally {
@@ -538,9 +546,11 @@ async function runOrderAction(id, pendingText, work, describe) {
     paintDetail();
     try {
         let result = await work(before);
+        orderReadVersion++;
         replaceOrder(before, result?.order);
         finishOrderMessage(id, messageVersion, describe(result));
     } catch {
+        orderReadVersion++;
         finishOrderMessage(id, messageVersion, 'No pudimos confirmar esta acción. Revisa el mismo cobro antes de reintentar. Si ya pagaron, no pidas otro pago.', true);
     } finally {
   try {
@@ -597,24 +607,31 @@ function paintDetail() {
   const showQr = !!img && !qrFailures.has(o.id);
   qr.hidden = !showQr;
 
-  if (showQr && $('qr').dataset.s !== img) {
-    $('qr').dataset.s = img;
-    $('qr').src = img;
-  }
-
-  qr.onerror = () => {
-    qrFailures.add(o.id);
-    if (selId === o.id) {
-      paintDetail();
-    }
+  qr.onload = function() {
+      if (selId !== o.id || qr.dataset.s !== img) return;
+      const retry = qrLoading.delete(o.id);
+      const failedBefore = qrFailures.delete(o.id);
+      if (retry || failedBefore) paintDetail();
   };
+
+  qr.onerror = function() {
+      qrLoading.delete(o.id);
+      qrFailures.add(o.id);
+      if (selId === o.id) paintDetail();
+  };
+
+  if (img && (showQr || qrLoading.has(o.id)) && (qr.dataset.s !== img || qr.dataset.orderId !== String(o.id))) {
+      qr.dataset.s = img;
+      qr.dataset.orderId = String(o.id);
+      qr.src = img;
+  }
 
   qrNotice.hidden = !esp || showQr;
   $("qrNotice").textContent = `No pudimos mostrar el QR del cobro #${o.id}. Si ya pagaste, no vuelvas a pagar. Vuelve a cargar este mismo cobro; no crees otro.`;
 
   reloadQr.hidden = !esp || showQr;
-  reloadQr.disabled = qrReloading.has(o.id);
-  reloadQr.textContent = qrReloading.has(o.id) ? 'Cargando QR…' : 'Volver a cargar este QR';
+  reloadQr.disabled = qrReloading.has(o.id) || qrLoading.has(o.id);
+  reloadQr.textContent = (qrReloading.has(o.id) || qrLoading.has(o.id)) ? 'Cargando QR…' : 'Volver a cargar este QR';
   const remaining = Math.max(0, o.expires_at - Math.floor(Date.now() / 1000));
   $('cuenta').textContent = esp ? 'Vence en ' + String(Math.floor(remaining / 60)).padStart(2, '0') + ':' + String(remaining % 60).padStart(2, '0') : '';
   const stamp = orderStamp(o); $('sello').hidden = stamp.hidden; $('sello').className = stamp.className; $('sello').textContent = stamp.text;
@@ -660,7 +677,10 @@ async function refresh() {
   busy = true; const was = failed;
   try {
     if(!catalogLoaded) await loadCatalog();
-    orders = mergeOrderViews(await api('/orders')); failed = false;
+    const readVersion = orderReadVersion;
+    const incoming = await api('/orders');
+    if (readVersion !== orderReadVersion) return;
+    orders = mergeOrderViews(incoming); failed = false;
     for (const o of orders) { if (previous[o.id] === 'pending' && o.status === 'paid') speak('Ya cayó el pago de ' + pesos(o.amount_cents).replace('$', '') + ' pesos'); previous[o.id] = o.status; }
     if (selId == null && orders[0]) selId = orders[0].id;
     paintList(); paintDetail();
@@ -738,6 +758,7 @@ async function create(method, manual = false) {
   $('ok').textContent = saleMessage.text; setSaleLocked(true); paintAction(); // slow answer: the tap visibly took, and the one-second repaint keeps it
   try {
     const o = await api('/orders', { method: 'POST', body: JSON.stringify(body) });
+    orderReadVersion++;
     if(!o.recorded && o.id == null) throw new Error('No pudimos confirmar la creación.');
     const ownsContext = ver === requestVersion && orderNavigation === requestNavigation && tab === 'checkout';
     if (manual) manualOf = ''; else { clearTicket(); catClose(); }
@@ -894,7 +915,9 @@ document.addEventListener('visibilitychange', () => document.visibilityState ===
 // Agente: el servidor PROPONE líneas del catálogo (POST /api/agent); el cajero confirma y pulsa «Cobrar». El servidor fija concepto y monto.
 let catalog = [], chargeMode = 'test', catalogVersion = null, catalogLoaded=false; // vienen de GET /api/catalog
 async function loadCatalog() {
-  const c = await api('/catalog'); catalogLoaded=true;
+  const c = await api('/catalog');
+  if (catalogVersion !== null && c.version < catalogVersion) return;
+  catalogLoaded = true;
   // A cart whose total was shown with other prices (saved elsewhere, or before a reload) is reviewed before charging.
   if (catalogVersion !== null && c.version !== catalogVersion && Object.values(qty).some((n) => n > 0)) { blocked = true; doubts = ['Cambiaron los productos o precios: revisa el total.']; }
   catalog = c.items; catalogVersion = c.version; chargeMode = c.chargeMode; agentInfo = c.agent ?? { ai: false };

@@ -21,4 +21,12 @@ El servidor de captura se apaga y se cierra la pestaña propia después de compr
 
 ## Verificación automática
 
-`sh ~/.claude/bin/verify`: correcto; 96 pruebas JavaScript, 162 de backend, 19 de infraestructura, PHP y síntesis CDK. `git diff --check`: correcto. `sh scripts/secrets-sweep.sh`: sin hallazgos en árbol e historial; ejecutado con el archivo local existente mediante enlace temporal exclusivo para el barrido automático autorizado, retirado al terminar. No se abrieron manualmente archivos de entorno ni se mostraron valores.
+`sh ~/.claude/bin/verify`: correcto; 98 pruebas JavaScript, 163 de backend, 19 de infraestructura, PHP y síntesis CDK. `git diff --check`: correcto. `sh scripts/secrets-sweep.sh`: sin hallazgos en árbol e historial; ejecutado con el archivo local existente mediante enlace temporal exclusivo para el barrido automático autorizado, retirado al terminar. No se abrieron manualmente archivos de entorno ni se mostraron valores.
+
+## Regresiones de la primera revisión
+
+Se aceptaron el P1 y ambos P2 de `review-h1b-round1-codex.md`. La regresión concurrente usa respuestas reales del handler: GET demorado anterior → consulta bancaria fallida → llegada del GET anterior → consulta posterior válida. El QR y el registro en caja permanecen ocultos hasta esa recuperación. El contador local ordena observaciones; no inventa estados financieros ni sustituye las versiones del servidor.
+
+Los otros dos casos comprueban la carga del mismo PNG y una lectura de catálogo antigua que llega después del guardado. Se ejecutaron las tres regresiones retirando temporalmente su arreglo, una a una; las tres detectaron el fallo. El archivo se restauró antes de la verificación completa.
+
+La recuperación se comprobó también en el navegador de Orca: tras simular un error en una imagen válida ficticia, GET devuelve los mismos bytes y el evento `load` recupera la imagen (`naturalWidth:120`). Con PNG inválido repetido, queda oculta (`naturalWidth:0`) y permanecen el aviso y el botón habilitado. Son imágenes no escaneables, rotuladas como prueba local; no acreditan un QR bancario real.

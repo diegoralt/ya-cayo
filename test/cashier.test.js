@@ -185,7 +185,7 @@ test('cashier.html: losing the server disables the four charge buttons until it 
   const fetch = async () => { if (!online) throw new TypeError('Failed to fetch'); return { ok: true, status: 200, json: async () => [] }; };
   const ctx = vm.createContext({ creating: false, $, fetch, catalogLoaded: true, catalog: [{}], paintList() {}, paintDetail() {} });
   const run = (src) => vm.runInContext(src, ctx);
-  run("let token = '1', orders = [], selId = null, previous = {}, pinnedOrder = null;" + cut('function findOrder(', 'function replaceOrder(') + cut('function mergeOrderViews(', 'async function openOrder') + cut('async function api(', '// Three tabs') + cut('let doubts = [], blocked', 'function paintAgent') + cut('let busy = false', '// The sale id stays'));
+  run("let token = '1', orders = [], selId = null, previous = {}, pinnedOrder = null, orderReadVersion = 0;" + cut('function findOrder(', 'function replaceOrder(') + cut('function mergeOrderViews(', 'async function openOrder') + cut('async function api(', '// Three tabs') + cut('let doubts = [], blocked', 'function paintAgent') + cut('let busy = false', '// The sale id stays'));
   const off = () => ['cobrar', 'efectivo', 'transferencia', 'chargeManual'].map((id) => $(id).disabled);
   online = false; await run('refresh()');
   assert.deepEqual(off(), [true, true, true, true]);

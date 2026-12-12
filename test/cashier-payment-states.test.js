@@ -154,6 +154,8 @@ test('broken QR retries the same order with one GET', async () => {
   assert.match(view.$("qrNotice").textContent, /#17.*no vuelvas a pagar/i);
 
   await view.$("reloadQr").onclick();
+  assert.strictEqual(view.$("qr").hidden, true);
+  view.$("qr").onload();
 
   assert.strictEqual(view.$("qr").hidden, false);
   assert.strictEqual(view.$("qrNotice").hidden, true);
