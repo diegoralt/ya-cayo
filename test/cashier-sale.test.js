@@ -216,3 +216,33 @@ test('cashier.html: two live charges swap without writes and a third does not to
   assert.equal(t2.$('app').dataset.viewing, '1');
   assert.doesNotMatch(t2.$('menu').children[0].children[0].textContent, /1×/);
 });
+
+// Codex, PR #45 (round 2): charging by hand while the mic is listening stops it; nothing it hears afterwards touches the sale or the screen.
+test('cashier.html: «Cobrar» pressed while the mic listens stops the recognition and leaves the QR on screen', async () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  const code = html.split('<script type="module">')[1].split('</script>')[0].replace(/^import .*$/m, '');
+  const el = () => ({ children: [], dataset: {}, style: {}, textContent: '', set innerHTML(_) { this.children = []; }, append(...c) { this.children.push(...c); }, setAttribute() {}, scrollIntoView() {}, focus() {} });
+  const orders = [], els = {}, $ = (id) => (els[id] ??= el()); let aborted = 0;
+  const fetch = async (url, init = {}) => {
+    const reply = (status, d) => ({ ok: status < 300, status, json: async () => d });
+    if (init.method === 'POST') { const o = { id: 'o1', concept: 'Café', amount_cents: 3000, list_cents: 3000, status: 'pending', expires_at: Math.floor(Date.now() / 1000) + 300, attempt: 'x', qr_image: 'AAAA' }; orders.push(o); return reply(201, o); }
+    return reply(200, url === '/api/catalog' ? { version: 0, chargeMode: 'live', items: [{ id: 'cafe', name: 'Café', plural: 'Cafés', priceCents: 3000 }] } : url === '/api/orders' ? [...orders] : {});
+  };
+  const window = {
+    SpeechRecognition: class { start() {} abort() { aborted++; this.onend?.(); } }, // listens until told to stop
+    speechSynthesis: { cancel() {}, speak(u) { setTimeout(() => u.onend?.(), 0); } },
+  };
+  vm.runInContext(code, vm.createContext({
+    ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window, setInterval() {}, setTimeout, clearTimeout, Date,
+    SpeechSynthesisUtterance: class { constructor(t) { this.text = t; } }, speechSynthesis: window.speechSynthesis, document: { getElementById: $, createElement: el, addEventListener() {} },
+    sessionStorage: { getItem: (k) => (k === 'token' ? '1' : null), setItem() {}, removeItem() {} },
+  }));
+  await new Promise((r) => setTimeout(r, 30));
+  $('menu').children[0].onclick();
+  const talking = $('mic').onclick(); await new Promise((r) => setTimeout(r, 20)); // «Escuchando»
+  await $('cobrar').onclick();
+  await talking;
+  assert.equal(aborted, 1); // the microphone was stopped by the button, not left open behind the QR
+  assert.equal($('app').dataset.viewing, '1');
+  assert.equal(orders.length, 1);
+});
