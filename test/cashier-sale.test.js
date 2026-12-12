@@ -59,22 +59,25 @@ test('cashier.html: the voice flow charges once, with the lines and method said,
   const code = html.split('<script type="module">')[1].split('</script>')[0].replace(/^import .*$/m, '');
   const timer = (f, ms) => { const t = setTimeout(f, ms); if (ms > 1000) t.unref(); return t; };
   const el = () => ({ children: [], dataset: {}, style: {}, textContent: '', set innerHTML(_) { this.children = []; }, append(...c) { this.children.push(...c); }, setAttribute() {}, scrollIntoView() {}, focus() {} });
+  let serverVersion = 0, getFails = false, agentHold = null;
+  let putReply = async () => ({ ok: true, status: 200, json: async () => ({ version: 1 }) });
   const run = async (heard, onSpeak = () => {}) => {
-    const orders = [], said = [], store = { token: '1' }, els = {}, $ = (id) => (els[id] ??= el());
+    const orders = [], puts = [], said = [], store = { token: '1' }, els = {}, $ = (id) => (els[id] ??= el());
     const agent = (text) => ({ lines: [...(/pan/.test(text) ? [{ id: 'pan', qty: 1 }] : []), ...(/(?<![a-zé])t[eé]s?(?![a-zé])/.test(text.replace(/\bte (?:lo |la )?pago\b/, '')) ? [{ id: 'te', qty: 1 }] : []), ...(/caf/.test(text) ? [{ id: 'cafe', qty: /dos/.test(text) ? 2 : 1 }] : [])], incomplete: false, doubts: [], notice: 'por reglas, sin IA' });
     const fetch = async (url, init = {}) => {
       const reply = (status, d) => ({ ok: status < 300, status, json: async () => d });
+      if (init.method === 'PUT') { puts.push(JSON.parse(init.body)); return putReply(); }
       if (init.method === 'POST') {
         const body = JSON.parse(init.body);
-        if (url === '/api/agent') return reply(200, agent(body.text));
+        if (url === '/api/agent') { await agentHold; return reply(200, agent(body.text)); }
         orders.push(body); return reply(201, { id: 'o1', recorded: body.method !== 'codi', method: body.method });
       }
-      if (url === '/api/catalog') return reply(200, { version: 0, chargeMode: 'live', items: [{ id: 'cafe', name: 'Café', plural: 'Cafés', priceCents: 3000 }, { id: 'pan', name: 'Pan', plural: 'Panes', priceCents: 1500 }, { id: 'te', name: 'Té', plural: 'Tés', priceCents: 2000 }] });
+      if (url === '/api/catalog') return getFails ? reply(502, { error: 'sin red' }) : reply(200, { version: serverVersion, chargeMode: 'live', items: [{ id: 'cafe', name: 'Café', plural: 'Cafés', priceCents: 3000 }, { id: 'pan', name: 'Pan', plural: 'Panes', priceCents: 1500 }, { id: 'te', name: 'Té', plural: 'Tés', priceCents: 2000 }] });
       return reply(200, url === '/api/orders' ? [] : { fee: 0, codiAcceptance: {} });
     };
     const window = {
       SpeechRecognition: class { start() { const t = heard.shift() ?? ''; timer(() => { this.onresult?.({ results: [Object.assign([{ transcript: t }], { isFinal: true })] }); this.onend(); }, 0); } abort() {} },
-      speechSynthesis: { cancel() {}, speak(u) { said.push(u.text); onSpeak(u.text, $); timer(() => u.onend(), 0); } },
+      speechSynthesis: { cancel() {}, speak(u) { said.push(u.text); onSpeak(u.text, $); timer(() => u.onend?.(), 0); } },
     };
     vm.runInContext(code, vm.createContext({
       ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window, setInterval() {}, setTimeout: timer, clearTimeout, Date,
@@ -83,8 +86,54 @@ test('cashier.html: the voice flow charges once, with the lines and method said,
     }));
     await new Promise((r) => setTimeout(r, 30));
     await $('mic').onclick();
-    return { orders, said };
+    return { orders, said, puts, $ };
   };
+  // H6: «en productos…» only prepares changes; nothing is saved until the sale is closed and the cashier taps «Guardar productos».
+  const cat = await run(['en productos sube el café a 35', 'un café', 'en efectivo', 'confirmo']);
+  assert.deepEqual(cat.orders.map((o) => o.lines), [[{ id: 'cafe', qty: 1 }]]);
+  assert.equal(cat.puts.length, 0);
+  assert.equal(cat.$('catPanel').hidden, false);
+  assert.ok(cat.said.some((t) => /Café de 30 pesos a 35 pesos/.test(t)), cat.said.join(' | '));
+  assert.ok(cat.said.at(-1).includes('Guardar productos'), cat.said.at(-1)); // read again after the sale, before anything is stored
+  putReply = async () => ({ ok: false, status: 500, json: async () => ({ error: 'caído' }) });
+  await cat.$('catSave').onclick();
+  assert.equal(cat.$('catPanel').hidden, false); // a failure keeps the draft
+  assert.match(cat.$('catStatus').textContent, /caído/);
+  let release; putReply = () => new Promise((r) => { release = () => r({ ok: true, status: 200, json: async () => ({ version: 1 }) }); });
+  const saving = cat.$('catSave').onclick();
+  cat.$('menu').children[0].onclick(); // a new order while saving does nothing
+  assert.equal(cat.$('cobrar').hidden, true);
+  release(); await saving;
+  assert.deepEqual(cat.puts.at(-1), { version: 0, items: [{ id: 'cafe', name: 'Café', priceCents: 3500 }, { id: 'pan', name: 'Pan', priceCents: 1500 }, { id: 'te', name: 'Té', priceCents: 2000 }] });
+  assert.equal(cat.$('catPanel').hidden, true);
+  // Codex, pre-push review: a conflict keeps the draft and a second tap saves it against the new version; a failed re-read after
+  // saving keeps the old list from selling until it works; closing with «Vaciar» reads the draft too.
+  putReply = async () => ({ ok: false, status: 409, json: async () => ({ error: 'El catálogo cambió' }) });
+  const clash = await run(['en productos sube el café a 35']);
+  serverVersion = 1; await clash.$('catSave').onclick();
+  assert.equal(clash.puts.at(-1).version, 0); assert.equal(clash.$('catPanel').hidden, false);
+  putReply = async () => ({ ok: true, status: 200, json: async () => ({ version: 2 }) }); getFails = true;
+  await clash.$('catSave').onclick();
+  assert.equal(clash.puts.at(-1).version, 1);
+  assert.equal(clash.$('catPanel').hidden, false); assert.equal(clash.$('catSave').textContent, 'Reintentar'); assert.match(clash.$('catStatus').textContent, /no se pudo recargar/);
+  clash.$('menu').children[0].onclick(); assert.equal(clash.$('cobrar').hidden, true); // the old list does not sell
+  clash.$('agtxt').value = 'un café'; await clash.$('agbtn').onclick(); assert.equal(clash.$('cobrar').hidden, true); // nor does a typed order (Codex, PR #49)
+  getFails = false; await clash.$('catSave').onclick();
+  assert.equal(clash.$('catPanel').hidden, true); serverVersion = 0;
+  // Codex, PR #49: closing with CoDi (the charge is created before the panel is painted again) leaves «Guardar productos» enabled.
+  const viaCodi = await run(['en productos sube el café a 35', 'un café', 'CoDi', 'confirmo']);
+  assert.equal(viaCodi.orders[0].method, 'codi'); assert.equal(viaCodi.$('catSave').disabled, false);
+  // Codex, PR #49 (round 3): a typed order already on its way when «Guardar productos» is tapped does not land in the sale.
+  const flight = await run(['en productos sube el café a 35']);
+  let free; agentHold = new Promise((r) => { free = r; });
+  flight.$('agtxt').value = 'un café'; const proposal = flight.$('agbtn').onclick();
+  putReply = async () => ({ ok: true, status: 200, json: async () => ({ version: 1 }) }); getFails = true;
+  await flight.$('catSave').onclick(); free(); await proposal; getFails = false; agentHold = null;
+  assert.equal(flight.$('cobrar').hidden, true); assert.equal(flight.$('catSave').textContent, 'Reintentar');
+  const undone = await run(['en productos sube el café a 35', 'en productos deshaz', 'un café', 'en efectivo', 'confirmo']);
+  assert.equal(undone.$('catPanel').hidden, true);
+  assert.equal(undone.orders.length, 1);
+  putReply = async () => ({ ok: true, status: 200, json: async () => ({ version: 1 }) });
   const joint = await run(['un café', 'CoDi y un pan', 'confirmo']);
   assert.deepEqual(joint.orders.map((o) => [o.method, o.lines]), [['codi', [{ id: 'cafe', qty: 1 }, { id: 'pan', qty: 1 }]]]);
   assert.ok(joint.said.some((t) => /^Son 45 pesos\. Para cobrar con CoDi, di: confirmo o cobra\.$/.test(t)), joint.said.join(' | '));
