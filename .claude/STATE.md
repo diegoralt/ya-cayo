@@ -9,7 +9,7 @@ Diego aprobó los 4 hitos y backend si hace falta. **Qwen propone el código y l
 
 Plan: `docs/changes/2026-12-11-visual-design-review/plan.md`. Tras H1a: H1b caja → H3 → H2 → H4 → H5 evidencia, un PR por hito. Antes de prometer el calendario, reestimar con el rendimiento observado: los modelos pequeños exigieron varias correcciones semánticas, especialmente en pruebas. No recortar silenciosamente lo aprobado. El 15-dic queda para cierre.
 
-**Entrega: 15-dic-2026 23:59** (portal pey.build). Hecho y publicado: voz primero H1–H6 (`docs/changes/2026-12-11-ux-voice-first/`). Pendiente de Diego, a mano: voz real con micrófono, VoiceOver/TalkBack, pago real de $0.01 desde el celular del pagador, crear el usuario del jurado (`scripts/merchant.py`; correo y contraseña, no PIN, en `docs/entrega/*.local.md`), revisar `descripcion.md` e `instrucciones.md` y pasarlos a los `*.local.md`, video (13–14 dic, rotular lo simulado) y entrega.
+**Entrega: 15-dic-2026 23:59** (portal pey.build). Pendiente de Diego, a mano: voz real con micrófono, VoiceOver/TalkBack, pago real de $0.01 desde el celular del pagador, crear el usuario del jurado (`scripts/merchant.py`; correo y contraseña, no PIN, en `docs/entrega/*.local.md`), revisar `descripcion.md` e `instrucciones.md` y pasarlos a los `*.local.md`, video (13–14 dic, rotular lo simulado) y entrega.
 
 ## Reglas vivas de la caja
 - Cada commit lleva antes la revisión previa de Codex (`sh ~/.claude/skills/medium-change/pre-push-review.sh --change <carpeta> --effort high`; cuota alta: una pasada acotada). Cierre con `~/.claude/bin/pr-close <N>`; el merge pide aprobación de Diego (el repo no declara `deploy: tag`).

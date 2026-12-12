@@ -58,7 +58,7 @@ test('pay.html: only paid and delivered show the stamp and «Pagaste»; every ot
   }
 });
 
-test('pay.html: pending+invalid, pending+late, pending+duplicate, pending+extra: stamp hidden; qr hidden; payment help comoPagar hidden; title not Pagaste; estado.dataset.k contains respective messages', async () => {
+test('pay.html: pending+invalid, pending+late, pending+duplicate, pending+extra: stamp hidden; qr hidden; payment help paymentHelp hidden; title not Pagaste; estado.dataset.k contains respective messages', async () => {
   const base = { ...waiting, qrImage: 'AAAA' };
   const cases = [
     { name: 'pending+invalid', payment: { ...base, invalid: true }, expected: /importe distinto/i },
@@ -70,7 +70,7 @@ test('pay.html: pending+invalid, pending+late, pending+duplicate, pending+extra:
     const { $ } = await page(payment);
     assert.equal($('sello').hidden, true, `${name}: sello hidden`);
     assert.equal($('qr').hidden, true, `${name}: qr hidden`);
-    assert.equal($('comoPagar').hidden, true, `${name}: comoPagar hidden`);
+    assert.equal($('paymentHelp').hidden, true, `${name}: paymentHelp hidden`);
     assert.notEqual($('titulo').textContent, 'Pagaste', `${name}: title not Pagaste`);
     assert.match($('estado').dataset.k, expected, `${name}: estado message`);
     assert.match($('estado').dataset.k, /no vuelvas a pagar/i, `${name}: no pay again`);
@@ -84,7 +84,7 @@ test('pay.html: pending+paidAtCounter+extra: stamp hidden, title Cobro en caja, 
   assert.equal($('sello').hidden, true, 'pending+paidAtCounter+extra: sello hidden');
   assert.equal($('titulo').textContent, 'Cobro en caja', 'pending+paidAtCounter+extra: title');
   assert.equal($('qr').hidden, true, 'pending+paidAtCounter+extra: qr hidden');
-  assert.equal($('comoPagar').hidden, true, 'pending+paidAtCounter+extra: comoPagar hidden');
+  assert.equal($('paymentHelp').hidden, true, 'pending+paidAtCounter+extra: paymentHelp hidden');
   assert.match($('estado').dataset.k, /Recibimos además/i, 'pending+paidAtCounter+extra: estado');
 });
 
@@ -94,7 +94,7 @@ test('pay.html: expired:true: title Cobro vencido, help and QR hidden', async ()
   assert.equal($('sello').hidden, true, 'expired:true: sello hidden');
   assert.equal($('titulo').textContent, 'Cobro vencido', 'expired:true: title');
   assert.equal($('qr').hidden, true, 'expired:true: qr hidden');
-  assert.equal($('comoPagar').hidden, true, 'expired:true: comoPagar hidden');
+  assert.equal($('paymentHelp').hidden, true, 'expired:true: paymentHelp hidden');
   assert.equal($('ayuda').hidden, true, 'expired:true: ayuda hidden');
 });
 
@@ -107,19 +107,19 @@ test('pay.html: expiresAt past without expired:true: qr hidden and /tiempo del Q
   assert.match($('estado').dataset.k, /no vuelvas a pagar/i, 'expiresAt past: no pay again');
 });
 
-test('pay.html: normal waiting qrImage: QR visible, comoPagar visible, recargar hidden', async () => {
+test('pay.html: normal waiting qrImage: QR visible, paymentHelp visible, reloadQr hidden', async () => {
   const payment = { ...waiting, qrImage: 'AAAA' };
   const { $ } = await page(payment);
   assert.equal($('qr').hidden, false, 'normal waiting: qr visible');
-  assert.equal($('comoPagar').hidden, false, 'normal waiting: comoPagar visible');
-  assert.equal($('recargar').hidden, true, 'normal waiting: recargar hidden');
+  assert.equal($('paymentHelp').hidden, false, 'normal waiting: paymentHelp visible');
+  assert.equal($('reloadQr').hidden, true, 'normal waiting: reloadQr hidden');
 });
 
-test('pay.html: missing qrImage: QR hidden recargar visible ayuda contains /No pudimos mostrar el QR/ and /no vuelvas a pagar/i', async () => {
+test('pay.html: missing qrImage: QR hidden reloadQr visible ayuda contains /No pudimos mostrar el QR/ and /no vuelvas a pagar/i', async () => {
   const payment = { ...waiting, qrImage: undefined };
   const { $ } = await page(payment);
   assert.equal($('qr').hidden, true, 'missing qrImage: qr hidden');
-  assert.equal($('recargar').hidden, false, 'missing qrImage: recargar visible');
+  assert.equal($('reloadQr').hidden, false, 'missing qrImage: reloadQr visible');
   assert.match($('ayuda').textContent, /No pudimos mostrar el QR/i, 'missing qrImage: help text');
   assert.match($('ayuda').textContent, /no vuelvas a pagar/i, 'missing qrImage: no pay again');
 });
@@ -136,7 +136,7 @@ test('pay.html: both paid and delivered crossed with invalid, late, duplicate, e
       assert.equal($('sello').hidden, false, `${status}+${flag}: sello visible`);
       assert.equal($('titulo').textContent, 'Pagaste', `${status}+${flag}: title Pagaste`);
       assert.equal($('qr').hidden, true, `${status}+${flag}: qr hidden`);
-      assert.equal($('comoPagar').hidden, true, `${status}+${flag}: comoPagar hidden`);
+      assert.equal($('paymentHelp').hidden, true, `${status}+${flag}: paymentHelp hidden`);
       assert.match($('estado').dataset.k, /confirmado/i, `${status}+${flag}: confirmed`);
       assert.match($('estado').dataset.k, msg, `${status}+${flag}: incident message`);
       assert.match($('estado').dataset.k, /no vuelvas a pagar/i, `${status}+${flag}: no pay again`);
@@ -150,7 +150,7 @@ test('pay.html: paid+all four flags shows all incident phrases, preserves stamp'
   assert.equal($('sello').hidden, false, 'paid+all flags: sello visible');
   assert.equal($('titulo').textContent, 'Pagaste', 'paid+all flags: title Pagaste');
   assert.equal($('qr').hidden, true, 'paid+all flags: qr hidden');
-  assert.equal($('comoPagar').hidden, true, 'paid+all flags: comoPagar hidden');
+  assert.equal($('paymentHelp').hidden, true, 'paid+all flags: paymentHelp hidden');
   const estado = $('estado').dataset.k;
   assert.match(estado, /confirmado/i, 'paid+all flags: confirmed');
   assert.match(estado, /importe distinto/i, 'paid+all flags: invalid');
@@ -166,5 +166,5 @@ test('pay.html: a broken QR image offers recovery', async () => {
   const qrEl = $('qr');
   qrEl.onerror();
   assert.equal(qrEl.hidden, true, 'broken image: qr hidden');
-  assert.equal($('recargar').hidden, false, 'broken image: recargar visible');
+  assert.equal($('reloadQr').hidden, false, 'broken image: reloadQr visible');
 });
