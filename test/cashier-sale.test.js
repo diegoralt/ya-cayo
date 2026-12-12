@@ -116,3 +116,160 @@ test('cashier.html: the voice flow charges once, with the lines and method said,
   const edited = await run(['un café', 'CoDi y un pan', 'confirmo'], (t, $) => { if (/Para cobrar con CoDi/.test(t)) $('menu').children[0].onclick(); });
   assert.equal(edited.orders.length, 0);
 });
+
+// H2: Cobrar shows one thing at a time. A live QR waits in «En espera» while the next sale is armed; tapping it brings it back.
+test('cashier.html: the previous charge no longer dominates; «En espera» brings its QR back and arming a sale hides it again', async () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  const code = html.split('<script type="module">')[1].split('</script>')[0].replace(/^import .*$/m, '');
+  const el = () => ({ children: [], dataset: {}, style: {}, textContent: '', set innerHTML(_) { this.children = []; }, append(...c) { this.children.push(...c); }, setAttribute() {}, scrollIntoView() {}, focus() {} });
+  const now = Math.floor(Date.now() / 1000);
+  const live = { id: 'a1', concept: 'Café', amount_cents: 3000, list_cents: 3000, status: 'pending', expires_at: now + 300, attempt: 'x', qr_image: 'AAAA' };
+  const paid = { id: 'a0', concept: 'Pan', amount_cents: 1500, list_cents: 1500, status: 'paid', expires_at: now - 300, attempt: 'y' };
+  const fetch = async (url) => ({ ok: true, status: 200, json: async () => (url === '/api/catalog' ? { version: 0, chargeMode: 'live', items: [{ id: 'cafe', name: 'Café', plural: 'Cafés', priceCents: 3000 }] } : url === '/api/orders' ? [paid, live] : {}) });
+  const els = {}, $ = (id) => (els[id] ??= el());
+  vm.runInContext(code, vm.createContext({
+    ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window: {}, setInterval() {}, document: { getElementById: $, createElement: el, addEventListener() {} },
+    sessionStorage: { getItem: (k) => (k === 'token' ? '1' : null), setItem() {}, removeItem() {} },
+  }));
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal($('detalle').hidden, true); // opening the page does not put an old charge on top
+  assert.equal($('waiting-charges').hidden, false);
+  assert.equal($('waiting-charges').children.length, 1); // only the live one waits, not the paid one
+  assert.match($('waiting-charges').children[0].children[1].textContent, /^QR · 0[45]:\d\d$/);
+  $('waiting-charges').children[0].onclick();
+  assert.equal($('detalle').hidden, false);
+  assert.equal($('resumen').textContent, '$30.00');
+  assert.equal($('app').dataset.viewing, '1'); // the sale form gives way (on a phone) while a charge is on screen
+  $('menu').children[0].onclick(); // a product: arming the next sale
+  assert.equal($('detalle').hidden, true);
+  $('waiting-charges').children[0].onclick(); // and the QR is one tap away, without touching the account
+  assert.equal($('detalle').hidden, false);
+});
+
+// H2: the bottom bar carries the mic and «Cobrar $X con CoDi»; it follows the sale and gives way to a charge on screen.
+test('cashier.html: the bottom bar shows the total to charge, and leaves while a charge is on screen', async () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  const code = html.split('<script type="module">')[1].split('</script>')[0].replace(/^import .*$/m, '');
+  const el = () => ({ children: [], dataset: {}, style: {}, textContent: '', set innerHTML(_) { this.children = []; }, append(...c) { this.children.push(...c); }, setAttribute() {}, scrollIntoView() {}, focus() {} });
+  const fetch = async (url) => ({ ok: true, status: 200, json: async () => (url === '/api/catalog' ? { version: 0, chargeMode: 'live', items: [{ id: 'cafe', name: 'Café', plural: 'Cafés', priceCents: 3000 }] } : url === '/api/orders' ? [] : {}) });
+  const els = {}, $ = (id) => (els[id] ??= el());
+  vm.runInContext(code, vm.createContext({
+    ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window: {}, setInterval() {}, document: { getElementById: $, createElement: el, addEventListener() {} },
+    sessionStorage: { getItem: (k) => (k === 'token' ? '1' : null), setItem() {}, removeItem() {} },
+  }));
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal($('cobrar').hidden, true); // nothing to charge yet
+  assert.match($('agres').children[0].textContent, /toca un producto/i); // the empty state says what to do
+  $('menu').children[0].onclick(); $('menu').children[0].onclick();
+  assert.equal($('cobrar').hidden, false);
+  assert.equal($('cobrar').textContent, 'Cobrar $60.00 con CoDi');
+  assert.equal($('action-bar').hidden, false);
+});
+
+// H2, Codex in PR #45: several live charges at once, a proposal still on its way when a QR is opened, and a charge that leaves the list.
+test('cashier.html: two live charges swap without writes and a third does not touch them; a stale proposal and a vanished charge do not strand the screen', async () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  const code = html.split('<script type="module">')[1].split('</script>')[0].replace(/^import .*$/m, '');
+  const el = () => ({ children: [], dataset: {}, style: {}, textContent: '', set innerHTML(_) { this.children = []; }, append(...c) { this.children.push(...c); }, setAttribute() {}, scrollIntoView() {}, focus() {} });
+  const now = Math.floor(Date.now() / 1000);
+  const mk = (id, cents) => ({ id, concept: 'Café ' + id, amount_cents: cents, list_cents: cents, status: 'pending', expires_at: now + 300, attempt: 'x' + id, qr_image: 'AAAA' });
+  const boot = async (orders, hold = {}) => {
+    const writes = [], ticks = [], els = {}, $ = (id) => (els[id] ??= el());
+    const fetch = async (url, init = {}) => {
+      const reply = (status, d) => ({ ok: status < 300, status, json: async () => d });
+      if (init.method) {
+        writes.push([init.method, url]);
+        if (url === '/api/agent') { await hold.agent; return reply(200, { lines: [{ id: 'cafe', qty: 1 }], incomplete: false, doubts: [], notice: 'por reglas, sin IA' }); }
+        const o = mk('n' + writes.length, 3000); orders.push(o); return reply(201, o);
+      }
+      return reply(200, url === '/api/catalog' ? { version: 0, chargeMode: 'live', items: [{ id: 'cafe', name: 'Café', plural: 'Cafés', priceCents: 3000 }] } : url === '/api/orders' ? [...orders] : {});
+    };
+    vm.runInContext(code, vm.createContext({
+      ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window: {}, setInterval: (f) => ticks.push(f), document: { getElementById: $, createElement: el, addEventListener() {} },
+      sessionStorage: { getItem: (k) => (k === 'token' ? '1' : null), setItem() {}, removeItem() {} },
+    }));
+    await new Promise((r) => setTimeout(r, 30));
+    return { $, writes, refresh: ticks[0] };
+  };
+  // Two live charges: swapping between them writes nothing; a third sale charges once and leaves both where they were.
+  const orders = [mk('a1', 3000), mk('a2', 4500)];
+  const { $, writes, refresh } = await boot(orders);
+  assert.equal($('waiting-charges').children.length, 2);
+  $('waiting-charges').children[1].onclick(); assert.equal($('resumen').textContent, '$45.00');
+  $('waiting-charges').children[0].onclick(); assert.equal($('resumen').textContent, '$30.00');
+  assert.deepEqual(writes, []);
+  $('menu').children[0].onclick(); // arming a third sale
+  await $('cobrar').onclick();
+  assert.deepEqual(writes, [['POST', '/api/orders']]); // one POST, no cancel or re-create of the two that were waiting
+  assert.deepEqual(orders.map((o) => o.id).slice(0, 2), ['a1', 'a2']);
+  assert.equal($('waiting-charges').children.length, 3);
+  assert.equal($('app').dataset.viewing, '1');
+  // The charge on screen leaves the list (only the latest 20 are listed): the sale form comes back instead of an empty screen.
+  orders.length = 0; await refresh();
+  assert.equal($('app').dataset.viewing, '');
+  // An AI proposal still on its way when a QR is opened no longer applies: it does not change the sale nor take the screen back.
+  let release; const held = new Promise((r) => { release = r; });
+  const t2 = await boot([mk('b1', 3000)], { agent: held });
+  t2.$('agtxt').value = 'un café'; const proposing = t2.$('agbtn').onclick();
+  t2.$('waiting-charges').children[0].onclick();
+  release(); await proposing;
+  assert.equal(t2.$('app').dataset.viewing, '1');
+  assert.doesNotMatch(t2.$('menu').children[0].children[0].textContent, /1×/);
+});
+
+// Codex, PR #45 (round 2): charging by hand while the mic is listening stops it; nothing it hears afterwards touches the sale or the screen.
+test('cashier.html: «Cobrar» pressed while the mic listens stops the recognition and leaves the QR on screen', async () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  const code = html.split('<script type="module">')[1].split('</script>')[0].replace(/^import .*$/m, '');
+  const el = () => ({ children: [], dataset: {}, style: {}, textContent: '', set innerHTML(_) { this.children = []; }, append(...c) { this.children.push(...c); }, setAttribute() {}, scrollIntoView() {}, focus() {} });
+  const orders = [], els = {}, $ = (id) => (els[id] ??= el()); let aborted = 0;
+  const fetch = async (url, init = {}) => {
+    const reply = (status, d) => ({ ok: status < 300, status, json: async () => d });
+    if (init.method === 'POST') { const o = { id: 'o1', concept: 'Café', amount_cents: 3000, list_cents: 3000, status: 'pending', expires_at: Math.floor(Date.now() / 1000) + 300, attempt: 'x', qr_image: 'AAAA' }; orders.push(o); return reply(201, o); }
+    return reply(200, url === '/api/catalog' ? { version: 0, chargeMode: 'live', items: [{ id: 'cafe', name: 'Café', plural: 'Cafés', priceCents: 3000 }] } : url === '/api/orders' ? [...orders] : {});
+  };
+  const window = {
+    SpeechRecognition: class { start() {} abort() { aborted++; this.onend?.(); } }, // listens until told to stop
+    speechSynthesis: { cancel() {}, speak(u) { setTimeout(() => u.onend?.(), 0); } },
+  };
+  vm.runInContext(code, vm.createContext({
+    ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window, setInterval() {}, setTimeout, clearTimeout, Date,
+    SpeechSynthesisUtterance: class { constructor(t) { this.text = t; } }, speechSynthesis: window.speechSynthesis, document: { getElementById: $, createElement: el, addEventListener() {} },
+    sessionStorage: { getItem: (k) => (k === 'token' ? '1' : null), setItem() {}, removeItem() {} },
+  }));
+  await new Promise((r) => setTimeout(r, 30));
+  $('menu').children[0].onclick();
+  const talking = $('mic').onclick(); await new Promise((r) => setTimeout(r, 20)); // «Escuchando»
+  await $('cobrar').onclick();
+  await talking;
+  assert.equal(aborted, 1); // the microphone was stopped by the button, not left open behind the QR
+  assert.equal($('app').dataset.viewing, '1');
+  assert.equal(orders.length, 1);
+});
+
+// Codex, PR #45 (round 3): the new charge shows even while the list is still being read again.
+test('cashier.html: a charge just made stays on screen while GET /orders is still slow', async () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  const code = html.split('<script type="module">')[1].split('</script>')[0].replace(/^import .*$/m, '');
+  const el = () => ({ children: [], dataset: {}, style: {}, textContent: '', set innerHTML(_) { this.children = []; }, append(...c) { this.children.push(...c); }, setAttribute() {}, scrollIntoView() {}, focus() {} });
+  const made = { id: 'o1', concept: 'Café', amount_cents: 3000, list_cents: 3000, status: 'pending', expires_at: Math.floor(Date.now() / 1000) + 300, attempt: 'x', qr_image: 'AAAA' };
+  const ticks = [], els = {}, $ = (id) => (els[id] ??= el()); let slow = null, release = () => {}, orders = [];
+  const fetch = async (url, init = {}) => {
+    const reply = (status, d) => ({ ok: status < 300, status, json: async () => d });
+    if (init.method === 'POST') { slow = new Promise((r) => { release = r; }); return reply(201, made); }
+    if (url === '/api/orders') { await slow; return reply(200, [...orders]); }
+    return reply(200, url === '/api/catalog' ? { version: 0, chargeMode: 'live', items: [{ id: 'cafe', name: 'Café', plural: 'Cafés', priceCents: 3000 }] } : {});
+  };
+  vm.runInContext(code, vm.createContext({
+    ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window: {}, setInterval: (f) => ticks.push(f), document: { getElementById: $, createElement: el, addEventListener() {} },
+    sessionStorage: { getItem: (k) => (k === 'token' ? '1' : null), setItem() {}, removeItem() {} },
+  }));
+  slow = Promise.resolve(); await new Promise((r) => setTimeout(r, 30));
+  $('menu').children[0].onclick();
+  const charging = $('cobrar').onclick(); await new Promise((r) => setTimeout(r, 20)); // POST done, list still on its way
+  ticks[1](); // the one-second repaint
+  assert.equal($('app').dataset.viewing, '1');
+  assert.equal($('detalle').hidden, false);
+  orders.push(made); release(); await charging;
+  assert.equal($('detalle').hidden, false);
+});

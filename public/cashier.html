@@ -2,7 +2,8 @@
 <html lang="es-MX">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1d1a2f">
 <title>Ya Cayó · caja</title>
 <style>:root { --tinta:#1d1a2f; --fg:#1d1a2f; --mut:#5d5873; --bg:#e9e6f2; --line:#d3cde6; --papel:#fff; --ac:#d6246e; --acd:#a8174f; --ok:#0b7a52; --okbg:#e0f5ec; --warn:#8a5a00; --warnbg:#fff1d0; --bad:#a1262b; --badbg:#fde8e8; --info:#33308a; --infobg:#e8e6fb; --mono:ui-monospace,'SF Mono',Menlo,Consolas,monospace; --red:ui-rounded,'SF Pro Rounded',system-ui,-apple-system,sans-serif; }
   * { box-sizing:border-box; }
@@ -36,7 +37,7 @@
   header .rotulo { background:transparent; color:#fff; border-color:#ffffff66; }
   h2 { font:800 1.05rem var(--red); margin:0 0 8px; }
   main { max-width:1000px; margin:0 auto; padding:14px 16px 32px; display:grid; gap:14px; grid-template-columns:1fr; }
-  @media (min-width:860px) { main { grid-template-columns:340px 1fr; align-items:start; } .ancho { grid-column:1 / -1; } #app { grid-column:1; grid-row:2; } #detalle { grid-column:2; grid-row:2; } #red, #login { grid-column:1 / -1; grid-row:1; } .qr { width:260px; } }
+  @media (min-width:860px) { main { grid-template-columns:340px 1fr; align-items:start; } .ancho { grid-column:1 / -1; } #waiting-charges { grid-row:2; } #app { grid-column:1; grid-row:3; } #detalle { grid-column:2; grid-row:3; } #red, #login { grid-column:1 / -1; grid-row:1; } .qr { width:260px; } }
   .card { background:#fff; border:1px solid var(--line); border-radius:14px; padding:14px; }
   .campo { display:block; margin-bottom:10px; } .campo span { display:block; font-size:.85rem; font-weight:600; color:var(--mut); margin-bottom:3px; }
   input { font:inherit; width:100%; padding:10px; border:1.5px solid #8c86a6; border-radius:10px; background:#fff; }
@@ -71,7 +72,7 @@
   .fp { display:grid; grid-template-columns:minmax(0,1fr) 6.5rem 44px; gap:6px; margin-bottom:6px; }
   .demo { display:flex; gap:8px; align-items:flex-start; font-size:.85rem; margin:6px 0 0; } .demo input { width:auto; margin-top:3px; }
   #red { margin:0; } #loginerr { margin-top:0; margin-bottom:10px; }
-  body { padding-bottom:calc(64px + env(safe-area-inset-bottom)); }
+  body { padding-bottom:calc(64px + env(safe-area-inset-bottom)); } body.has-action-bar { padding-bottom:calc(132px + env(safe-area-inset-bottom)); }
   #tabs { position:fixed; left:0; right:0; bottom:0; z-index:5; display:grid; grid-template-columns:repeat(3,1fr); background:#fff; border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom); }
   #tabs button { border:0; border-radius:0; min-height:56px; background:transparent; color:var(--mut); font-size:.95rem; }
   #tabs button[aria-current="page"] { color:var(--ac); box-shadow:inset 0 3px 0 var(--ac); }
@@ -84,7 +85,13 @@
   .aghead { font-weight:700; display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:8px; }
   .otra summary { list-style:none; min-height:44px; display:flex; align-items:center; justify-content:center; border:1.5px solid var(--tinta); border-radius:10px; background:#fff; font-weight:600; cursor:pointer; }
   .otra .sec { margin-top:8px; }
-  #agbtn { width:100%; margin-top:6px; } #mic { width:100%; margin-bottom:6px; }
+  .waiting-charges { display:flex; gap:8px; overflow-x:auto; margin:-4px 0 12px; padding-bottom:2px; } .waiting-charges b { font-family:var(--mono); font-variant-numeric:tabular-nums; }
+  .waiting-charges button { flex:0 0 auto; display:grid; text-align:left; line-height:1.2; border-color:var(--info); background:var(--infobg); } .waiting-charges button[aria-pressed="true"] { box-shadow:inset 0 0 0 2px var(--info); } .waiting-charges small { color:var(--mut); font-weight:600; }
+  #agbtn { width:100%; margin-top:6px; }
+  #action-bar { position:fixed; left:0; right:0; bottom:calc(56px + env(safe-area-inset-bottom)); z-index:5; display:flex; gap:8px; padding:8px 12px; background:#fff; border-top:1px solid var(--line); box-shadow:0 -4px 12px rgba(29,26,47,.08); }
+  #action-bar button { margin:0; width:auto; flex:0 0 auto; } #action-bar #cobrar, #action-bar:has(#cobrar[hidden]) #mic { flex:1; }
+  @media (max-width:859px) { #app[data-viewing="1"] { display:none; } } /* one surface at a time: a charge on screen takes the place of the sale form */
+  .empty-state { margin:8px 0; text-align:center; }
 </style>
 </head>
 <body>
@@ -101,6 +108,7 @@
     <button id="otherAccount" type="button">Usar otra cuenta</button>
   </section>
 
+  <div id="waiting-charges" class="waiting-charges ancho" role="group" aria-label="Cobros en espera de pago" hidden></div>
   <section id="detalle" class="card ticket" hidden aria-label="Cobro seleccionado">
     <div class="cab"><div><b id="resumen"></b><div class="mut" id="resumen2"></div></div><button id="nuevo" type="button">Nueva venta</button></div>
     <div id="estado" class="estado e-info" role="status" aria-live="polite"></div>
@@ -127,8 +135,7 @@
   <section id="app" class="card" hidden>
     <h2>Nueva venta</h2>
     <section class="ag" id="agente">
-      <div class="aghead">Armar la cuenta <span class="rotulo" id="agrot">Por reglas, sin IA</span></div>
-      <button type="button" id="mic" class="p" hidden aria-pressed="false">🎙 Hablar</button>
+      <div class="aghead">¿Qué vas a cobrar? <span class="rotulo" id="agrot">Por reglas, sin IA</span></div>
       <p class="demo" id="micNotice" hidden>Tu navegador procesa la voz (Chrome usa un servicio de Google) y solo escucha mientras ves «Escuchando».</p>
       <input id="agtxt" autocomplete="off" placeholder="O escribe: dos cafés y un pan" aria-label="Qué hay que cobrar">
       <p class="demo" id="aiNotice" hidden>OpenRouter recibe el texto que escribes aquí. No pongas datos personales.</p>
@@ -137,7 +144,6 @@
       <div class="menu" id="menu" aria-label="Menú"></div>
       <div id="agres" class="mut" role="status" aria-live="polite"></div>
     </section>
-    <button class="p" id="cobrar" type="button">Cobrar con CoDi</button>
     <div class="sec" style="margin-top:8px">
       <button id="efectivo" type="button">Efectivo</button>
       <button id="transferencia" type="button">Transferencia</button>
@@ -179,6 +185,10 @@
     <ul class="lista" id="filas"></ul>
   </section>
 </main>
+<div id="action-bar" hidden>
+  <button type="button" id="mic" class="p" hidden aria-pressed="false">🎙 Hablar</button>
+  <button class="p" id="cobrar" type="button" hidden>Cobrar con CoDi</button>
+</div>
 <nav id="tabs" aria-label="Secciones" hidden>
   <button type="button" id="t-checkout">Cobrar</button>
   <button type="button" id="t-reports">Reportes</button>
@@ -192,6 +202,7 @@ let token = ''; try { token = sessionStorage.getItem('token') ?? ''; } catch {}
 // Leaving reloads the page, so nothing of the session stays in memory: orders, drafts, totals or answers still on their way.
 function signedOut(msg) { token = ''; try { sessionStorage.removeItem('token'); sessionStorage.setItem('notice', msg); } catch {} location.reload(); throw new Error(msg); }
 let orders = [], selId = null, voiceOn = true, previous = {};
+let viewing = false; // Cobrar shows one thing at a time: the sale being armed, or the charge just made / picked from «En espera»
 async function api(route, init = {}) {
   const r = await fetch('/api' + route, { ...init, headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json', ...init.headers } })
     .catch(() => { throw new Error('Sin conexión con el servidor. Revisa la señal e inténtalo de nuevo.'); }); // never the browser's «Failed to fetch»
@@ -263,7 +274,7 @@ const ESTADO = {
   Esperando: ['e-info', '⏳ Esperando el pago', 'Una captura de pantalla no cuenta como pago.'],
   Pagado: ['e-ok', '✔ Ya cayó el pago · confirmado por el servidor', 'Cobro confirmado. Listo para la siguiente venta.'],
   Entregado: ['e-ok', '✔ Ya cayó el pago · confirmado por el servidor', 'Venta cerrada.'],
-  'Entregado + duplicado': ['e-warn', '⚠ Posible pago duplicado', 'Hubo un segundo pago del mismo ticket. Devolución: registro manual.'],
+  'Entregado + duplicado': ['e-warn', '⚠ Posible pago duplicado', 'Hubo un segundo pago de la misma cuenta. Devolución: registro manual.'],
   'En caja': ['e-warn', 'Registrado en caja · no verificado', 'No verificado: el servidor no confirma el efectivo ni la transferencia. El QR ya no vale.'],
   'Pago extra': ['e-warn', '⚠ Pago extra · devolver a mano', 'Ya se había cobrado en caja. Devolución: registro manual.'],
   'Monto no coincide': ['e-bad', '✖ Monto no coincide · no está pagado', 'Llegó un pago por otro monto. Devolución: registro manual.'],
@@ -288,14 +299,16 @@ function paintList() {
     const f2 = document.createElement('span'); f2.className = 'f2';
     const m = document.createElement('b'); m.textContent = pesos(o.list_cents ?? o.amount_cents); const ch = document.createElement('span'); ch.className = 'chip ' + ESTADO[n][0]; ch.textContent = n;
     f2.append(m, ch); bt.append(f1, f2);
-    bt.onclick = () => { selId = o.id; paintList(); setTab('checkout'); };
+    bt.onclick = () => { selId = o.id; viewing = true; paintList(); setTab('checkout'); };
     li.append(bt); $('filas').append(li);
   }
 }
 function paintDetail() {
   $('red').hidden = !failed;
   const o = orders.find((x) => x.id === selId);
-  $('detalle').hidden = !o || !token || tab !== 'checkout'; if (!o) return;
+  if (viewing && !o) viewing = false; // the charge left the list (only the latest 20 are listed): give the sale form back
+  paintAction();
+  $('detalle').hidden = !o || !token || tab !== 'checkout' || !viewing; paintWaiting(); if (!o) return;
   const n = label(o), [cls, t, s] = ESTADO[n], texto = failed ? 'No pude consultar al servidor · reintentando' : s, key = cls + t + texto;
   $('resumen').textContent = pesos(o.list_cents ?? o.amount_cents); $('resumen2').textContent = `#${o.id} · ${o.concept}` + (o.list_cents && o.list_cents !== o.amount_cents ? ` · CoDi cobra ${pesos(o.amount_cents)}` : '');
   if ($('estado').dataset.k !== key) { // solo si cambia: evita que el lector de pantalla repita el aviso cada segundo
@@ -312,6 +325,29 @@ function paintDetail() {
   $('pista').hidden = !esp; $('barra').style.width = esp ? Math.min(100, remaining / 3.6) + '%' : '0%'; // 360 s = vigencia mínima del QR
   $('conciliar').hidden = !(n === 'Esperando' || n === 'Vencido' || n === 'Pago tardío');
   $('porCaja').hidden = o.status !== 'pending' || !!o.manual_method || o.attempt.startsWith('wc-') || failed;
+}
+// Bottom bar: the mic, and «Cobrar $X con CoDi» once there is a sale. It leaves while a charge is on screen.
+function paintAction() {
+  $('app').dataset.viewing = viewing ? '1' : ''; const lines = ticketLines().length, show = !!token && tab === 'checkout' && !viewing;
+  $('cobrar').hidden = !lines; $('cobrar').textContent = lines ? `Cobrar ${pesos(listCents())} con CoDi` : 'Cobrar con CoDi';
+  $('action-bar').hidden = !show || !!($('mic').hidden && !lines); document.body?.classList.toggle('has-action-bar', !$('action-bar').hidden);
+}
+// «En espera»: every live QR stays one tap away while the next sale is armed. Counts down from the server's expiry.
+let waitSig = '';
+function paintWaiting() {
+  const box = $('waiting-charges'), now = Math.floor(Date.now() / 1000), live = token && !failed ? orders.filter((o) => label(o) === 'Esperando' && o.expires_at > now) : [];
+  box.hidden = !live.length || tab !== 'checkout';
+  const sig = JSON.stringify([viewing && selId, live.map((o) => o.id)]);
+  if (sig !== waitSig) {
+    waitSig = sig; box.innerHTML = '';
+    for (const o of live) {
+      const bt = document.createElement('button'); bt.type = 'button'; bt.dataset.id = o.id; bt.setAttribute('aria-pressed', viewing && o.id === selId);
+      const a = document.createElement('b'); a.textContent = pesos(o.list_cents ?? o.amount_cents); const s = document.createElement('small');
+      bt.append(a, s); bt.onclick = () => { if (flowOn) stopVoice(); touch(); selId = o.id; viewing = true; paintList(); paintDetail(); $('detalle').scrollIntoView({ block: 'start' }); };
+      box.append(bt);
+    }
+  }
+  for (const bt of box.children ?? []) { const o = live.find((x) => String(x.id) === bt.dataset.id), left = o ? o.expires_at - now : 0; bt.children[1].textContent = 'QR · ' + String(Math.floor(left / 60)).padStart(2, '0') + ':' + String(left % 60).padStart(2, '0'); }
 }
 let busy = false; // una consulta a la vez: evita que una respuesta lenta pise a otra más nueva
 async function refresh() {
@@ -343,7 +379,7 @@ async function create(method, manual = false) {
     body.attempt = manualSale;
   } else {
     body = { lines: ticketLines(), method, catalogVersion };
-    if (!body.lines.length) { $('err').textContent = 'Agrega productos al ticket o usa el cobro manual.'; return; }
+    if (!body.lines.length) { $('err').textContent = 'Agrega productos a la cuenta o usa «Otro monto».'; return; }
     body.attempt = sale ??= crypto.randomUUID(); saveCart();
   }
   for (const b of ACTION_BUTTONS) $(b).disabled = true;
@@ -351,18 +387,20 @@ async function create(method, manual = false) {
     const o = await api('/orders', { method: 'POST', body: JSON.stringify(body) });
     if (manual) manualOf = ''; else clearTicket();
     if (o.recorded) $('ok').textContent = `Registrado en ${METHOD[o.method]} · no verificado.`;
-    else selId = o.id;
+    else { if (!orders.some((x) => x.id === o.id)) orders = [o, ...orders]; selId = o.id; viewing = true; } // the answer is the whole order: shown before the list is read again
     await refresh();
     if (!o.recorded) $('detalle').scrollIntoView({ block: 'start' }); // el QR es lo siguiente que el cajero necesita
   } catch (e) {
     $('err').textContent = e.message;
     if (e.code === 'catalog_changed') await loadCatalog().catch(() => {});
-    if (e.code === 'has_qr') { selId = e.orderId; paintList(); paintDetail(); $('detalle').scrollIntoView({ block: 'start' }); }
+    if (e.code === 'has_qr') { selId = e.orderId; viewing = true; paintList(); paintDetail(); $('detalle').scrollIntoView({ block: 'start' }); }
   } finally { for (const b of ACTION_BUTTONS) $(b).disabled = false; gate(); }
 }
-$('cobrar').onclick = () => create('codi');
-$('efectivo').onclick = () => create('cash');
-$('transferencia').onclick = () => create('transfer');
+// A charge made by hand takes over from the voice: the mic stops and a proposal still on its way no longer applies.
+const byHand = (f) => () => { if (flowOn) stopVoice(); touch(); return f(); };
+$('cobrar').onclick = byHand(() => create('codi'));
+$('efectivo').onclick = byHand(() => create('cash'));
+$('transferencia').onclick = byHand(() => create('transfer'));
 // The payer of a live QR pays at the counter after all: confirmed on screen, because the QR stops counting.
 const collect = (method) => async () => {
   const o = orders.find((x) => x.id === selId);
@@ -405,7 +443,7 @@ async function paintDay() {
   } catch (e) { box.textContent = e.message; }
 }
 $('actualizarCorte').onclick = paintDay;
-$('chargeManual').onclick = () => create('codi', true);
+$('chargeManual').onclick = byHand(() => create('codi', true));
 $('conciliar').onclick = async () => { const b = $('conciliar'); $('errd').textContent = ''; b.disabled = true; try { await api(`/orders/${selId}/reconcile`, { method: 'POST' }); } catch (e) { $('errd').textContent = e.message; } await refresh(); b.disabled = false; };
 // Share the payer link: the phone's share sheet, or the clipboard.
 $('compartir').onclick = async () => {
@@ -413,7 +451,7 @@ $('compartir').onclick = async () => {
   const url = location.origin + '/pay/' + o.token; $('info').textContent = '';
   try { if (navigator.share) await navigator.share({ url, title: 'Pago · Ya Cayó' }); else { await navigator.clipboard.writeText(url); $('info').textContent = 'Enlace copiado.'; } } catch {}
 };
-$('nuevo').onclick = () => { $('app').scrollIntoView({ block: 'start' }); $('agtxt').focus({ preventScroll: true }); };
+$('nuevo').onclick = () => { viewing = false; paintDetail(); $('app').scrollIntoView({ block: 'start' }); $('agtxt').focus({ preventScroll: true }); };
 $('voz').onclick = () => { voiceOn = !voiceOn; $('voz').setAttribute('aria-pressed', voiceOn); $('voz').textContent = voiceOn ? '🔊' : '🔇'; if (voiceOn) speak('Avisos con sonido activados'); };
 let wl; async function keepAwake() { try { wl = await navigator.wakeLock?.request('screen'); } catch {} }
 document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && token && keepAwake());
@@ -437,7 +475,7 @@ let proposed = false; // the ticket came from a proposal: editing it invalidates
 const touch = () => { ver++; };
 const edit = () => {
   ver++; edited = true;
-  if (proposed && !blocked) { blocked = true; doubts = ['Cambiaste la propuesta: revisa el ticket y confírmalo antes de cobrar.']; }
+  if (proposed && !blocked) { blocked = true; doubts = ['Cambiaste la propuesta: revisa la cuenta y confírmala antes de cobrar.']; }
 };
 function paintLabel() {
   const base = notice || (agentInfo.ai ? 'Con IA (respaldo por reglas)' : 'Por reglas, sin IA');
@@ -461,7 +499,8 @@ function mergeLines(cur, p, sign, nameOf) {
 }
 function paintAgent() {
   saveCart();
-  const sel = catalog.filter((i) => qty[i.id] > 0), total = listCents();
+  const sel = catalog.filter((i) => qty[i.id] > 0), total = listCents(); paintAction();
+  if (sel.length && viewing) { viewing = false; paintDetail(); } // arming a sale takes the screen from the previous charge
   $('menu').innerHTML = '';
   for (const i of catalog) { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', 'Agregar ' + i.name); const a = document.createElement('span'); a.textContent = (qty[i.id] ? qty[i.id] + '× ' : '') + i.name; const c = document.createElement('b'); c.textContent = pesos(i.priceCents); b.append(a, c); b.onclick = () => { pending = null; edit(); qty[i.id] = Math.min((qty[i.id] || 0) + 1, 20); paintAgent(); }; $('menu').append(b); }
   const r = $('agres'); r.innerHTML = ''; paintLabel(); gate();
@@ -469,7 +508,7 @@ function paintAgent() {
     const box = document.createElement('div'); box.className = 'doubts';
     const h = document.createElement('b'); h.textContent = 'Revisa antes de cobrar:'; box.append(h);
     const ud = document.createElement('ul'); for (const d of doubts) { const li = document.createElement('li'); li.textContent = d; ud.append(li); } box.append(ud);
-    const ok = document.createElement('button'); ok.type = 'button'; ok.textContent = 'Confirmar ticket'; ok.onclick = () => { touch(); blocked = false; doubts = []; paintAgent(); };
+    const ok = document.createElement('button'); ok.type = 'button'; ok.textContent = 'Ya lo revisé'; ok.onclick = () => { touch(); blocked = false; doubts = []; paintAgent(); };
     box.append(ok); r.append(box);
   }
   if (pending) {
@@ -479,7 +518,7 @@ function paintAgent() {
     const no = document.createElement('button'); no.type = 'button'; no.textContent = 'Descartar'; no.onclick = () => { touch(); pending = null; paintAgent(); };
     box.append(no); r.append(box);
   }
-  if (!sel.length) return;
+  if (!sel.length) { if (!blocked && !pending) r.append(el('p', $('mic').hidden ? 'Toca un producto o escribe lo que vendes.' : 'Di lo que vendes, por ejemplo «dos cafés y un pan», o toca un producto.', 'mut empty-state')); return; }
   const ul = document.createElement('ul');
   for (const i of sel) {
     const li = document.createElement('li'); const t = document.createElement('span'); t.textContent = `${qty[i.id]} ${(qty[i.id] > 1 ? i.plural : i.name).toLowerCase()} · ${pesos(qty[i.id] * i.priceCents)} `;
@@ -487,9 +526,10 @@ function paintAgent() {
     decreaseButton.onclick = () => { pending = null; edit(); qty[i.id] -= 1; paintAgent(); };
     li.append(t, decreaseButton); ul.append(li);
   }
-  const d = document.createElement('div'); d.style.fontWeight = '700'; d.style.margin = '6px 0'; d.textContent = `Total: ${pesos(total)}` + (chargeMode === 'live' || total === 1 ? '' : ' · en prueba CoDi cobra $0.01');
+  const d = document.createElement('div'); d.className = 'total'; d.textContent = pesos(total);
+  const testNote = el('div', chargeMode === 'live' || total === 1 ? '' : 'En prueba, CoDi cobra $0.01.', 'mut');
   const lim = document.createElement('button'); lim.type = 'button'; lim.textContent = 'Vaciar'; lim.onclick = clearTicket;
-  r.append(ul, d, lim);
+  r.append(ul, d, testNote, lim);
 }
 const clearTicket = () => { touch(); sale = null; qty = {}; pending = null; blocked = false; doubts = []; notice = ''; edited = false; proposed = false; $('agentStatus').textContent = ''; paintAgent(); };
 // Catalog editor: a draft of its own; the server validates and is the only one that stores it.
@@ -647,7 +687,7 @@ async function proposeText(text) {
     else for (const part of parts) { // in order, on a copy of the account: all of the parts or none
       const say = parseIntent(part, 'edit');
       p = await api('/agent', { method: 'POST', body: JSON.stringify({ text: say.text }) });
-      if (mine !== ver) { $('agentStatus').textContent = 'Se descartó la propuesta: el ticket cambió mientras se pensaba. Vuelve a proponer si la quieres.'; return null; }
+      if (mine !== ver) { $('agentStatus').textContent = 'Se descartó la propuesta: la cuenta cambió mientras se pensaba. Vuelve a proponer si la quieres.'; return null; }
       m = mergeLines(m.next, p, say.kind === 'remove' ? -1 : 1, nameOf);
       if (m.pending) { if (parts.length > 1) m.pending.title = 'No cambié nada'; break; }
     }
@@ -703,9 +743,9 @@ async function voiceFlow() {
   for (let n = 0; ; n++) {
     $('agtxt').value = text; p = await proposeText(text);
     if (cancelled) return;
-    if (!p) return end('No pude armar el ticket. Corrígelo con los botones.');
+    if (!p) return end('No pude armar la cuenta. Corrígela con los botones.');
     if (!pending && p.lines.length) break;
-    if (n >= 1) return end('Sigo con dudas. Corrige el ticket con los botones.');
+    if (n >= 1) return end('Sigo con dudas. Corrige la cuenta con los botones.');
     const r = await ask((pending?.doubts[0] ?? 'No entendí qué pedir') + '. Repite el pedido.', 'order', 10000, 1);
     if (r?.kind === 'long') return end('El pedido es muy largo. Escríbelo con el teclado.');
     if (!r || r.kind !== 'text') return end('Cancelado.');
@@ -715,7 +755,7 @@ async function voiceFlow() {
   const more = () => spokenTotal(listCents()) + '. ¿Algo más o cómo paga?';
   let v0, m, next = null;
   for (let n = 0; ; n++) {
-    if (blocked) return end('Hay dudas: revisa el ticket.');
+    if (blocked) return end('Hay dudas: revisa la cuenta.');
     if (n >= 15) return end('Sigue en la pantalla: elige cómo paga.');
     v0 = ver; m = await ask(next ?? more(), 'next', 10000, 2, 'Dime qué más, o cómo paga: CoDi, efectivo o transferencia.');
     if (cancelled) return;
@@ -723,12 +763,12 @@ async function voiceFlow() {
     if (m.kind === 'mixed') { next = 'No entendí: di el método o «quita…».'; continue; }
     if (m.kind === 'long') { next = LONG; continue; }
     if (m.kind === 'text') {
-      $('agtxt').value = m.text; if (!(await proposeText(m.text))) return end('No pude armar el ticket. Corrígelo con los botones.');
+      $('agtxt').value = m.text; if (!(await proposeText(m.text))) return end('No pude armar la cuenta. Corrígela con los botones.');
       if (cancelled) return;
       next = pending ? `${pending.title}. ${pending.doubts[0] ?? ''}. Repítelo, o toca Descartar.` : null;
       continue;
     }
-    if (pending) return end('Hay dudas: revisa el ticket.');
+    if (pending) return end('Hay dudas: revisa la cuenta.');
     if (m.kind === 'done') { v0 = ver; m = await ask(spokenTotal(listCents()) + '. ¿Cómo paga?', 'method', 10000, 2, 'Dime: CoDi, efectivo o transferencia.'); }
     break;
   }
@@ -737,9 +777,9 @@ async function voiceFlow() {
   let added = false;
   const addBeside = async () => {
     if (m?.kind !== 'method' || !m.text) return true;
-    $('agtxt').value = m.text; if (!(await proposeText(m.text))) { await end('No pude armar el ticket. Corrígelo con los botones.'); return false; }
+    $('agtxt').value = m.text; if (!(await proposeText(m.text))) { await end('No pude armar la cuenta. Corrígela con los botones.'); return false; }
     if (cancelled) return false;
-    if (pending || blocked) { await end('Hay dudas: revisa el ticket.'); return false; }
+    if (pending || blocked) { await end('Hay dudas: revisa la cuenta.'); return false; }
     v0 = ver; added = true; m = { kind: 'method', method: m.method }; return true;
   };
   if (!(await addBeside())) return;
@@ -761,7 +801,7 @@ async function voiceFlow() {
   return end(`Registrado en ${cm === 'cash' ? 'efectivo' : 'transferencia'}, sin verificar.`);
 }
 if (SR && 'speechSynthesis' in window) {
-  $('mic').hidden = false; $('micNotice').hidden = false;
+  $('mic').hidden = false; $('micNotice').hidden = false; paintAction();
   $('mic').onclick = async () => {
     if (flowOn) return stopVoice();
     flowOn = true; cancelled = false; $('mic').setAttribute('aria-pressed', 'true'); $('mic').textContent = '⏹ Detener';
