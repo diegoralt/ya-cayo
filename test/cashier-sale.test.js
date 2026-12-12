@@ -331,6 +331,10 @@ test('cashier.html H3: final-only decisions, live transcript, mic errors, held p
   const fixed = await run(['un café', 'efectivo', { interim: 'un café', final: 'dos cafés' }, ]);
   assert.deepEqual(fixed.seen.slice(-2), ['🎙 Escuchando: «un café»', '🎙 Escuchando: «dos cafés»']);
   assert.deepEqual((await run([{ final: 'dos cafés' }])).seen, ['🎙 Escuchando: «dos cafés»']); // a final that comes alone is shown too
+  // A reading's 15 s guard must not fire after it ended: it would switch off the ring of the state that follows.
+  const timers = [];
+  const guard = await run(['un café'], { onReady: (c) => { const real = c.setTimeout; c.setTimeout = (f, ms) => { const x = real(f, ms); if (ms > 1000) timers.push([f, x]); return x; }; c.clearTimeout = (x) => { const i = timers.findIndex((y) => y[1] === x); if (i >= 0) timers.splice(i, 1); clearTimeout(x); }; } });
+  assert.equal(timers.filter(([f]) => /res\(false\)/.test(String(f))).length, 0); // every guard was cleared when its reading ended
   // Any reading that ends (the catalog flow also uses say) leaves no «speaking» ring behind.
   const after = await run(['un café', 'efectivo', 'confirmo']);
   await vm.runInContext("say('Guardado.')", after.ctx);

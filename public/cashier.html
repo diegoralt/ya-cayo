@@ -710,8 +710,9 @@ let recog = null, cancelled = false, flowOn = false;
 // utterance ended; an error, an exception or the 15 s timeout resolve false.
 const ring = (s) => { if (s) $('mic').dataset.state = s; else delete $('mic').dataset.state; }; // static ring per state: listening | thinking | speaking | ''
 const say = (txt) => new Promise((resolve) => {
-  const res = (v) => { ring(''); resolve(v); }; // the ring is off whenever a reading ends, whichever flow asked for it
-  try { const u = Object.assign(new SpeechSynthesisUtterance(txt), { lang: 'es-MX' }); u.onend = () => res(true); u.onerror = () => res(false); speechSynthesis.speak(u); ring('speaking'); setTimeout(() => res(false), 15000 + txt.length * 100); } catch { res(false); }
+  let timer, over = false;
+  const res = (v) => { if (over) return; over = true; clearTimeout(timer); ring(''); resolve(v); }; // the ring is off whenever a reading ends, whichever flow asked for it
+  try { const u = Object.assign(new SpeechSynthesisUtterance(txt), { lang: 'es-MX' }); u.onend = () => res(true); u.onerror = () => res(false); speechSynthesis.speak(u); ring('speaking'); timer = setTimeout(() => res(false), 15000 + txt.length * 100); } catch { res(false); }
 });
 // The prompts of the flow (above all the total and «¿Confirmo…?») must be heard: if one was not spoken, the flow stops
 // before listening, so nothing is confirmed by voice (Codex, pre-push review of PR #19).
