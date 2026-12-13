@@ -509,3 +509,21 @@ test('leaving while an image load is active restarts it on return', async () => 
   view.$('qr').onload();
   assert.equal(view.$('qr').hidden, false);
 });
+
+test('photo button unlocks only after both save and photo finish', async () => {
+for (const photoFirst of [true, false]) {
+let releaseSave;
+const view=await cashierPage({send:async (url,init)=>{if(url==='/api/catalog'&&init.method==='PUT')return new Promise(resolve=>{releaseSave=()=>resolve({code:200,body:{}});});}});
+await view.run('editCatalog()');
+view.run('globalThis.createImageBitmap = () => new Promise((resolve,reject) => globalThis.finishPhoto = () => reject(new Error("invalid photo")))');
+view.$('foto').files=[{}];
+const photo=view.$('foto').onchange();
+await new Promise(setImmediate);
+assert.equal(view.$('fotoBtn').disabled,true);
+const saving=view.run('saveCatalog()');
+await new Promise(setImmediate);
+if(photoFirst){view.run('finishPhoto()');await photo;assert.equal(view.$('fotoBtn').disabled,true);releaseSave();await saving;}
+else {releaseSave();await saving;assert.equal(view.$('fotoBtn').disabled,true);view.run('finishPhoto()');await photo;}
+assert.equal(view.$('fotoBtn').disabled,false);
+}
+});

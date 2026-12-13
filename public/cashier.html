@@ -1076,6 +1076,7 @@ $('catSave').onclick = async () => {
   } finally { catSaving = false; paintCatalogEditor(); paintCat(); gate(); paintAgent(); }
 };
 let editorRevision = 0, catalogReloadOwner = null;
+let photoReading = false;
 
 function catalogFeedback(text) {
     const node = $('catalogNotice');
@@ -1092,6 +1093,7 @@ function paintCatalogEditor() {
     $('guardarCatalogo').disabled = open || catSaving;
     $('guardarCatalogo').textContent = catSaving ? 'Guardando productos…' : catStale ? 'Reintentar carga' : fromPhoto ? 'Revisar y guardar' : 'Guardar productos';
     $('catalogFields').disabled = catSaving || catStale;
+    $('fotoBtn').disabled = photoReading || catSaving || catStale;
 }
 
 async function reloadCatalogAfterSave() {
@@ -1234,10 +1236,10 @@ $('foto').onchange = async () => {
   if (!file) return;
 
   // Initial guard check
-  if (catSaving || catStale) return;
+  if (catSaving || catStale || photoReading) return;
 
   const mine = ++editorRevision;
-  $('fotoBtn').disabled = true;
+  photoReading = true; paintCatalogEditor();
   $('resumenCambios').textContent = 'Leyendo la foto…';
 
   try {
@@ -1267,7 +1269,7 @@ $('foto').onchange = async () => {
     }
   } finally {
     // Final state update
-    $('fotoBtn').disabled = catSaving || catStale;
+    photoReading = false; paintCatalogEditor();
   }
 };
 $('agregarProducto').onclick = () => { if (catSaving || catStale) return; dirty = true; editorRevision++; catalogFeedback(''); addRow(); $('filasCatalogo').lastChild.firstChild.focus(); };
