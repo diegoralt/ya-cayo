@@ -13,7 +13,7 @@ test('cashier.html: proposals come from POST /api/agent; no rules engine left in
 
 test('cashier.html issues /pay/ links (not the old /pagar/ ones)', () => {
   const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
-  assert.match(html, /location\.origin \+ '\/pay\/' \+ o\.token/);
+  assert.match(html, /location\.origin \+ '\/pay\/' \+ order\.token/);
   assert.doesNotMatch(html, /\/pagar\//);
 });
 
@@ -40,7 +40,7 @@ test('cashier.html: editing a complete proposal blocks «Cobrar» until it is co
   // Runs the page's own ticket state and gate in a sandbox with stub buttons.
   const code = html.slice(html.indexOf('let agentInfo'), html.indexOf('function paintAgent'));
   const els = {}, $ = (id) => (els[id] ??= { disabled: false, textContent: '' });
-  const run = (src) => vm.runInContext(src, ctx), ctx = vm.createContext({ $ });
+  const run = (src) => vm.runInContext(src, ctx), ctx = vm.createContext({ creating: false, $ });
   run(code + ';globalThis.s = { edit, gate, set: (v) => { proposed = v.proposed; blocked = v.blocked; doubts = v.doubts; }, get blocked() { return blocked; }, get doubts() { return doubts; } };');
   run('s.set({ proposed: true, blocked: false, doubts: [] }); s.gate();');
   assert.equal($('cobrar').disabled, false); // a complete proposal can be charged
@@ -71,7 +71,7 @@ test('cashier.html: a menu photo only fills the draft: updates known names, adds
   const code = html.slice(html.indexOf('const plain'), html.indexOf("$('fotoBtn').onclick"));
   const row = (name, price) => ({ children: [{ value: name }, { value: price }], dataset: {} });
   const rows = [row('Café', '30'), row('Jugo', '25')], box = { children: rows, get lastChild() { return rows.at(-1); } }, note = {};
-  const ctx = vm.createContext({ $: (id) => (id === 'filasCatalogo' ? box : note), addRow: (p) => rows.push(row(p.name, p.priceCents ?? '')), dirty: false });
+  const ctx = vm.createContext({ editorRevision: 0, catSaving: false, catStale: false, catalogFeedback() {}, paintCatalogEditor() {}, creating: false, $: (id) => (id === 'filasCatalogo' ? box : note), addRow: (p) => rows.push(row(p.name, p.priceCents ?? '')), dirty: false });
   vm.runInContext(code, ctx);
   ctx.fillFromPhoto([{ name: 'cafe', priceCents: 2800 }, { name: 'Jugo', priceCents: null }, { name: 'Torta', priceCents: null }]);
   assert.deepEqual(rows.map((r) => [r.children[0].value, r.children[1].value]), [['Café', '28.00'], ['Jugo', '25'], ['Torta', '']]);
@@ -86,7 +86,7 @@ test('cashier.html: what the rules do not understand goes to the AI, fills the d
   let meanwhile = () => {};
   const ctx = vm.createContext({
     $: (id) => (id === 'filasCatalogo' ? { children: rows } : note), pesos: (c) => '$' + (c / 100).toFixed(2), agentInfo: { ai: true }, cancelled: false,
-    speak() {}, dirty: false, parseCatalogCommand: () => ({ error: 'No cambié nada.' }),
+    editorRevision: 0, catSaving: false, catStale: false, catalogFeedback() {}, paintCatalogEditor() {}, speak() {}, dirty: false, parseCatalogCommand: () => ({ error: 'No cambié nada.' }),
     api: async (route, init) => { sent.push([route, JSON.parse(init.body)]); meanwhile(); return { changes: [{ index: 0, priceCents: 3500 }] }; },
   });
   vm.runInContext(code, ctx);
@@ -107,7 +107,7 @@ test('cashier.html: saving by voice reads every change and needs the exact phras
     const els = rows.map(([id, name, price]) => ({ children: [{ value: name }, { value: price }], dataset: { id } })), out = { said: [], saved: 0 }, texts = {};
     const ctx = vm.createContext({
       $: (id) => (id === 'filasCatalogo' ? { children: els } : (texts[id] ??= {})), pesos: (c) => '$' + (c / 100).toFixed(2), parseIntent, spokenTotal, cancelled: false, Date,
-      catalog: [{ id: 'cafe', name: 'Café', priceCents: 3000 }, { id: 'jugo', name: 'Jugo', priceCents: 2500 }], ticketLines: () => [],
+      catalogLoaded: true, catalog: [{ id: 'cafe', name: 'Café', priceCents: 3000 }, { id: 'jugo', name: 'Jugo', priceCents: 2500 }], ticketLines: () => [],
       say: async (t) => { out.said.push(t); return true; }, sayOrStop: async (t) => { out.said.push(t); },
       listen: async () => { meanwhile?.(els); return heard; }, saveCatalog: async () => { out.saved++; return true; },
     });
@@ -145,7 +145,7 @@ test('cashier.html: after a menu photo the first «Guardar» only asks to check 
   const code = html.slice(html.indexOf("$('guardarCatalogo').onclick"), html.indexOf('// Asks the server what'));
   const els = {}, $ = (id) => (els[id] ??= {});
   let saved = 0;
-  const ctx = vm.createContext({ $, fromPhoto: true, saveCatalog: () => { saved++; } });
+  const ctx = vm.createContext({ creating: false, $, fromPhoto: true, saveCatalog: () => { saved++; } });
   vm.runInContext(code, ctx);
   $('guardarCatalogo').onclick();
   assert.equal(saved, 0);
@@ -164,7 +164,7 @@ test('cashier.html: a phrase that takes out and adds applies every part or none 
     if (id === 'pan' && second === 'fail') throw new Error('Sin conexión');
     return id === 'pan' && second === 'doubt' ? { lines: [], incomplete: true, doubts: ['no reconocí'] } : { lines: [{ id, qty: 1 }], incomplete: false, doubts: [] };
   };
-  const ctx = vm.createContext({ $, api, parseIntent, splitEdits, catalog: [{ id: 'cafe', name: 'Café' }, { id: 'pan', name: 'Pan' }], paintAgent() {} });
+  const ctx = vm.createContext({ creating: false, $, api, parseIntent, splitEdits, catalogLoaded: true, catalog: [{ id: 'cafe', name: 'Café' }, { id: 'pan', name: 'Pan' }], paintAgent() {} });
   const run = (src) => vm.runInContext(src, ctx);
   run('let qty, ver = 0, proposed = false, notice;' + cut('let doubts = [], blocked', 'function paintAgent') + cut('async function proposeText', "$('agbtn').onclick"));
   const say = async (answer) => { second = answer; await run('qty = { cafe: 2, pan: 1 }; pending = null; proposeText("quita un café y agrega un pan")'); run('gate()'); return run('JSON.stringify(qty)'); };
@@ -183,9 +183,9 @@ test('cashier.html: losing the server disables the four charge buttons until it 
   const els = {}, $ = (id) => (els[id] ??= { disabled: false });
   let online = true;
   const fetch = async () => { if (!online) throw new TypeError('Failed to fetch'); return { ok: true, status: 200, json: async () => [] }; };
-  const ctx = vm.createContext({ $, fetch, catalog: [{}], paintList() {}, paintDetail() {} });
+  const ctx = vm.createContext({ creating: false, $, fetch, catalogLoaded: true, catalog: [{}], paintList() {}, paintDetail() {} });
   const run = (src) => vm.runInContext(src, ctx);
-  run("let token = '1', orders = [], selId = null, previous = {};" + cut('async function api(', '// Three tabs') + cut('let doubts = [], blocked', 'function paintAgent') + cut('let busy = false', '// The sale id stays'));
+  run("let token = '1', orders = [], selId = null, previous = {}, pinnedOrder = null, orderReadVersion = 0;" + cut('function findOrder(', 'function replaceOrder(') + cut('function mergeOrderViews(', 'async function openOrder') + cut('async function api(', '// Three tabs') + cut('let doubts = [], blocked', 'function paintAgent') + cut('let busy = false', '// The sale id stays'));
   const off = () => ['cobrar', 'efectivo', 'transferencia', 'chargeManual'].map((id) => $(id).disabled);
   online = false; await run('refresh()');
   assert.deepEqual(off(), [true, true, true, true]);

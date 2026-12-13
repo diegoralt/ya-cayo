@@ -122,12 +122,15 @@ def _cashier(db, order_id, o=None):
     o: the order as already read (listing item), to skip re-reading it."""
     now = now_sec()
     v = order_view(db, order_id, now, o=o)
-    if v and _live(v, now):
-        v["qr_image"] = qr_image(db, v.get("qr_id"))
+    if v:
+        v["checking"] = False
+        if _live(v, now) and not v.get("manual_method") and not any([v.get("late"), v.get("invalid"), v.get("duplicate"), v.get("extra")]):
+            v["checking"] = bool(db.get(f"PENDREC#{v['id']}"))
+            if not v.get("checking"):
+                v["qr_image"] = qr_image(db, v.get("qr_id"))
     if v and db.prefix:  # the shared link names its merchant; the stored TOKEN# key does not
         v["token"] = f"{db.prefix[2:-1]}.{v['token']}"
     return v and {**v, "transactions": len(v["transactions"])}
-
 
 def _public(v, holder):
     """What the payer sees: no transactions or internal ids. Collected at the counter: no QR left to pay."""
@@ -265,7 +268,7 @@ def make_handler(db, pey, secret, holder="[titular por declarar]", fee=0.03, cha
             r = agent.edit_catalog(text, rows, remaining)
             return _resp({None: 200, "unclear": 422, "unavailable": 503}[r.get("code")], r)
         if method == "GET" and path == "/api/orders":
-            # Capacity (10 RCU/WCU provisioned, polled every 2 s; budget in backend/tests/test_capacity.py): an eventually
+            # Capacity (10 RCU/WCU provisioned, polled every 3 s; budget in backend/tests/test_capacity.py): an eventually
             # consistent listing of what is shown, and reconciliation only of pending charges live or just expired (each
             # candidate costs a lease write even when taken). Older ones inside the 30-min window go to the sweep.
             now = now_sec()
