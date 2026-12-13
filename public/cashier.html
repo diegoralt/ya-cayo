@@ -637,6 +637,7 @@ function paintDetail() {
   const esp = n === 'Esperando';
   const img = esp && o.qr_image ? (o.qr_image.startsWith('data:') ? o.qr_image : 'data:image/png;base64,' + o.qr_image) : null;
   const qr = $('qr'), qrNotice = $('qrNotice'), reloadQr = $('reloadQr');
+  if (!img && qrLoading.has(o.id)) qrNeedsReload.add(o.id);
   const showQr = !!img && !qrFailures.has(o.id);
   qr.hidden = !showQr;
 

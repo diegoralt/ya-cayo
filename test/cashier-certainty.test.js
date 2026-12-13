@@ -547,3 +547,32 @@ test('reopening a historic charge fetches its newer confirmed state', async () =
   assert.equal(view.$('sello').hidden, false);
   assert.match(view.$('estado').textContent, /confirmado/i);
 });
+
+test('QR retry resumes after an uncertain polling response', async () => {
+  const order = orderFixture(1, { qr_image: 'AAAA' });
+  const options = { orders: [order], send: async url => { if (url === '/api/orders/1') return { code: 200, body: order }; } };
+  const view = await cashierPage(options);
+  await view.run('openOrder(1)');
+  let writes = 0;
+
+  Object.defineProperty(view.$('qr'), 'src', { set() { writes++; }, get() { return view.$('qr').dataset.s; } });
+  view.$('qr').onerror();
+  await view.$('reloadQr').onclick();
+  assert.equal(writes, 1);
+
+  options.orders = [{ ...order, checking: true, qr_image: null }];
+  await view.refresh();
+  assert.equal(view.$('qr').hidden, true);
+
+  view.$('qr').onload();
+  options.orders = [order];
+  await view.refresh();
+  assert.equal(writes, 2);
+  assert.equal(view.$('qr').hidden, true);
+
+  view.$('qr').onload();
+  assert.equal(view.$('qr').hidden, false);
+  assert.equal(view.$('reloadQr').hidden, true);
+
+  assert.equal(view.requests.filter(r => r.method === 'POST').length, 0);
+});
