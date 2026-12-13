@@ -371,9 +371,16 @@ async function openOrder(id) {
     $('navigationNotice').textContent = `Consultando cobro #${id}…`;
 
     try {
-        const order = findOrder(id) ?? await api('/orders/' + id);
+        const recent = orders.find(x => x.id === id);
+        const startedAt = orderReadVersion;
+        const order = recent ?? await api('/orders/' + id);
         if (mine !== orderNavigation) return;
-        if (!orders.some(x => x.id === id)) pinnedOrder = order;
+        if (order.id !== id) throw new Error('Order ID mismatch');
+        if (!recent) {
+          if (pinnedOrder?.id === id) applyOrderObservation(id, order, startedAt);
+          else pinnedOrder = order;
+          orderReadVersion++;
+        }
         selId = id;
         viewing = true;
         $('navigationNotice').hidden = true;

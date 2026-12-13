@@ -527,3 +527,23 @@ else {releaseSave();await saving;assert.equal(view.$('fotoBtn').disabled,true);v
 assert.equal(view.$('fotoBtn').disabled,false);
 }
 });
+
+test('reopening a historic charge fetches its newer confirmed state', async () => {
+  let historic = orderFixture(99, { invalid: true, ver: 1 });
+  let calls = 0;
+  const view = await cashierPage({
+    send: async (url) => {
+      if (url === '/api/orders/99') {
+        calls++;
+        return { code: 200, body: historic };
+      }
+    }
+  });
+  await view.run('openOrder(99)');
+  assert.match(view.$('estado').textContent, /importe|monto/i);
+  historic = orderFixture(99, { status: 'paid', invalid: true, ver: 2 });
+  await view.run('openOrder(99)');
+  assert.equal(calls, 2);
+  assert.equal(view.$('sello').hidden, false);
+  assert.match(view.$('estado').textContent, /confirmado/i);
+});
