@@ -21,7 +21,7 @@ El servidor de captura se apaga y se cierra la pestaña propia después de compr
 
 ## Verificación automática
 
-`sh ~/.claude/bin/verify`: correcto; 98 pruebas JavaScript, 163 de backend, 19 de infraestructura, PHP y síntesis CDK. `git diff --check`: correcto. `sh scripts/secrets-sweep.sh`: sin hallazgos en árbol e historial; ejecutado con el archivo local existente mediante enlace temporal exclusivo para el barrido automático autorizado, retirado al terminar. No se abrieron manualmente archivos de entorno ni se mostraron valores.
+`sh ~/.claude/bin/verify`: correcto; 101 pruebas JavaScript, 164 de backend, 19 de infraestructura, PHP y síntesis CDK. `git diff --check`: correcto. `sh scripts/secrets-sweep.sh`: sin hallazgos en árbol e historial; ejecutado con el archivo local existente mediante enlace temporal exclusivo para el barrido automático autorizado, retirado al terminar. No se abrieron manualmente archivos de entorno ni se mostraron valores.
 
 ## Regresiones de la primera revisión
 
@@ -30,3 +30,9 @@ Se aceptaron el P1 y ambos P2 de `review-h1b-round1-codex.md`. La regresión con
 Los otros dos casos comprueban la carga del mismo PNG y una lectura de catálogo antigua que llega después del guardado. Se ejecutaron las tres regresiones retirando temporalmente su arreglo, una a una; las tres detectaron el fallo. El archivo se restauró antes de la verificación completa.
 
 La recuperación se comprobó también en el navegador de Orca: tras simular un error en una imagen válida ficticia, GET devuelve los mismos bytes y el evento `load` recupera la imagen (`naturalWidth:120`). Con PNG inválido repetido, queda oculta (`naturalWidth:0`) y permanecen el aviso y el botón habilitado. Son imágenes no escaneables, rotuladas como prueba local; no acreditan un QR bancario real.
+
+## Segunda revisión
+
+Se aceptaron los hallazgos de `review-h1b-round2-codex.md`. Se comprueban ambas intercalaciones entre listado y acción con respuestas reales del handler, el 409 que contiene un cobro pagado y la protección frente a un éxito antiguo tras una incertidumbre más reciente. El repintado se exige antes de liberar la consulta posterior, sin llamar al render desde la prueba. La navegación durante el GET y durante una carga de imagen tienen regresiones separadas. Cinco mutaciones retiraron cada arreglo y fueron detectadas, antes de restaurar el archivo y ejecutar la verificación completa.
+
+La navegación durante el GET demorado y durante la carga de la misma imagen se comprobó además en Orca a 390 px, con el HTML/JS reales y respuestas ficticias locales: al volver al folio original se recupera una imagen decodificada (`naturalWidth:120`), sin aviso ni botón bloqueado. La imagen no es escaneable ni acredita un pago. Se cerraron servidor y pestaña propios.

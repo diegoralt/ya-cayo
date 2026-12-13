@@ -343,10 +343,23 @@ if (pinnedOrder && merged.some(order => order.id === pinnedOrder.id)) pinnedOrde
 }
 
 
-function rememberCreatedOrder(order){
-    const known = findOrder(order.id);
-    if(known) replaceOrder(known, order);
-    else orders = [order, ...orders];
+function applyOrderObservation(id, order, startedAt) {
+    const current = findOrder(id);
+    if (!current || !order || order.id !== id || order.ver < current.ver) {
+        return;
+    }
+    if (current.checking && label(order) === 'Esperando' && startedAt !== orderReadVersion) {
+        return;
+    }
+    replaceOrder(current, order);
+}
+
+function rememberCreatedOrder(order, startedAt = orderReadVersion) {
+    if (findOrder(order.id)) {
+        applyOrderObservation(order.id, order, startedAt);
+    } else {
+        orders = [order, ...orders];
+    }
     return findOrder(order.id);
 }
 
@@ -440,6 +453,7 @@ function orderStamp(o) {
 
 const qrFailures = new Set();
 const qrLoading = new Set();
+const qrNeedsReload = new Set();
 const qrReloading = new Set();
 
 async function reloadSelectedQr() {
@@ -448,15 +462,15 @@ async function reloadSelectedQr() {
     qrReloading.add(id);
     paintDetail();
     try {
-        const before = findOrder(id);
-        const order = await api('/orders/' + id);
+        const startedAt=orderReadVersion;
+        const order=await api('/orders/'+id);
+        applyOrderObservation(id,order,startedAt);
         orderReadVersion++;
-        replaceOrder(before, order);
         const current = findOrder(id);
         if (current && label(current, failed) === 'Esperando' && current.qr_image) {
             qrFailures.add(id);
             qrLoading.add(id);
-            if (selId === id) $('qr').dataset.s = '';
+            qrNeedsReload.add(id);
         }
     } catch {
         qrFailures.add(id);
@@ -544,22 +558,29 @@ async function runOrderAction(id, pendingText, work, describe) {
     orderBusy.add(id);
     let messageVersion = beginOrderMessage(id, pendingText);
     paintDetail();
+    const startedAt = orderReadVersion;
     try {
         let result = await work(before);
+        applyOrderObservation(id, result?.order, startedAt);
         orderReadVersion++;
-        replaceOrder(before, result?.order);
         finishOrderMessage(id, messageVersion, describe(result));
-    } catch {
+        paintList();
+        paintDetail();
+    } catch (error) {
+        applyOrderObservation(id, error?.order, startedAt);
         orderReadVersion++;
         finishOrderMessage(id, messageVersion, 'No pudimos confirmar esta acción. Revisa el mismo cobro antes de reintentar. Si ya pagaron, no pidas otro pago.', true);
+        paintList();
+        paintDetail();
     } finally {
-  try {
-    await refresh();
-  } finally {
-    orderBusy.delete(id);
-    paintDetail();
-  }
-}
+        try {
+            await refresh();
+        } finally {
+            orderBusy.delete(id);
+            paintList();
+            paintDetail();
+        }
+    }
 }
 
 Object.assign(ESTADO, {"Consultando": ["e-warn", "Consultando el pago", "No pudimos consultar el pago. Si ya pagaron, no pidas otro pago; revisa este mismo cobro."], "Plazo terminado": ["e-info", "El tiempo del QR terminó", "Estamos consultando el estado. Si ya pagaron, no pidas otro pago."], "Pago duplicado": ["e-warn", "Pago por revisar", "Detectamos un posible pago duplicado. No pidas otro pago; revisa este mismo cobro."], "Vencido": ["e-bad", "QR vencido", "Este QR ya no sirve. Si ya pagaron, no pidas otro pago; revisa este mismo cobro."]});
@@ -591,6 +612,11 @@ function paintList() {
 function paintDetail() {
   $('red').hidden = !failed;
   const o = findOrder(selId);
+  for (const id of qrLoading) {
+    if (id !== o?.id) {
+      qrNeedsReload.add(id);
+    }
+  }
   paintOrderMessages(o?.id ?? null);
   if (viewing && !o) viewing = false; // the charge left the list (only the latest 20 are listed): give the sale form back
   paintAction();
@@ -620,10 +646,11 @@ function paintDetail() {
       if (selId === o.id) paintDetail();
   };
 
-  if (img && (showQr || qrLoading.has(o.id)) && (qr.dataset.s !== img || qr.dataset.orderId !== String(o.id))) {
-      qr.dataset.s = img;
-      qr.dataset.orderId = String(o.id);
-      qr.src = img;
+  if (img && (showQr || qrLoading.has(o.id)) && (qr.dataset.s !== img || qr.dataset.orderId !== String(o.id) || qrNeedsReload.has(o.id))) {
+    qrNeedsReload.delete(o.id);
+    qr.dataset.s = img;
+    qr.dataset.orderId = String(o.id);
+    qr.src = img;
   }
 
   qrNotice.hidden = !esp || showQr;
@@ -680,7 +707,9 @@ async function refresh() {
     const readVersion = orderReadVersion;
     const incoming = await api('/orders');
     if (readVersion !== orderReadVersion) return;
-    orders = mergeOrderViews(incoming); failed = false;
+    orders = mergeOrderViews(incoming);
+    if(orders.some(order=>order.checking)) orderReadVersion++;
+    failed = false;
     for (const o of orders) { if (previous[o.id] === 'pending' && o.status === 'paid') speak('Ya cayó el pago de ' + pesos(o.amount_cents).replace('$', '') + ' pesos'); previous[o.id] = o.status; }
     if (selId == null && orders[0]) selId = orders[0].id;
     paintList(); paintDetail();
@@ -752,18 +781,18 @@ async function create(method, manual = false) {
   }
   touch();
   const requestVersion = ver;
+  const requestReadVersion = orderReadVersion;
   const requestNavigation = ++orderNavigation;
   saleMessage = {version: requestVersion, text: method === 'codi' ? 'Creando cobro…' : 'Registrando venta…', failed: false};
   for (const b of ACTION_BUTTONS) $(b).disabled = true;
   $('ok').textContent = saleMessage.text; setSaleLocked(true); paintAction(); // slow answer: the tap visibly took, and the one-second repaint keeps it
   try {
     const o = await api('/orders', { method: 'POST', body: JSON.stringify(body) });
-    orderReadVersion++;
     if(!o.recorded && o.id == null) throw new Error('No pudimos confirmar la creación.');
     const ownsContext = ver === requestVersion && orderNavigation === requestNavigation && tab === 'checkout';
     if (manual) manualOf = ''; else { clearTicket(); catClose(); }
     if (o.recorded) $('ok').textContent = `Registrado en ${METHOD[o.method]} · no verificado.`;
-    else { const received = rememberCreatedOrder(o); if (ownsContext) {
+    else { const received = rememberCreatedOrder(o,requestReadVersion); if (ownsContext) {
     pinnedOrder = received;
     selId = o.id;
     viewing = true;
@@ -771,6 +800,7 @@ async function create(method, manual = false) {
 if (o.recorded && ownsContext) {
     saleMessage = {version: ver, text: $('ok').textContent, failed: false};
 }
+    orderReadVersion++;
     await refresh();
     if (!o.recorded && requestNavigation === orderNavigation && tab === 'checkout' && selId === o.id) {
         $('detalle').scrollIntoView({block: 'start'});

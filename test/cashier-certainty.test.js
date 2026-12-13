@@ -418,3 +418,94 @@ await stale;
 assert(view.run('catalogVersion') === 1 && view.run('catalog[0].priceCents') === 3500 && view.$('filasCatalogo').children[0].children[1].value === '35');
 
 });
+
+test('a QR retry completed while another paid order is selected must load again when returning',async()=>{
+ const first=orderFixture(1),id=first.id;
+ let release;
+ const view=await cashierPage({orders:[first,orderFixture(2,{status:'paid',qr_image:null})],send:async url=>{
+  if(url===`/api/orders/${id}`)return new Promise(resolve=>release=()=>resolve({code:200,body:first}));
+ }});
+ await view.run(`openOrder(${id})`);
+ view.$('qr').onerror();
+ let writes=0;
+ Object.defineProperty(view.$('qr'),'src',{set(){writes++;},get(){return view.$('qr').dataset.s;}});
+ const retry=view.$('reloadQr').onclick();await new Promise(setImmediate);
+ await view.run('openOrder(2)');release();await retry;
+ await view.run(`openOrder(${id})`);
+ assert.ok(writes>0 || !view.$('reloadQr').disabled,'must start a real image load or leave recovery enabled');
+});
+
+
+test('old successful action cannot clear newer bank uncertainty', async () => {
+  const first = orderFixture(1);
+  const old = [first];
+  const failed = { ok: false, order: { ...first, checking: true, qr_image: null } };
+  const recovered = { ok: true, order: first };
+
+  const options = {
+    orders: old,
+    send: async (url) => {
+      if (url === `/api/orders/${first.id}/reconcile`) return new Promise(resolve => releaseAction = () => resolve({ code: 200, body: recovered }));
+      if (url === '/api/orders' && hold) return new Promise(resolve => releaseRefresh = () => resolve({ code: 200, body: [failed.order] }));
+    }
+  };
+
+  let releaseAction, releaseRefresh, hold = false;
+  const view = await cashierPage(options);
+  await view.run(`openOrder(${first.id})`);
+  const action = view.$('conciliar').onclick();
+  await new Promise(setImmediate);
+  options.orders = [failed.order];
+  await view.refresh();
+  hold = true;
+  releaseAction();
+  await new Promise(setImmediate);
+
+  try {
+    assert.equal(view.run(`findOrder(${first.id}).checking`), true, 'the action already reported bank uncertainty');
+    assert.equal(view.$('qr').hidden, true);
+  } finally {
+    releaseRefresh();
+    await action;
+  }
+
+  hold = false;
+  options.orders = [recovered.order];
+  options.send = async (url) => {
+    if (url === `/api/orders/${first.id}/reconcile`) return { code: 200, body: recovered };
+  };
+
+  await view.$('conciliar').onclick();
+  assert.equal(view.$('qr').hidden, false);
+  assert.equal(view.$('porCaja').hidden, false);
+  assert.equal(view.$('sello').hidden, true);
+});
+
+test('leaving while an image load is active restarts it on return', async () => {
+  const first = orderFixture(1);
+  const view = await cashierPage({
+    orders: [first, orderFixture(2, { status: 'paid', qr_image: null })],
+    send: async url => {
+      if (url === '/api/orders/1') return { code: 200, body: first };
+    }
+  });
+  await view.run('openOrder(1)');
+  let writes = 0;
+  Object.defineProperty(view.$('qr'), 'src', {
+    set() {
+      writes++;
+    },
+    get() {
+      return view.$('qr').dataset.s;
+    }
+  });
+  view.$('qr').onerror();
+  await view.$('reloadQr').onclick();
+  assert.equal(writes, 1);
+  await view.run('openOrder(2)');
+  view.$('qr').onload();
+  await view.run('openOrder(1)');
+  assert.equal(writes, 2);
+  view.$('qr').onload();
+  assert.equal(view.$('qr').hidden, false);
+});

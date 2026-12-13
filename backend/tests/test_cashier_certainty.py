@@ -197,3 +197,29 @@ class CashierCertainty(Base):
             assert result.stderr == ""
 
             assert len(self.pey.created) == 1
+
+    def test_manual_conflict_keeps_bank_confirmation(self):
+        now = int(time.time())
+        code, order = self.call("POST", "/api/orders", {"concept": "t", "amount": 1})
+        assert code == 201
+
+        with patch("reconciliation.now_sec", return_value=now + 1):
+            old = self.call("GET", "/api/orders")[1]
+            self.pey.txs = {order["qr_id"]: [paid("T1", order["amount_cents"], now + 2)]}
+
+            with patch("reconciliation.now_sec", return_value=now + 7):
+                code, conflict = self.call("POST", f"/api/orders/{order['id']}/manual", {"method": "cash"})
+                assert code == 409
+                assert conflict["order"]["status"] == "paid" and conflict["order"]["ver"] > old[0]["ver"]
+
+            result = subprocess.run(
+                ["node", Path(__file__).parent / "cashier-conflict-response-fixture.mjs"],
+                input=json.dumps({"old": old, "conflict": {"code": code, "body": conflict}}),
+                text=True,
+                capture_output=True,
+                timeout=20,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            assert result.stderr == ""
+
+            assert len(self.pey.created) == 1

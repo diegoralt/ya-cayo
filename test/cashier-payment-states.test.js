@@ -11,6 +11,7 @@ const network = html.slice(html.indexOf('async function api('), html.indexOf('//
 function render(changes = {}, failed = false, transport = {}) {
   const order = {
     id: 17,
+    ver: 1,
     concept: 'Café',
     amount_cents: 3000,
     list_cents: 3000,
@@ -185,7 +186,7 @@ test('reload QR code and update order status', async () => {
   assert.strictEqual(view.$("reloadQr").disabled, true);
 
   // Simulate newer server result
-  view.context.orders[0] = { ...oldPending, status: "paid" };
+  view.context.orders[0] = { ...oldPending, status: "paid", ver: 2 };
   view.repaint();
 
   // Assert sello is not hidden
