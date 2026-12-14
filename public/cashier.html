@@ -129,7 +129,9 @@ button.p:hover:not(:disabled) { background:#8f1342; }
 header button:focus-visible, header a:focus-visible { outline:3px solid #fff; outline-offset:2px; } /* A18: 16.92:1 on the dark header */
 @media (prefers-reduced-motion:reduce) { button:active:not(:disabled) { transform:none; } } /* B23 */
 #login { display:grid; gap:12px; } /* R01 */
-.fp { grid-template-columns:minmax(0,1fr) 6.5rem 48px; } .fp > :nth-child(3), .fp > :nth-child(3) button { width:48px; height:48px; padding:0; } /* R03 */
+.fp { grid-template-columns:minmax(0,1fr) 6.5rem 48px; } .fp > :nth-child(3), .fp > :nth-child(3) button { width:48px; height:48px; padding:0; }
+.linea { display:grid; grid-template-columns:minmax(0,1fr) 48px; gap:8px; align-items:center; margin-bottom:8px; } .linea button { width:48px; height:48px; padding:0; } /* R03: ticket subtract buttons, 48x48 on their own rows */
+#agres ul { list-style:none; padding-left:0; }
 #action-bar:has(#cobrar:not([hidden])) #mic { background:#fff; color:var(--tinta); border:1.5px solid var(--tinta); box-shadow:none; width:auto; flex:0 0 auto; } /* R04: Hablar is secondary while Cobrar is available */
 </style>
 </head>
@@ -1079,13 +1081,13 @@ function paintAgent() {
   if (!sel.length) { if (!blocked && !pending) r.append(el('p', $('mic').hidden ? 'Toca un producto o escribe lo que vendes.' : 'Di lo que vendes, por ejemplo «dos cafés y un pan», o toca un producto.', 'mut empty-state')); return; }
   const ul = document.createElement('ul');
   for (const i of sel) {
-    const li = document.createElement('li'); const t = document.createElement('span'); t.textContent = `${qty[i.id]} ${(qty[i.id] > 1 ? i.plural : i.name).toLowerCase()} · ${pesos(qty[i.id] * i.priceCents)} `;
+    const li = document.createElement('li'); li.className = 'linea'; const t = document.createElement('span'); t.textContent = `${qty[i.id]} ${(qty[i.id] > 1 ? i.plural : i.name).toLowerCase()} · ${pesos(qty[i.id] * i.priceCents)} `;
     const decreaseButton = document.createElement('button'); decreaseButton.type = 'button'; decreaseButton.textContent = '−'; decreaseButton.setAttribute('aria-label', 'Quitar un ' + i.name);
     decreaseButton.onclick = () => { if (creating) return; pending = null; edit(); qty[i.id] -= 1; paintAgent(); };
     li.append(t, decreaseButton); ul.append(li);
   }
-  const d = document.createElement('div'); d.className = 'total'; const illustrative = chargeMode !== 'live' && total !== 1; d.textContent = illustrative ? '$0.01' : pesos(total);
-  const testNote = el('div', illustrative ? `Total de la cuenta (ilustrativo): ${pesos(total)}. En prueba, CoDi cobra $0.01.` : '', 'mut');
+  const d = document.createElement('div'); d.className = 'total'; d.textContent = pesos(total); // the real amount of the account: cash and transfer record all of it
+  const testNote = el('div', chargeMode === 'live' || total === 1 ? '' : `Efectivo y transferencia registran ${pesos(total)}. En prueba, el QR de CoDi cobra solo $0.01.`, 'mut');
   const lim = document.createElement('button'); lim.type = 'button'; lim.textContent = 'Vaciar'; lim.onclick = () => { if (creating) return; clearTicket(); catClose(); };
   r.append(ul, d, testNote, lim);
 }
