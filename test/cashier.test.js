@@ -380,3 +380,15 @@ test('cashier.html: api separates a busy service, a failing service and a stalle
 
   assert.deepEqual(waits, [25000, 35000]); // reads 25 s, writes 35 s (Lambda is 28 s: a write may still finish: the cashier rechecks before repeating)
 });
+
+// Plan visual-design-review H2 (VIS V05): money is shown with a thousands separator and always two decimals.
+test('cashier.html and pay.html: pesos shows thousands separators and two decimals', () => {
+  for (const [file, pick] of [['cashier', 'const pesos = '], ['pay', 'const money = ']]) {
+    const html = readFileSync(new URL(`../public/${file}.html`, import.meta.url), 'utf8');
+    const line = html.slice(html.indexOf(pick), html.indexOf('\n', html.indexOf(pick)));
+    const pesos = vm.runInNewContext(`(${line.replace(pick, '').replace(/;\s*\/\/.*$/, '')})`);
+    for (const [cents, shown] of [[125000, '$1,250.00'], [1, '$0.01'], [0, '$0.00'], [99999999, '$999,999.99'], [3050, '$30.50'], [-150, '-$1.50'], [12.4, '$0.12'], [undefined, '$0.00']]) {
+      assert.equal(pesos(cents), shown, `${file} ${cents}`);
+    }
+  }
+});
