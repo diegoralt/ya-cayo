@@ -108,7 +108,7 @@ TITLES.uncertain = 'Verificando el cobro';
 const QR_FAILED = 'No pudimos mostrar el QR de este cobro. Si ya pagaste, no vuelvas a pagar. Pide al negocio que revise este mismo cobro.';
 function paint() {
   if (notFound) { $('tarjeta').hidden = true; $('paymentHelp').hidden = true; return setStatus('notFound'); }
-  if (!v) { $('paymentHelp').hidden = true; return failed ? setStatus(failKind === 'service' ? 'service' : 'offline') : slow ? setStatus('slow') : undefined; }
+  if (!v) { $('paymentHelp').hidden = true; return failed ? setStatus(failKind === 'service' || failKind === 'slow' ? failKind : 'offline') : slow ? setStatus('slow') : undefined; }
   $('tarjeta').hidden = false;
   $('titular').textContent = v.holder; $('concepto').textContent = v.concept; $('monto').textContent = pesos(v.amountCents);
   const resto = Math.max(0, v.expiresAt - Math.floor(Date.now() / 1000));
@@ -131,7 +131,7 @@ function paint() {
   const hora = (t) => new Date(t).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
   // a lost query is told apart from the payment's own state, in every state (a late or expired link keeps being checked)
   $('conexion').hidden = !(failed || slow);
-  $('conexion').textContent = failed ? (failKind === 'service' ? 'No pudimos actualizar el estado. Reintentando.' : 'Sin conexión. Reintentando.') + (lastOk ? ' Última consulta: ' + hora(lastOk) + '.' : '') + ' Si ya pagaste, no vuelvas a pagar.' : slow ? 'Está tardando más de lo esperado. Seguimos consultando tu pago.' : '';
+  $('conexion').textContent = failed ? (failKind === 'service' ? 'No pudimos actualizar el estado. Reintentando.' : failKind === 'slow' ? 'La consulta tardó demasiado. Reintentando.' : 'Sin conexión. Reintentando.') + (lastOk ? ' Última consulta: ' + hora(lastOk) + '.' : '') + ' Si ya pagaste, no vuelvas a pagar.' : slow ? 'Está tardando más de lo esperado. Seguimos consultando tu pago.' : '';
   const esp = k === 'waiting';
   const img = esp && v.qrImage ? (v.qrImage.startsWith('data:') ? v.qrImage : 'data:image/png;base64,' + v.qrImage) : null;
   if (img && $('qr').dataset.s !== img) { $('qr').dataset.s = img; qrFailed = false; $('qr').src = img; }
@@ -146,23 +146,25 @@ function paint() {
 }
 $('qr').onerror = () => { qrFailed = true; paint(); };
 $('reloadQr').onclick = () => { qrFailed = false; $('qr').dataset.s = ''; load(); }; // the same token: never a new charge
+const retryMs = (r) => { const h = r.headers?.get?.('retry-after'); if (!h) return 0; const ms = /^\d+$/.test(h) ? +h * 1000 : Date.parse(h) - Date.now(); return Math.min(Math.max(ms || 0, 0), 120000); };
+let pauseUntil = 0; // Retry-After: the polling stays quiet until then
 let busy = false; // one query at a time
 let failKind = 'offline', slow = false, lastOk = null;
 async function load() {
-  if (notFound || busy) return;
+  if (notFound || busy || Date.now() < pauseUntil) return;
   busy = true;
   const ctl = new AbortController();
   const t1 = setTimeout(() => { slow = true; paint(); }, 8000);
-  const t2 = setTimeout(() => ctl.abort(), 15000);
+  const t2 = setTimeout(() => ctl.abort(), 25000);
   try {
     const r = await fetch('/api/payment/' + encodeURIComponent(token), { signal: ctl.signal });
     if (r.status === 404) { notFound = true; return paint(); }
-    if (!r.ok) throw Object.assign(new Error('http'), { kind: 'service' });
+    if (!r.ok) { pauseUntil = Date.now() + retryMs(r); throw Object.assign(new Error('http'), { kind: 'service' }); }
     v = await r.json();
     failed = false; lastOk = Date.now();
   } catch (e) {
     failed = true;
-    failKind = e?.kind ?? 'offline';
+    failKind = e?.kind ?? (e?.name === 'AbortError' ? 'slow' : 'offline');
   } finally {
     busy = false;
     clearTimeout(t1);

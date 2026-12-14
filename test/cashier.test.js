@@ -185,7 +185,7 @@ test('cashier.html: losing the server disables the four charge buttons until it 
   const fetch = async () => { if (!online) throw new TypeError('Failed to fetch'); return { ok: true, status: 200, json: async () => [] }; };
   const ctx = vm.createContext({ AbortController, setTimeout, clearTimeout, creating: false, $, fetch, catalogLoaded: true, catalog: [{}], paintList() {}, paintDetail() {} });
   const run = (src) => vm.runInContext(src, ctx);
-  run("let token = '1', orders = [], selId = null, previous = {}, pinnedOrder = null, orderReadVersion = 0;" + cut('function findOrder(', 'function replaceOrder(') + cut('function mergeOrderViews(', 'async function openOrder') + cut('async function api(', '// Three tabs') + cut('let doubts = [], blocked', 'function paintAgent') + cut('let busy = false', '// The sale id stays'));
+  run("let token = '1', orders = [], selId = null, previous = {}, pinnedOrder = null, orderReadVersion = 0;" + cut('function findOrder(', 'function replaceOrder(') + cut('function mergeOrderViews(', 'async function openOrder') + cut('// Retry-After', '// Three tabs') + cut('let doubts = [], blocked', 'function paintAgent') + cut('let busy = false', '// The sale id stays'));
   const off = () => ['cobrar', 'efectivo', 'transferencia', 'chargeManual'].map((id) => $(id).disabled);
   online = false; await run('refresh()');
   assert.deepEqual(off(), [true, true, true, true]);
@@ -206,11 +206,27 @@ test('cashier.html: refresh tells a busy service and a failing one apart from a 
   const fetch = async () => { if (!online) throw new TypeError('Failed to fetch'); if (status) return { ok: false, status, json: async () => ({}) }; return { ok: true, status: 200, json: async () => [] }; };
   const ctx = vm.createContext({ AbortController, setTimeout, clearTimeout, creating: false, $, fetch, catalogLoaded: true, catalog: [{}], paintList() {}, paintDetail() {} });
   const run = (src) => vm.runInContext(src, ctx);
-  run("let token = '1', orders = [], selId = null, previous = {}, pinnedOrder = null, orderReadVersion = 0;" + cut('function findOrder(', 'function replaceOrder(') + cut('function mergeOrderViews(', 'async function openOrder') + cut('async function api(', '// Three tabs') + cut('let doubts = [], blocked', 'function paintAgent') + cut('let busy = false', '// The sale id stays'));
+  run("let token = '1', orders = [], selId = null, previous = {}, pinnedOrder = null, orderReadVersion = 0;" + cut('function findOrder(', 'function replaceOrder(') + cut('function mergeOrderViews(', 'async function openOrder') + cut('// Retry-After', '// Three tabs') + cut('let doubts = [], blocked', 'function paintAgent') + cut('let busy = false', '// The sale id stays'));
   online = false; await run('refresh()'); assert.equal(run('failKind'), 'offline');
   online = true; status = 429; await run('refresh()'); assert.equal(run('failKind'), 'busy');
   status = 503; await run('refresh()'); assert.equal(run('failKind'), 'service');
   status = 0; await run('refresh()');
+});
+
+// Retry-After pauses the polling (reads only) and the polling resumes afterwards.
+test('cashier.html: after a 429 with Retry-After the refresh stays quiet until the pause ends (H3)', async () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  const cut = (a, b) => html.slice(html.indexOf(a), html.indexOf(b));
+  const els = {}, $ = (id) => (els[id] ??= { disabled: false });
+  let calls = 0, busy429 = true;
+  const fetch = async () => { calls++; return busy429 ? { ok: false, status: 429, headers: { get: () => '60' }, json: async () => ({}) } : { ok: true, status: 200, json: async () => [] }; };
+  const realNow = Date.now; let now = realNow();
+  const ctx = vm.createContext({ AbortController, setTimeout, clearTimeout, creating: false, $, fetch, catalogLoaded: true, catalog: [{}], paintList() {}, paintDetail() {}, Date: { now: () => now, parse: Date.parse } });
+  const run = (src) => vm.runInContext(src, ctx);
+  run("let token = '1', orders = [], selId = null, previous = {}, pinnedOrder = null, orderReadVersion = 0;" + cut('function findOrder(', 'function replaceOrder(') + cut('function mergeOrderViews(', 'async function openOrder') + cut('// Retry-After', '// Three tabs') + cut('let doubts = [], blocked', 'function paintAgent') + cut('let busy = false', '// The sale id stays'));
+  await run('refresh()'); await run('refresh()'); assert.equal(calls, 1); // the second call falls inside the pause
+  now += 61000; busy429 = false; await run('refresh()'); assert.equal(calls, 2);
+  assert.equal(run('failed'), false);
 });
 
 test('cashier.html: sign-in uses PKCE; a code with another state is never exchanged', async () => {
@@ -282,38 +298,38 @@ test('cashier.html: a 401 or no_merchant answer signs out, and the reloaded page
 // Plan visual-design-review H3: client deadlines and honest error classes.
 test('cashier.html: api separates a busy service, a failing service and a stalled response from a lost connection', async () => {
   const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
-  const code = html.slice(html.indexOf('async function api('), html.indexOf('// Three tabs;'));
+  const code = html.slice(html.indexOf('// Retry-After'), html.indexOf('// Three tabs;'));
   let reply;
 
-  // Caso 1: Servicio ocupado (429)
+  // Case 1: busy service (429)
   reply = async () => ({ ok: false, status: 429, json: async () => ({}) });
   const ctx1 = vm.createContext({ AbortController, setTimeout, clearTimeout, token: 't', signedOut() {}, fetch: (u, init) => reply(u, init) });
   vm.runInContext(code, ctx1);
   const api1 = (route, init) => vm.runInContext('api', ctx1)(route, init);
   await assert.rejects(api1('/orders'), (e) => e.busy === true && e.status === 429 && /ocupado/.test(e.message));
 
-  // Caso 2: Servicio fallido (502)
+  // Case 2: failing service (502)
   reply = async () => ({ ok: false, status: 502, json: async () => ({}) });
   const ctx2 = vm.createContext({ AbortController, setTimeout, clearTimeout, token: 't', signedOut() {}, fetch: (u, init) => reply(u, init) });
   vm.runInContext(code, ctx2);
   const api2 = (route, init) => vm.runInContext('api', ctx2)(route, init);
   await assert.rejects(api2('/orders'), (e) => e.service === true && /No pudimos completar/.test(e.message));
 
-  // Caso 3: Conflicto (409)
+  // Case 3: conflict (409)
   reply = async () => ({ ok: false, status: 409, json: async () => ({ error: 'el catálogo cambió' }) });
   const ctx3 = vm.createContext({ AbortController, setTimeout, clearTimeout, token: 't', signedOut() {}, fetch: (u, init) => reply(u, init) });
   vm.runInContext(code, ctx3);
   const api3 = (route, init) => vm.runInContext('api', ctx3)(route, init);
   await assert.rejects(api3('/orders'), (e) => e.status === 409 && e.message === 'el catálogo cambió' && e.busy === undefined && e.service === undefined);
 
-  // Caso 4: Pérdida de conexión (TypeError)
+  // Case 4: lost connection (TypeError)
   reply = async () => { throw new TypeError('Failed to fetch'); };
   const ctx4 = vm.createContext({ AbortController, setTimeout, clearTimeout, token: 't', signedOut() {}, fetch: (u, init) => reply(u, init) });
   vm.runInContext(code, ctx4);
   const api4 = (route, init) => vm.runInContext('api', ctx4)(route, init);
   await assert.rejects(api4('/orders'), (e) => /Sin conexión con el servidor/.test(e.message) && e.timeout === undefined);
 
-  // Caso 5 y 6: Timeout simulado y verificación de tiempos de espera
+  // Cases 5 and 6: simulated timeout and the deadlines used
   const replyTimeout = (u, init) => new Promise((_, rej) => init.signal.addEventListener('abort', () => rej(Object.assign(new Error('aborted'), { name: 'AbortError' }))));
   const ctx5 = vm.createContext({
     AbortController,
@@ -328,7 +344,7 @@ test('cashier.html: api separates a busy service, a failing service and a stalle
 
   await assert.rejects(api5('/orders'), (e) => e.timeout === true && /tarda demasiado/.test(e.message));
 
-  // Preparar contexto para verificar waits
+  // Context that records the deadlines
   const waits = [];
   const ctx6 = vm.createContext({
     AbortController,
@@ -341,9 +357,22 @@ test('cashier.html: api separates a busy service, a failing service and a stalle
   vm.runInContext(code, ctx6);
   const api6 = (route, init) => vm.runInContext('api', ctx6)(route, init);
 
-  // Ejecutar llamadas que deben timeou
+  // Calls that must time out
   await assert.rejects(api6('/orders'), (e) => e.timeout === true && /tarda demasiado/.test(e.message));
   await assert.rejects(api6('/orders', { method: 'POST' }), (e) => e.timeout === true && /tarda demasiado/.test(e.message));
+
+  // Case 7: headers arrive, the body stalls, the deadline aborts the read: still a timeout, not a lost connection
+  const stalled = (u, init) => Promise.resolve({ ok: true, status: 200, json: () => new Promise((_, rej) => { const abort = () => rej(Object.assign(new Error('aborted'), { name: 'AbortError' })); init.signal.aborted ? abort() : init.signal.addEventListener('abort', abort); }) });
+  const ctx7 = vm.createContext({ AbortController, setTimeout: (f) => { queueMicrotask(f); return 1; }, clearTimeout, token: 't', signedOut() {}, fetch: stalled });
+  vm.runInContext(code, ctx7);
+  await assert.rejects(vm.runInContext('api', ctx7)('/orders'), (e) => e.timeout === true && /tarda demasiado/.test(e.message));
+
+  // Case 8: Retry-After is kept on a 429 and a 5xx (seconds or date), and capped
+  for (const [status, h, ms] of [[429, '60', 60000], [503, '5', 5000], [429, '99999', 120000], [429, undefined, 0]]) {
+    const ctx8 = vm.createContext({ AbortController, setTimeout, clearTimeout, token: 't', signedOut() {}, fetch: async () => ({ ok: false, status, headers: { get: (n) => (n === 'retry-after' ? h ?? null : null) }, json: async () => ({}) }) });
+    vm.runInContext(code, ctx8);
+    await assert.rejects(vm.runInContext('api', ctx8)('/orders'), (e) => e.retryAfter === ms, `${status} ${h}`);
+  }
 
   assert.deepEqual(waits, [25000, 35000]); // reads 25 s, writes 35 s (Lambda is 28 s: a write may still finish: the cashier rechecks before repeating)
 });
