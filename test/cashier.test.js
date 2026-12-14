@@ -379,7 +379,7 @@ test('cashier.html: api separates a busy service, a failing service and a stalle
   vm.runInContext(code, ctx9);
   await assert.rejects(vm.runInContext('api', ctx9)('/orders'), (e) => e.service === true && e.retryAfter === 60000 && e.message === 'Servicio temporalmente no disponible');
 
-  assert.deepEqual(waits, [25000, 35000]); // reads 25 s, writes 35 s (Lambda is 28 s: a write may still finish: the cashier rechecks before repeating)
+  assert.deepEqual(waits.filter((ms) => ms !== 8000), [25000, 35000]); // reads 25 s, writes 35 s (Lambda is 28 s: a write may still finish: the cashier rechecks before repeating)
 });
 
 // Plan visual-design-review H2 (VIS V05): money is shown with a thousands separator and always two decimals.
@@ -462,4 +462,70 @@ test('cashier.html H4: a hung sign-in call times out, frees the buttons and says
   await token.run('finishSignIn().catch(failSignIn)');
   assert.match(token.els.loginerr.textContent, /No pudimos conectar/);
   assert.deepEqual([token.els.entrar.disabled, token.els.loginStatus.textContent], [false, '']);
+});
+
+// Plan visual-design-review H3b: a create POST that timed out is looked up by its attempt before «Cobrar» comes back.
+test('cashier.html: create() finds a charge whose POST timed out, by attempt, instead of repeating it', async () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  const code = html.slice(html.indexOf('async function create('), html.indexOf('// A charge made by hand'));
+  const run = async (listed) => {
+    const el = () => ({ textContent: '', value: '', disabled: false });
+    const els = {}, calls = []; let cleared = 0, closed = 0;
+    const ctx = vm.createContext({
+      $: (id) => (els[id] ??= el()), creating: false, sale: null, ver: 1, orderReadVersion: 0, orderNavigation: 0, tab: 'checkout',
+      selId: null, viewing: false, pinnedOrder: null, saleMessage: null, ACTION_BUTTONS: ['cobrar'], catalogVersion: 1,
+      ticketLines: () => [{ id: 'a', qty: 1 }], saveCart() {}, touch() {}, setSaleLocked() {}, paintAction() {}, gate() {}, paintCat() {},
+      crypto: { randomUUID: () => 'attempt-1' }, clearTicket() { cleared++; vm.runInContext('sale = null; ver++', ctx); }, catClose() { closed++; }, refresh: async () => {}, loadCatalog: async () => {},
+      creationError: () => 'No pudimos confirmar la creación', rememberCreatedOrder: (o) => o,
+      api: async (route, init) => { calls.push(route + (init?.method ?? '')); if (init?.method === 'POST') throw Object.assign(new Error('slow'), { timeout: true }); return listed; },
+    });
+    vm.runInContext(code, ctx);
+    const out = await vm.runInContext('create', ctx)('codi');
+    return { out, calls, els, ctx, counts: () => [cleared, closed] };
+  };
+  const hit = await run([{ id: 7, attempt: 'attempt-1' }]);
+  assert.deepEqual(hit.calls, ['/orders' + 'POST', '/orders']); // POST, then the lookup, never a second POST
+  assert.equal(hit.out.id, 7);
+  assert.match(hit.ctx.saleMessage.text, /#7 sí se creó/);
+  assert.equal(hit.ctx.selId, 7);
+  assert.equal(hit.ctx.viewing, true);                  // clearTicket() bumps `ver` (as touch() does): the recovered charge still opens
+  assert.equal(hit.ctx.saleMessage.version, hit.ctx.ver);
+  assert.equal(hit.ctx.saleMessage.recovered, true);
+  const paint = html.slice(html.indexOf('function paintSaleMessage'), html.indexOf('function creationError'));
+  assert.match(paint, /!viewing \|\| saleMessage\.recovered/); // the notice shows while the recovered charge is open
+  assert.deepEqual(hit.counts(), [1, 1]);               // the account is closed and the attempt dropped, so the next sale gets its own
+  assert.equal(hit.ctx.sale, null);
+  const miss = await run([{ id: 3, attempt: 'other' }]);
+  assert.equal(miss.out, null);
+  assert.equal(miss.ctx.saleMessage.failed, true); // not found: the usual warning, and the same attempt is kept for the retry
+  assert.equal(miss.ctx.sale, 'attempt-1');
+  assert.deepEqual(miss.counts(), [0, 0]);              // nothing found: the account stays for the retry
+});
+
+// Plan visual-design-review H3b (A09): after 8 s the banner says the answer is slow, and it clears when the call ends.
+test('cashier.html: a call still waiting after 8 s raises the slow notice and clears it when it ends', async () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  const code = html.slice(html.indexOf('let slowCalls'), html.indexOf('// Three tabs;'));
+  const timers = {}, paints = [];
+  let finish;
+  const ctx = vm.createContext({
+    AbortController, clearTimeout() {}, token: 't', signedOut() {}, paintDetail: () => paints.push(vm.runInContext('slowCalls', ctx)),
+    setTimeout: (f, ms) => { timers[ms] = f; return ms; },
+    fetch: () => new Promise((res) => { finish = () => res({ ok: true, status: 200, json: async () => ({ ok: 1 }) }); }),
+  });
+  vm.runInContext(code, ctx);
+  const pending = vm.runInContext('api', ctx)('/orders');
+  timers[8000]();                       // 8 s pass with no answer
+  assert.deepEqual(paints, [1]);
+  finish(); await pending;
+  assert.deepEqual(paints, [1, 0]);     // the notice clears by itself
+  assert.match(html, /La respuesta está tardando…/);
+});
+
+// Plan visual-design-review H3b (A12/B04): the report says when it was last updated.
+test('cashier.html: the report shows its update time after a successful read', () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  const day = html.slice(html.indexOf('async function paintDay'), html.indexOf("$('actualizarCorte')"));
+  assert.match(day, /box\.append\(el\('div', 'Actualizado a las ' \+ new Date\(\)\.toLocaleTimeString\('es-MX'/);
+  assert.ok(day.indexOf('Actualizado a las') < day.indexOf('} catch'), 'only on success, never on the error path');
 });

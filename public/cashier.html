@@ -272,7 +272,14 @@ let viewing = false; // Cobrar shows one thing at a time: the sale being armed, 
 // Retry-After (seconds or an HTTP date) in ms, capped: how long the polling stays quiet after a busy answer
 const retryMs = (r) => { const h = r.headers?.get?.('retry-after'); if (!h) return 0; const ms = /^\d+$/.test(h) ? +h * 1000 : Date.parse(h) - Date.now(); return Math.min(Math.max(ms || 0, 0), 120000); };
 let pauseUntil = 0; // reads only: a write is never repeated by itself
+let slowCalls = 0; // calls still waiting after 8 s: the banner says so; the buttons are not touched
 async function api(route, init = {}) {
+  let slow = false;
+  const note = (d) => { slowCalls += d; if (typeof paintDetail === 'function') paintDetail(); }; // paintDetail is absent only in the extracted test slices
+  const slowId = setTimeout(() => { slow = true; note(1); }, 8000);
+  try { return await send(route, init); } finally { clearTimeout(slowId); if (slow) note(-1); }
+}
+async function send(route, init) {
   const ms = (init.method ?? 'GET') === 'GET' ? 25000 : 35000;
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), ms);
@@ -614,7 +621,7 @@ if (saleMessage && saleMessage.version !== ver) {
     $('err').textContent = '';
     $('ok').textContent = '';
 }
-    const visible = !!(saleMessage && saleMessage.version === ver && token && tab === 'checkout' && !viewing);
+    const visible = !!(saleMessage && saleMessage.version === ver && token && tab === 'checkout' && (!viewing || saleMessage.recovered)); // a recovered charge is open on purpose: its explanation stays beside it
     $("saleNotice").hidden = !visible;
     const text = visible ? saleMessage.text : '';
     if ($('saleNotice').textContent !== text) $('saleNotice').textContent = text;
@@ -709,7 +716,7 @@ function paintList() {
   }
 }
 function paintDetail() {
-  $('red').hidden = !failed; if (failed) $('redTxt').textContent = RED[failKind] ?? RED.offline;
+  $('red').hidden = !failed && !slowCalls; if (failed || slowCalls) $('redTxt').textContent = failed ? RED[failKind] ?? RED.offline : '⚠ La respuesta está tardando…';
   const o = findOrder(selId);
   for (const id of qrLoading) {
     if (id !== o?.id) {
@@ -910,6 +917,15 @@ if (o.recorded && ownsContext) {
     }
     return o;
   } catch (e) {
+    let found = null; // a POST that timed out may still have created the charge: look it up by attempt before the buttons come back
+    if (e.timeout && !manual) { try { found = (await api('/orders')).find(o => o.attempt === body.attempt) ?? null; } catch {} }
+    if (found) {
+      const owns = ver === requestVersion && orderNavigation === requestNavigation && tab === 'checkout'; // before clearTicket(): it bumps `ver`
+      clearTicket(); catClose(); // the sale is closed as after a normal answer: the next one needs its own attempt
+      if (owns) { pinnedOrder = rememberCreatedOrder(found, requestReadVersion); selId = found.id; viewing = true; saleMessage = { version: ver, text: `El cobro #${found.id} sí se creó. Revisa su estado; no pidas otro pago.`, failed: false, recovered: true }; }
+      orderReadVersion++; await refresh();
+      return found;
+    }
     const message = creationError(e);
     if (ver === requestVersion) {
       $('err').textContent = message;
@@ -1000,6 +1016,7 @@ async function paintDay() {
     } else box.append(el('h2', 'Más vendidos'), el('div', 'Aún no hay ventas con productos hoy.', 'mut')); // B14
     appendReportExceptions(box, d.exceptions);
     if (!d.exceptions?.length) box.append(el('div', 'Sin incidencias de pago registradas.', 'mut')); // B15
+    box.append(el('div', 'Actualizado a las ' + new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }), 'mut')); // A12/B04: a stale report is told apart from a fresh one
   } catch (e) { if (mine === reportVersion && tab === 'reports') box.textContent = e.message; }
 }
 $('actualizarCorte').onclick = paintDay;
