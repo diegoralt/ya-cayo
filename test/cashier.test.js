@@ -470,28 +470,31 @@ test('cashier.html: create() finds a charge whose POST timed out, by attempt, in
   const code = html.slice(html.indexOf('async function create('), html.indexOf('// A charge made by hand'));
   const run = async (listed) => {
     const el = () => ({ textContent: '', value: '', disabled: false });
-    const els = {}, calls = [];
+    const els = {}, calls = []; let cleared = 0, closed = 0;
     const ctx = vm.createContext({
       $: (id) => (els[id] ??= el()), creating: false, sale: null, ver: 1, orderReadVersion: 0, orderNavigation: 0, tab: 'checkout',
       selId: null, viewing: false, pinnedOrder: null, saleMessage: null, ACTION_BUTTONS: ['cobrar'], catalogVersion: 1,
       ticketLines: () => [{ id: 'a', qty: 1 }], saveCart() {}, touch() {}, setSaleLocked() {}, paintAction() {}, gate() {}, paintCat() {},
-      crypto: { randomUUID: () => 'attempt-1' }, refresh: async () => {}, loadCatalog: async () => {},
+      crypto: { randomUUID: () => 'attempt-1' }, clearTicket() { cleared++; vm.runInContext('sale = null', ctx); }, catClose() { closed++; }, refresh: async () => {}, loadCatalog: async () => {},
       creationError: () => 'No pudimos confirmar la creación', rememberCreatedOrder: (o) => o,
       api: async (route, init) => { calls.push(route + (init?.method ?? '')); if (init?.method === 'POST') throw Object.assign(new Error('slow'), { timeout: true }); return listed; },
     });
     vm.runInContext(code, ctx);
     const out = await vm.runInContext('create', ctx)('codi');
-    return { out, calls, els, ctx };
+    return { out, calls, els, ctx, counts: () => [cleared, closed] };
   };
   const hit = await run([{ id: 7, attempt: 'attempt-1' }]);
   assert.deepEqual(hit.calls, ['/orders' + 'POST', '/orders']); // POST, then the lookup, never a second POST
   assert.equal(hit.out.id, 7);
   assert.match(hit.ctx.saleMessage.text, /#7 sí se creó/);
   assert.equal(hit.ctx.selId, 7);
+  assert.deepEqual(hit.counts(), [1, 1]);               // the account is closed and the attempt dropped, so the next sale gets its own
+  assert.equal(hit.ctx.sale, null);
   const miss = await run([{ id: 3, attempt: 'other' }]);
   assert.equal(miss.out, null);
   assert.equal(miss.ctx.saleMessage.failed, true); // not found: the usual warning, and the same attempt is kept for the retry
   assert.equal(miss.ctx.sale, 'attempt-1');
+  assert.deepEqual(miss.counts(), [0, 0]);              // nothing found: the account stays for the retry
 });
 
 // Plan visual-design-review H3b (A09): after 8 s the banner says the answer is slow, and it clears when the call ends.

@@ -920,6 +920,7 @@ if (o.recorded && ownsContext) {
     let found = null; // a POST that timed out may still have created the charge: look it up by attempt before the buttons come back
     if (e.timeout && !manual) { try { found = (await api('/orders')).find(o => o.attempt === body.attempt) ?? null; } catch {} }
     if (found) {
+      clearTicket(); catClose(); // the sale is closed as after a normal answer: the next one needs its own attempt
       if (ver === requestVersion && orderNavigation === requestNavigation && tab === 'checkout') { pinnedOrder = rememberCreatedOrder(found, requestReadVersion); selId = found.id; viewing = true; }
       orderReadVersion++; await refresh();
       if (ver === requestVersion) saleMessage = { version: requestVersion, text: `El cobro #${found.id} sí se creó. Revisa su estado; no pidas otro pago.`, failed: false };
