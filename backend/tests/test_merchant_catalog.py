@@ -25,6 +25,7 @@ class MerchantCatalog(unittest.TestCase):
 
     def test_save_charge_and_version_conflict(self):
         self.assertEqual(self.call("GET", "/api/catalog")[1]["version"], 0)
+        self.assertEqual(self.call("GET", "/api/catalog")[1]["holder"], "[titular por declarar]")  # A07: the cashier sees the same name as the payer
         new = [{"id": "cafe", "name": "Café", "priceCents": 3500}, {"name": "Taco  al pastor", "priceCents": 1200}]
         self.assertEqual(self.call("PUT", "/api/catalog", {"version": 0, "items": new}, sub="")[0], 401)
         self.assertEqual(self.call("PUT", "/api/catalog", {"version": 0, "items": new}), (200, {"version": 1}))
