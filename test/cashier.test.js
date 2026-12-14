@@ -529,3 +529,9 @@ test('cashier.html: the report shows its update time after a successful read', (
   assert.match(day, /box\.append\(el\('div', 'Actualizado a las ' \+ new Date\(\)\.toLocaleTimeString\('es-MX'/);
   assert.ok(day.indexOf('Actualizado a las') < day.indexOf('} catch'), 'only on success, never on the error path');
 });
+
+// Plan visual-design-review H5 (390 px): a long product name wraps in its own column and never runs under the price.
+test('cashier.html: a long product name wraps inside its column', () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  assert.match(html, /\.menu button span \{[^}]*min-width:0;[^}]*overflow-wrap:anywhere/);
+});
