@@ -475,7 +475,7 @@ test('cashier.html: create() finds a charge whose POST timed out, by attempt, in
       $: (id) => (els[id] ??= el()), creating: false, sale: null, ver: 1, orderReadVersion: 0, orderNavigation: 0, tab: 'checkout',
       selId: null, viewing: false, pinnedOrder: null, saleMessage: null, ACTION_BUTTONS: ['cobrar'], catalogVersion: 1,
       ticketLines: () => [{ id: 'a', qty: 1 }], saveCart() {}, touch() {}, setSaleLocked() {}, paintAction() {}, gate() {}, paintCat() {},
-      crypto: { randomUUID: () => 'attempt-1' }, clearTicket() { cleared++; vm.runInContext('sale = null', ctx); }, catClose() { closed++; }, refresh: async () => {}, loadCatalog: async () => {},
+      crypto: { randomUUID: () => 'attempt-1' }, clearTicket() { cleared++; vm.runInContext('sale = null; ver++', ctx); }, catClose() { closed++; }, refresh: async () => {}, loadCatalog: async () => {},
       creationError: () => 'No pudimos confirmar la creación', rememberCreatedOrder: (o) => o,
       api: async (route, init) => { calls.push(route + (init?.method ?? '')); if (init?.method === 'POST') throw Object.assign(new Error('slow'), { timeout: true }); return listed; },
     });
@@ -488,6 +488,8 @@ test('cashier.html: create() finds a charge whose POST timed out, by attempt, in
   assert.equal(hit.out.id, 7);
   assert.match(hit.ctx.saleMessage.text, /#7 sí se creó/);
   assert.equal(hit.ctx.selId, 7);
+  assert.equal(hit.ctx.viewing, true);                  // clearTicket() bumps `ver` (as touch() does): the recovered charge still opens
+  assert.equal(hit.ctx.saleMessage.version, hit.ctx.ver);
   assert.deepEqual(hit.counts(), [1, 1]);               // the account is closed and the attempt dropped, so the next sale gets its own
   assert.equal(hit.ctx.sale, null);
   const miss = await run([{ id: 3, attempt: 'other' }]);
