@@ -1,6 +1,6 @@
 # Auditoría de UX y diseño (línea base `1c17887`)
 
-Método: `web-design-guidelines` (copia fijada en `~/.claude/reference/`), `ui-mechanical-check`, lente de `emil-design-eng`, `test-support/visual-check.mjs` en el emulador Android (360, 390, 430 px y zoom 200 %), 45 capturas «antes» (`capturas/antes/`, locales, con `MANIFEST.txt`) y el backlog de la revisión del 11-dic. Datos ficticios con `test-support/visual-fixture.mjs`. **Aún no incluye las observaciones de Diego de sus pruebas manuales** (pendientes; entran como filas OB-xx).
+Método: `web-design-guidelines` (copia fijada en `~/.claude/reference/`), `ui-mechanical-check`, lente de `emil-design-eng`, `test-support/visual-check.mjs` en el emulador Android (360, 390, 430 px y zoom 200 %), 45 capturas «antes» (`capturas/antes/`, locales, con `MANIFEST.txt`) y el backlog de la revisión del 11-dic. Datos ficticios con `test-support/visual-fixture.mjs`. Incluye las observaciones de Diego de sus pruebas manuales (14-dic, sección OB).
 
 ## Resultado de las comprobaciones mecánicas
 | Comprobación | Resultado |
@@ -47,3 +47,20 @@ Severidad: **P1** puede ocultar o confundir un estado de dinero; **P2** usabilid
 - Las capturas de página completa repiten la cabecera y la barra fijas en algunos cortes: es un artefacto de la captura, no un defecto.
 - Emulador y fixture, no un dispositivo físico ni producción. Sin Cognito, voz, lectores de pantalla ni pago real.
 - `emil-design-eng` se aplicó como lente de lectura (estados de botón, transición, retroalimentación); no hay una comprobación automática.
+
+## Observaciones de Diego (pruebas manuales, 14-dic) · OB
+Citadas con sus palabras; pesan más que cualquier auditoría automática.
+
+| ID | Sev. | Observación | Relación con la auditoría | Propuesta | Tanda |
+|---|---|---|---|---|---|
+| OB-01 | P2 | «La pantalla de login tiene 2 botones y solo funciona 1. ¿No es mucha pantalla para solo 1 botón?» | Nuevo. «Otra cuenta» y «Entrar» parecen iguales y la pantalla es casi vacía. Se verifica si el segundo botón funciona o debe quitarse. | Una sola acción principal («Entrar»), «Usar otra cuenta» solo si aplica y como enlace secundario; pantalla compacta con marca y una línea de contexto. | T5 |
+| OB-02 | P2 | «La pantalla para entrar mi correo y contraseña se siente con diferencias visuales a los demás flujos» | Es la pantalla alojada de Cognito (G01–G06). Su estilo no se controla por completo. | Acercar lo posible (logo, color, tipografía del tema de Cognito, `cdk` solo con aprobación) y quitar el salto con una frase previa. Fuera de alcance: infraestructura de Cognito G02–G06 (intent). Se declara el límite. | T5 |
+| OB-03 | P2 | «En la pantalla de ventas el componente "Pagos e incidentes" se ve en todas las pestañas» | Confirma AU-02. | Colapsarlo y mostrarlo solo donde ayuda (Cobrar) o como contador. | T2 |
+| OB-04 | P2 | «En las 3 secciones se da más prioridad a otros componentes sin relevancia» | Amplía AU-02, AU-03, AU-07, AU-08: en cada pestaña va primero lo secundario. | Definir por pestaña UNA acción principal arriba y lo demás plegado. | T2/T3 |
+| OB-05 | P2 | «Aparecen textos confusos o transparentes para gente no técnica» | Amplía AU-03 y AU-08 (privacidad de voz, «OpenRouter», «total ilustrativo», «no verificado», «Por reglas, sin IA»). Los rótulos de simulación y «no verificado» son obligatorios por contrato. | Reescribir en lenguaje de negocio, conservando el significado de dinero: lo obligatorio se queda con palabras llanas y lo técnico va a una ayuda plegable. | T5 |
+| OB-06 | P2 | «El botón de Cobrar con CoDi tiene más relevancia que los otros métodos de pago, debería tener la misma prioridad» | Nuevo. Hoy CoDi es el botón de acento y efectivo/transferencia son secundarios. | Tres métodos con el mismo peso visual y el mismo tamaño. | T2 |
+| OB-07 | P2 | «Pagar con otro método me aparece una alerta del sistema, muy diferente al diseño» | Confirma AU-15 (`confirm()` nativo al registrar efectivo/transferencia). | Hoja de confirmación propia, con foco gestionado y el mismo aviso («El QR deja de valer»). | T2 |
+| OB-08 | P2 | «El color principal no va de acuerdo al negocio donde se puede ocupar la solución, ¿tenemos otra opción?» | Cambia la premisa de «no cambiar la paleta». Decisión de dirección visual. | H2 presenta alternativas de color (ver abajo) para que Diego elija. | H2/T1 |
+| OB-09 | P2 | «No hay vista o componente de loading… toda transición se siente muy lineal» | Nuevo (A08/B22 del backlog). Hay estados de texto («Creando cobro…») pero no esqueletos ni transición. | Estados de carga (esqueleto o indicador), transiciones cortas con `prefers-reduced-motion`. Sin cambiar cuándo se habilita cada acción. | T1/T2 |
+
+Pregunta abierta de Diego para H2 (OB-08): ¿para qué tipo de negocio es la solución (cafetería, tienda, servicios…)? Con esa respuesta propongo 2 o 3 paletas con contraste verificado.
