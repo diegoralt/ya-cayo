@@ -1015,6 +1015,7 @@ async function paintDay() {
     } else box.append(el('h2', 'Más vendidos'), el('div', 'Aún no hay ventas con productos hoy.', 'mut')); // B14
     appendReportExceptions(box, d.exceptions);
     if (!d.exceptions?.length) box.append(el('div', 'Sin incidencias de pago registradas.', 'mut')); // B15
+    box.append(el('div', 'Actualizado a las ' + new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }), 'mut')); // A12/B04: a stale report is told apart from a fresh one
   } catch (e) { if (mine === reportVersion && tab === 'reports') box.textContent = e.message; }
 }
 $('actualizarCorte').onclick = paintDay;

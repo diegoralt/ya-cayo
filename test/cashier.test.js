@@ -513,3 +513,11 @@ test('cashier.html: a call still waiting after 8 s raises the slow notice and cl
   assert.deepEqual(paints, [1, 0]);     // the notice clears by itself
   assert.match(html, /La respuesta está tardando…/);
 });
+
+// Plan visual-design-review H3b (A12/B04): the report says when it was last updated.
+test('cashier.html: the report shows its update time after a successful read', () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  const day = html.slice(html.indexOf('async function paintDay'), html.indexOf("$('actualizarCorte')"));
+  assert.match(day, /box\.append\(el\('div', 'Actualizado a las ' \+ new Date\(\)\.toLocaleTimeString\('es-MX'/);
+  assert.ok(day.indexOf('Actualizado a las') < day.indexOf('} catch'), 'only on success, never on the error path');
+});
