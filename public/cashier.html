@@ -65,7 +65,7 @@
   .ag { border:1.5px dashed var(--ac); border-radius:12px; padding:10px; margin-bottom:12px; background:#fff7fb; }
   .ag summary { font-weight:700; min-height:44px; list-style:none; cursor:pointer; display:flex; align-items:center; gap:6px; flex-wrap:wrap; } .ag .rotulo { margin-left:4px; }
   .menu { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin:8px 0; }
-  .menu button { text-align:left; display:flex; flex-wrap:wrap; justify-content:space-between; gap:2px 6px; min-height:48px; min-width:0; }
+  .menu button { text-align:left; display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:2px 8px; min-height:48px; min-width:0; } .menu button b { text-align:right; } /* R02: the price keeps its column */
   .doubts { border:1px solid #e6c36b; background:var(--warnbg); color:var(--warn); border-radius:8px; padding:8px; margin:6px 0; }
   .menu b { font-family:var(--mono); }
   #agtxt { margin-bottom:6px; } #agres { margin:8px 0; font-size:.92rem; } #agres ul { margin:4px 0; padding-left:18px; }
@@ -130,7 +130,7 @@ header button:focus-visible, header a:focus-visible { outline:3px solid #fff; ou
 @media (prefers-reduced-motion:reduce) { button:active:not(:disabled) { transform:none; } } /* B23 */
 #login { display:grid; gap:12px; } /* R01 */
 .fp { grid-template-columns:minmax(0,1fr) 6.5rem 48px; } .fp > :nth-child(3), .fp > :nth-child(3) button { width:48px; height:48px; padding:0; }
-.linea { display:grid; grid-template-columns:minmax(0,1fr) 48px; gap:8px; align-items:center; margin-bottom:8px; } .linea button { width:48px; height:48px; padding:0; } /* R03: ticket subtract buttons, 48x48 on their own rows */
+.ticket-line { display:grid; grid-template-columns:minmax(0,1fr) 48px; gap:8px; align-items:center; margin-bottom:8px; } .ticket-line button { width:48px; height:48px; padding:0; } /* R03: ticket subtract buttons, 48x48 on their own rows */
 #agres ul { list-style:none; padding-left:0; }
 #action-bar:has(#cobrar:not([hidden])) #mic { background:#fff; color:var(--tinta); border:1.5px solid var(--tinta); box-shadow:none; width:auto; flex:0 0 auto; } /* R04: Hablar is secondary while Cobrar is available */
 </style>
@@ -682,7 +682,7 @@ function paintDetail() {
   paintAction();
   $('detalle').hidden = !o || !token || tab !== 'checkout' || !viewing; paintWaiting(); if (!o) return;
   const n = label(o, failed), [cls, t] = ESTADO[n], texto = orderDescription(o, failed), key = JSON.stringify([o.id, cls, t, texto]);
-  $('resumen').textContent = pesos(o.list_cents ?? o.amount_cents); $('resumen2').textContent = `#${o.id} · ${o.concept}` + (o.list_cents && o.list_cents !== o.amount_cents ? ` · CoDi cobra ${pesos(o.amount_cents)}` : '');
+  $('resumen').textContent = pesos(o.amount_cents); $('resumen2').textContent = `#${o.id} · ${o.concept}` + (o.list_cents && o.list_cents !== o.amount_cents ? ` · Total de la cuenta (ilustrativo): ${pesos(o.list_cents)}` : ''); // V04: the amount the QR charges is the main one
   if ($('estado').dataset.k !== key) { // solo si cambia: evita que el lector de pantalla repita el aviso cada segundo
     $('estado').dataset.k = key; $('estado').className = 'estado ' + cls; $('estado').innerHTML = '';
     const b = document.createElement('div'); b.textContent = t; const sm = document.createElement('small'); sm.textContent = texto; $('estado').append(b, sm);
@@ -958,8 +958,9 @@ async function paintDay() {
     if (d.top.length) {
       box.append(el('h2', 'Más vendidos'));
       const ul = el('ul'); for (const x of d.top) ul.append(el('li', `${x.qty} × ${catalog.find((i) => i.id === x.id)?.name ?? 'Producto retirado'}`)); box.append(ul);
-    }
+    } else box.append(el('h2', 'Más vendidos'), el('div', 'Aún no hay ventas con productos hoy.', 'mut')); // B14
     appendReportExceptions(box, d.exceptions);
+    if (!d.exceptions?.length) box.append(el('div', 'Sin incidencias de pago registradas.', 'mut')); // B15
   } catch (e) { if (mine === reportVersion && tab === 'reports') box.textContent = e.message; }
 }
 $('actualizarCorte').onclick = paintDay;
@@ -1081,7 +1082,7 @@ function paintAgent() {
   if (!sel.length) { if (!blocked && !pending) r.append(el('p', $('mic').hidden ? 'Toca un producto o escribe lo que vendes.' : 'Di lo que vendes, por ejemplo «dos cafés y un pan», o toca un producto.', 'mut empty-state')); return; }
   const ul = document.createElement('ul');
   for (const i of sel) {
-    const li = document.createElement('li'); li.className = 'linea'; const t = document.createElement('span'); t.textContent = `${qty[i.id]} ${(qty[i.id] > 1 ? i.plural : i.name).toLowerCase()} · ${pesos(qty[i.id] * i.priceCents)} `;
+    const li = document.createElement('li'); li.className = 'ticket-line'; const t = document.createElement('span'); t.textContent = `${qty[i.id]} ${(qty[i.id] > 1 ? i.plural : i.name).toLowerCase()} · ${pesos(qty[i.id] * i.priceCents)} `;
     const decreaseButton = document.createElement('button'); decreaseButton.type = 'button'; decreaseButton.textContent = '−'; decreaseButton.setAttribute('aria-label', 'Quitar un ' + i.name);
     decreaseButton.onclick = () => { if (creating) return; pending = null; edit(); qty[i.id] -= 1; paintAgent(); };
     li.append(t, decreaseButton); ul.append(li);
