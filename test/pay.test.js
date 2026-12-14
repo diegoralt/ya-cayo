@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 // H5 (U19): the payer's page promises nothing it cannot do, and never prints the raw QR text.
-const page = async (payment, { fail = false, status = 200, transport = null } = {}) => {
+const page = async (payment, { fail = false, status = 200, transport = null, timers = null, hang = false, headers = {}, now = null } = {}) => {
   const html = readFileSync(new URL('../public/pay.html', import.meta.url), 'utf8');
   const code = html.split('<script>')[1].split('</script>')[0];
   const els = {}, el = () => ({ dataset: {}, style: {}, textContent: '', hidden: false, append() {}, set innerHTML(_) {} });
@@ -14,11 +14,12 @@ const page = async (payment, { fail = false, status = 200, transport = null } = 
   const requests = [];
   const intervals = {};
   vm.runInContext(code, vm.createContext({
-    document: { getElementById: $, createElement: el }, location: { pathname: '/pay/tok' }, setInterval(fn, ms) { intervals[ms] = fn; }, Date, encodeURIComponent, Math, String,
+    document: { getElementById: $, createElement: el }, location: { pathname: '/pay/tok' }, AbortController, setTimeout: timers?.setTimeout ?? setTimeout, clearTimeout: timers?.clearTimeout ?? clearTimeout, setInterval(fn, ms) { intervals[ms] = fn; }, Date: now ? { now, parse: Date.parse } : Date, encodeURIComponent, Math, String,
     fetch: async (url, init = {}) => {
       requests.push({ url, method: init.method ?? 'GET' });
+      if (hang) return new Promise((_, rej) => init.signal.addEventListener('abort', () => rej(Object.assign(new Error('aborted'), { name: 'AbortError' }))));
       if (fail || transport?.failed) throw new Error('offline');
-      return { ok: status >= 200 && status < 300, status, json: async () => payment };
+      return { ok: status >= 200 && status < 300, status, headers: { get: (n) => headers[n] ?? null }, json: async () => payment };
     },
   }));
   await new Promise((r) => setTimeout(r, 10));
@@ -287,4 +288,50 @@ test('pay.html: known facts remain visible after failed poll', async () => {
     // Assert that sello is hidden equals !(payment.status === paid or delivered)
     assert.strictEqual(view.$("sello").hidden, !(payment.status === "paid" || payment.status === "delivered"));
   }
+});
+
+// Plan visual-design-review H3: a lost query is never read as «not paid», and says so in every state.
+const tick = () => new Promise((r) => setTimeout(r, 10));
+test('pay.html: a busy or failing service, or no connection, never looks like a payer who did not pay', async () => {
+  for (const status of [503, 429]) {
+    const { $ } = await page({ ...waiting }, { status });
+    assert.match($('estado').dataset.k, /No pudimos consultar el pago/, String(status));
+    assert.match($('estado').dataset.k, /no vuelvas a pagar/i, String(status));
+    assert.equal($('sello').hidden, true);
+  }
+  const { $ } = await page(null, { fail: true });
+  assert.match($('estado').dataset.k, /No pude conectar/);
+  assert.match($('estado').dataset.k, /no vuelvas a pagar/i);
+});
+
+test('pay.html: after a known late payment a failed poll adds the connection notice and keeps the known state', async () => {
+  const transport = { failed: false };
+  const { $, poll } = await page({ ...waiting, late: true }, { transport });
+  assert.equal($('connectionNotice').hidden, true);
+  transport.failed = true; await poll(); await tick();
+  assert.equal($('connectionNotice').hidden, false);
+  assert.match($('connectionNotice').textContent, /Última consulta/);
+  assert.match($('connectionNotice').textContent, /no vuelvas a pagar/i);
+  assert.match($('estado').dataset.k, /fuera de tiempo/); // the fact already known is not erased
+  transport.failed = false; await poll(); await tick();
+  assert.equal($('connectionNotice').hidden, true);
+});
+
+test('pay.html: the query waits 25 s; an expired deadline says it is slow, never «sin conexión», and the next query recovers', async () => {
+  const waits = [], fire = [];
+  const timers = { setTimeout: (f, ms) => { waits.push(ms); fire.push([ms, f]); return fire.length; }, clearTimeout() {} };
+  const { $ } = await page(null, { hang: true, timers });
+  assert.deepEqual(waits, [8000, 25000]);
+  fire.find(([ms]) => ms === 25000)[1](); await tick(); // the deadline fires: the abort releases the query
+  assert.match($('estado').dataset.k, /La consulta tardó demasiado/);
+  assert.match($('estado').dataset.k, /no vuelvas a pagar/i);
+  assert.doesNotMatch($('estado').dataset.k, /No pude conectar/);
+});
+
+test('pay.html: after a 429 with Retry-After the polling stays quiet until the pause ends', async () => {
+  let now = Date.now();
+  const { requests, poll } = await page({ ...waiting }, { status: 429, headers: { 'retry-after': '60' }, now: () => now });
+  assert.equal(requests.length, 1);
+  await poll(); await tick(); assert.equal(requests.length, 1); // inside the pause: no request
+  now += 61000; await poll(); await tick(); assert.equal(requests.length, 2); // the pause ended
 });

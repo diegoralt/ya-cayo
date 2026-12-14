@@ -133,7 +133,7 @@ body.has-sale-notice {
     <ul id="paymentInboxItems" class="lista"></ul>
 </section>
 <p id="navigationNotice" role="status" class="mut" hidden></p>
-  <div id="red" class="estado e-warn" role="status" hidden>⚠ Sin conexión con el servidor · reintentando<small>Lo que ves puede estar desactualizado. No entregues hasta que vuelva.</small></div>
+  <div id="red" class="estado e-warn" role="status" hidden><span id="redTxt">⚠ Sin conexión con el servidor · reintentando</span><small>Lo que ves puede estar desactualizado. No entregues hasta que vuelva.</small></div>
   <section id="login" class="card ancho" hidden>
     <h2>Entrar a la caja</h2>
     <div id="loginerr" class="err" role="alert"></div>
@@ -250,16 +250,55 @@ let token = ''; try { token = sessionStorage.getItem('token') ?? ''; } catch {}
 function signedOut(msg) { token = ''; try { sessionStorage.removeItem('token'); sessionStorage.setItem('notice', msg); } catch {} location.reload(); throw new Error(msg); }
 let orders = [], selId = null, voiceOn = true, previous = {};
 let viewing = false; // Cobrar shows one thing at a time: the sale being armed, or the charge just made / picked from «En espera»
+// Retry-After (seconds or an HTTP date) in ms, capped: how long the polling stays quiet after a busy answer
+const retryMs = (r) => { const h = r.headers?.get?.('retry-after'); if (!h) return 0; const ms = /^\d+$/.test(h) ? +h * 1000 : Date.parse(h) - Date.now(); return Math.min(Math.max(ms || 0, 0), 120000); };
+let pauseUntil = 0; // reads only: a write is never repeated by itself
 async function api(route, init = {}) {
-  const r = await fetch('/api' + route, { ...init, headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json', ...init.headers } })
-    .catch(() => { throw new Error('Sin conexión con el servidor. Revisa la señal e inténtalo de nuevo.'); }); // never the browser's «Failed to fetch»
+  const ms = (init.method ?? 'GET') === 'GET' ? 25000 : 35000;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), ms);
+
+  let r;
+  try {
+    r = await fetch('/api' + route, {
+      ...init,
+      headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json', ...init.headers },
+      signal: controller.signal
+    });
+  } catch (e) {
+    clearTimeout(timeoutId);
+    if (e.name === 'AbortError') {
+      throw Object.assign(new Error('La respuesta tarda demasiado. Revisa el estado antes de repetir la operación.'), { timeout: true });
+    }
+    throw new Error('Sin conexión con el servidor. Revisa la señal e inténtalo de nuevo.');
+  }
+
   if (r.status === 401) signedOut('Tu sesión terminó. Entra de nuevo.');
-  const d=await r.json().catch(()=>{
-  if(r.ok)throw new Error('No pudimos leer la respuesta del servidor. Si ya pagaron, no pidas otro pago.');
-  return {};
-});
+
+  let d;
+  try {
+    d = await r.json();
+    clearTimeout(timeoutId); // the plazo covers the body too: a stalled read aborts as a timeout
+  } catch (e) {
+    clearTimeout(timeoutId);
+    if (e.name === 'AbortError') throw Object.assign(new Error('La respuesta tarda demasiado. Revisa el estado antes de repetir la operación.'), { timeout: true });
+    if (r.ok) {
+      throw new Error('No pudimos leer la respuesta del servidor. Si ya pagaron, no pidas otro pago.');
+    }
+    d = {};
+  }
+
   if (d.code === 'no_merchant') signedOut(d.error);
-  if (!r.ok) throw Object.assign(new Error(d.error ?? 'error ' + r.status), d, {status:r.status});
+  if (!r.ok) {
+    if (r.status === 429) {
+      throw Object.assign(new Error('El servicio está ocupado. Reintentaremos en unos segundos.'), { status: 429, busy: true, retryAfter: retryMs(r) });
+    }
+    if (r.status >= 500) { // a 5xx keeps the backend's own safe message, and its Retry-After either way
+      throw Object.assign(new Error(d.error ?? 'No pudimos completar la operación. Reintentaremos en unos segundos.'), d, { status: r.status, service: true, retryAfter: retryMs(r) });
+    }
+    throw Object.assign(new Error(d.error ?? 'error ' + r.status), d, { status: r.status });
+  }
+
   return d;
 }
 // Three tabs; the open one is the only section shown. A recent sale tapped in Reportes opens in Cobrar.
@@ -617,7 +656,7 @@ function paintList() {
   }
 }
 function paintDetail() {
-  $('red').hidden = !failed;
+  $('red').hidden = !failed; if (failed) $('redTxt').textContent = RED[failKind] ?? RED.offline;
   const o = findOrder(selId);
   for (const id of qrLoading) {
     if (id !== o?.id) {
@@ -706,9 +745,11 @@ function paintWaiting() {
   }
   for (const bt of box.children ?? []) { const o = live.find((x) => String(x.id) === bt.dataset.id), left = o ? o.expires_at - now : 0; bt.children[1].textContent = 'QR · ' + String(Math.floor(left / 60)).padStart(2, '0') + ':' + String(left % 60).padStart(2, '0'); }
 }
+let failKind = 'offline'; // why the last refresh failed: only a lost connection says «sin conexión»
+const RED = { offline: '⚠ Sin conexión con el servidor · reintentando', busy: '⚠ El servicio está ocupado · reintentando', service: '⚠ No pudimos actualizar la caja · reintentando', slow: '⚠ La respuesta tarda demasiado · reintentando' };
 let busy = false; // una consulta a la vez: evita que una respuesta lenta pise a otra más nueva
 async function refresh() {
-  if (!token || busy) return;
+  if (!token || busy || Date.now() < pauseUntil) return;
   busy = true; const was = failed;
   try {
     if(!catalogLoaded) await loadCatalog();
@@ -721,7 +762,7 @@ async function refresh() {
     for (const o of orders) { if (previous[o.id] === 'pending' && o.status === 'paid') speak('Ya cayó el pago de ' + pesos(o.amount_cents).replace('$', '') + ' pesos'); previous[o.id] = o.status; }
     if (selId == null && orders[0]) selId = orders[0].id;
     paintList(); paintDetail();
-  } catch (e) { if (token) { failed = true; paintDetail(); } } finally { busy = false; if (failed !== was) gate(); } // only on a change: a charge in flight keeps its buttons off
+  } catch (e) { if (token) { failed = true; pauseUntil = Date.now() + (e?.retryAfter ?? 0); failKind = e?.busy ? 'busy' : e?.service || e?.status >= 500 ? 'service' : e?.timeout ? 'slow' : 'offline'; paintDetail(); } } finally { busy = false; if (failed !== was) gate(); } // only on a change: a charge in flight keeps its buttons off
 }
 
 // The sale id stays with the cart until it is charged or emptied, whatever the method: a retry or a lost response never makes

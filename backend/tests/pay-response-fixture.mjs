@@ -11,7 +11,7 @@ const page = async (payment, { fail = false, status = 200, transport = null } = 
   $('ayuda').textContent = html.match(/<p class="mut" id="ayuda">(.*?)<\/p>/)[1]; // what the HTML ships with
   const requests = [];
   const intervals = {};
-  vm.runInContext(code, vm.createContext({
+  vm.runInContext(code, vm.createContext({ AbortController, setTimeout, clearTimeout,
     document: { getElementById: $, createElement: el }, location: { pathname: '/pay/tok' }, setInterval(fn, ms) { intervals[ms] = fn; }, Date, encodeURIComponent, Math, String,
     fetch: async (url, init = {}) => {
       requests.push({ url, method: init.method ?? 'GET' });

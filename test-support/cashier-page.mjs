@@ -42,7 +42,7 @@ export async function cashierPage(options = {}) {
   };
   const ctx = vm.createContext({
     ...voice, fetch, crypto, Date, URLSearchParams, location: { search: '', origin: 'https://example.test' },
-    navigator: options.navigator ?? {}, window: {}, setTimeout, clearTimeout, confirm: () => true,
+    navigator: options.navigator ?? {}, window: {}, AbortController, setTimeout, clearTimeout, confirm: () => true,
     setInterval(fn, ms) { intervals.push({ fn, ms }); },
     document: { getElementById: $, createElement: el, addEventListener() {}, body: { classList: { toggle() {} } } },
     sessionStorage: { getItem: key => storage[key] ?? null, setItem: (key, value) => { storage[key] = value; },

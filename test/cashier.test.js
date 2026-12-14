@@ -40,7 +40,7 @@ test('cashier.html: editing a complete proposal blocks «Cobrar» until it is co
   // Runs the page's own ticket state and gate in a sandbox with stub buttons.
   const code = html.slice(html.indexOf('let agentInfo'), html.indexOf('function paintAgent'));
   const els = {}, $ = (id) => (els[id] ??= { disabled: false, textContent: '' });
-  const run = (src) => vm.runInContext(src, ctx), ctx = vm.createContext({ creating: false, $ });
+  const run = (src) => vm.runInContext(src, ctx), ctx = vm.createContext({ AbortController, setTimeout, clearTimeout, creating: false, $ });
   run(code + ';globalThis.s = { edit, gate, set: (v) => { proposed = v.proposed; blocked = v.blocked; doubts = v.doubts; }, get blocked() { return blocked; }, get doubts() { return doubts; } };');
   run('s.set({ proposed: true, blocked: false, doubts: [] }); s.gate();');
   assert.equal($('cobrar').disabled, false); // a complete proposal can be charged
@@ -71,7 +71,7 @@ test('cashier.html: a menu photo only fills the draft: updates known names, adds
   const code = html.slice(html.indexOf('const plain'), html.indexOf("$('fotoBtn').onclick"));
   const row = (name, price) => ({ children: [{ value: name }, { value: price }], dataset: {} });
   const rows = [row('Café', '30'), row('Jugo', '25')], box = { children: rows, get lastChild() { return rows.at(-1); } }, note = {};
-  const ctx = vm.createContext({ editorRevision: 0, catSaving: false, catStale: false, catalogFeedback() {}, paintCatalogEditor() {}, creating: false, $: (id) => (id === 'filasCatalogo' ? box : note), addRow: (p) => rows.push(row(p.name, p.priceCents ?? '')), dirty: false });
+  const ctx = vm.createContext({ AbortController, setTimeout, clearTimeout, editorRevision: 0, catSaving: false, catStale: false, catalogFeedback() {}, paintCatalogEditor() {}, creating: false, $: (id) => (id === 'filasCatalogo' ? box : note), addRow: (p) => rows.push(row(p.name, p.priceCents ?? '')), dirty: false });
   vm.runInContext(code, ctx);
   ctx.fillFromPhoto([{ name: 'cafe', priceCents: 2800 }, { name: 'Jugo', priceCents: null }, { name: 'Torta', priceCents: null }]);
   assert.deepEqual(rows.map((r) => [r.children[0].value, r.children[1].value]), [['Café', '28.00'], ['Jugo', '25'], ['Torta', '']]);
@@ -84,7 +84,7 @@ test('cashier.html: what the rules do not understand goes to the AI, fills the d
   const code = html.slice(html.indexOf('const cents ='), html.indexOf('// Photo of the menu'));
   const rows = [{ children: [{ value: 'Café' }, { value: '30' }], dataset: {} }], note = {}, sent = [];
   let meanwhile = () => {};
-  const ctx = vm.createContext({
+  const ctx = vm.createContext({ AbortController, setTimeout, clearTimeout,
     $: (id) => (id === 'filasCatalogo' ? { children: rows } : note), pesos: (c) => '$' + (c / 100).toFixed(2), agentInfo: { ai: true }, cancelled: false,
     editorRevision: 0, catSaving: false, catStale: false, catalogFeedback() {}, paintCatalogEditor() {}, speak() {}, dirty: false, parseCatalogCommand: () => ({ error: 'No cambié nada.' }),
     api: async (route, init) => { sent.push([route, JSON.parse(init.body)]); meanwhile(); return { changes: [{ index: 0, priceCents: 3500 }] }; },
@@ -105,7 +105,7 @@ test('cashier.html: saving by voice reads every change and needs the exact phras
   const code = html.slice(html.indexOf('const cents ='), html.indexOf('// Photo of the menu'));
   const run = async ({ heard = 'guarda los cambios', rows = [['cafe', 'Café', '35'], ['', 'Té', '20']], meanwhile } = {}) => {
     const els = rows.map(([id, name, price]) => ({ children: [{ value: name }, { value: price }], dataset: { id } })), out = { said: [], saved: 0 }, texts = {};
-    const ctx = vm.createContext({
+    const ctx = vm.createContext({ AbortController, setTimeout, clearTimeout,
       $: (id) => (id === 'filasCatalogo' ? { children: els } : (texts[id] ??= {})), pesos: (c) => '$' + (c / 100).toFixed(2), parseIntent, spokenTotal, cancelled: false, Date,
       catalogLoaded: true, catalog: [{ id: 'cafe', name: 'Café', priceCents: 3000 }, { id: 'jugo', name: 'Jugo', priceCents: 2500 }], ticketLines: () => [],
       say: async (t) => { out.said.push(t); return true; }, sayOrStop: async (t) => { out.said.push(t); },
@@ -134,7 +134,7 @@ test('cashier.html: a long read-back is not given up while it is still being spo
   const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
   const code = html.slice(html.indexOf('const say = (txt)'), html.indexOf('// The prompts of the flow'));
   let waited;
-  const ctx = vm.createContext({ ring() {}, SpeechSynthesisUtterance: class {}, speechSynthesis: { cancel() {}, speak() {} }, setTimeout: (_, ms) => { waited = ms; } });
+  const ctx = vm.createContext({ AbortController, setTimeout, clearTimeout, ring() {}, SpeechSynthesisUtterance: class {}, speechSynthesis: { cancel() {}, speak() {} }, setTimeout: (_, ms) => { waited = ms; } });
   const text = 'Café de 30 pesos a 35 pesos. '.repeat(10); // about 20 s of speech
   vm.runInContext(code + '\nsay(text)', Object.assign(ctx, { text }));
   assert.ok(waited >= text.length * 90);
@@ -145,7 +145,7 @@ test('cashier.html: after a menu photo the first «Guardar» only asks to check 
   const code = html.slice(html.indexOf("$('guardarCatalogo').onclick"), html.indexOf('// Asks the server what'));
   const els = {}, $ = (id) => (els[id] ??= {});
   let saved = 0;
-  const ctx = vm.createContext({ creating: false, $, fromPhoto: true, saveCatalog: () => { saved++; } });
+  const ctx = vm.createContext({ AbortController, setTimeout, clearTimeout, creating: false, $, fromPhoto: true, saveCatalog: () => { saved++; } });
   vm.runInContext(code, ctx);
   $('guardarCatalogo').onclick();
   assert.equal(saved, 0);
@@ -164,7 +164,7 @@ test('cashier.html: a phrase that takes out and adds applies every part or none 
     if (id === 'pan' && second === 'fail') throw new Error('Sin conexión');
     return id === 'pan' && second === 'doubt' ? { lines: [], incomplete: true, doubts: ['no reconocí'] } : { lines: [{ id, qty: 1 }], incomplete: false, doubts: [] };
   };
-  const ctx = vm.createContext({ creating: false, $, api, parseIntent, splitEdits, catalogLoaded: true, catalog: [{ id: 'cafe', name: 'Café' }, { id: 'pan', name: 'Pan' }], paintAgent() {} });
+  const ctx = vm.createContext({ AbortController, setTimeout, clearTimeout, creating: false, $, api, parseIntent, splitEdits, catalogLoaded: true, catalog: [{ id: 'cafe', name: 'Café' }, { id: 'pan', name: 'Pan' }], paintAgent() {} });
   const run = (src) => vm.runInContext(src, ctx);
   run('let qty, ver = 0, proposed = false, notice;' + cut('let doubts = [], blocked', 'function paintAgent') + cut('async function proposeText', "$('agbtn').onclick"));
   const say = async (answer) => { second = answer; await run('qty = { cafe: 2, pan: 1 }; pending = null; proposeText("quita un café y agrega un pan")'); run('gate()'); return run('JSON.stringify(qty)'); };
@@ -183,9 +183,9 @@ test('cashier.html: losing the server disables the four charge buttons until it 
   const els = {}, $ = (id) => (els[id] ??= { disabled: false });
   let online = true;
   const fetch = async () => { if (!online) throw new TypeError('Failed to fetch'); return { ok: true, status: 200, json: async () => [] }; };
-  const ctx = vm.createContext({ creating: false, $, fetch, catalogLoaded: true, catalog: [{}], paintList() {}, paintDetail() {} });
+  const ctx = vm.createContext({ AbortController, setTimeout, clearTimeout, creating: false, $, fetch, catalogLoaded: true, catalog: [{}], paintList() {}, paintDetail() {} });
   const run = (src) => vm.runInContext(src, ctx);
-  run("let token = '1', orders = [], selId = null, previous = {}, pinnedOrder = null, orderReadVersion = 0;" + cut('function findOrder(', 'function replaceOrder(') + cut('function mergeOrderViews(', 'async function openOrder') + cut('async function api(', '// Three tabs') + cut('let doubts = [], blocked', 'function paintAgent') + cut('let busy = false', '// The sale id stays'));
+  run("let token = '1', orders = [], selId = null, previous = {}, pinnedOrder = null, orderReadVersion = 0;" + cut('function findOrder(', 'function replaceOrder(') + cut('function mergeOrderViews(', 'async function openOrder') + cut('// Retry-After', '// Three tabs') + cut('let doubts = [], blocked', 'function paintAgent') + cut('let busy = false', '// The sale id stays'));
   const off = () => ['cobrar', 'efectivo', 'transferencia', 'chargeManual'].map((id) => $(id).disabled);
   online = false; await run('refresh()');
   assert.deepEqual(off(), [true, true, true, true]);
@@ -197,12 +197,44 @@ test('cashier.html: losing the server disables the four charge buttons until it 
   assert.deepEqual(off(), [true, true, true, false]); // doubts still block the ticket, not the manual charge
 });
 
+// Plan visual-design-review H3: why the last refresh failed.
+test('cashier.html: refresh tells a busy service and a failing one apart from a lost connection (H3)', async () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  const cut = (a, b) => html.slice(html.indexOf(a), html.indexOf(b));
+  const els = {}, $ = (id) => (els[id] ??= { disabled: false });
+  let online = true, status = 0;
+  const fetch = async () => { if (!online) throw new TypeError('Failed to fetch'); if (status) return { ok: false, status, json: async () => ({}) }; return { ok: true, status: 200, json: async () => [] }; };
+  const ctx = vm.createContext({ AbortController, setTimeout, clearTimeout, creating: false, $, fetch, catalogLoaded: true, catalog: [{}], paintList() {}, paintDetail() {} });
+  const run = (src) => vm.runInContext(src, ctx);
+  run("let token = '1', orders = [], selId = null, previous = {}, pinnedOrder = null, orderReadVersion = 0;" + cut('function findOrder(', 'function replaceOrder(') + cut('function mergeOrderViews(', 'async function openOrder') + cut('// Retry-After', '// Three tabs') + cut('let doubts = [], blocked', 'function paintAgent') + cut('let busy = false', '// The sale id stays'));
+  online = false; await run('refresh()'); assert.equal(run('failKind'), 'offline');
+  online = true; status = 429; await run('refresh()'); assert.equal(run('failKind'), 'busy');
+  status = 503; await run('refresh()'); assert.equal(run('failKind'), 'service');
+  status = 0; await run('refresh()');
+});
+
+// Retry-After pauses the polling (reads only) and the polling resumes afterwards.
+test('cashier.html: after a 429 with Retry-After the refresh stays quiet until the pause ends (H3)', async () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  const cut = (a, b) => html.slice(html.indexOf(a), html.indexOf(b));
+  const els = {}, $ = (id) => (els[id] ??= { disabled: false });
+  let calls = 0, busy429 = true;
+  const fetch = async () => { calls++; return busy429 ? { ok: false, status: 429, headers: { get: () => '60' }, json: async () => ({}) } : { ok: true, status: 200, json: async () => [] }; };
+  const realNow = Date.now; let now = realNow();
+  const ctx = vm.createContext({ AbortController, setTimeout, clearTimeout, creating: false, $, fetch, catalogLoaded: true, catalog: [{}], paintList() {}, paintDetail() {}, Date: { now: () => now, parse: Date.parse } });
+  const run = (src) => vm.runInContext(src, ctx);
+  run("let token = '1', orders = [], selId = null, previous = {}, pinnedOrder = null, orderReadVersion = 0;" + cut('function findOrder(', 'function replaceOrder(') + cut('function mergeOrderViews(', 'async function openOrder') + cut('// Retry-After', '// Three tabs') + cut('let doubts = [], blocked', 'function paintAgent') + cut('let busy = false', '// The sale id stays'));
+  await run('refresh()'); await run('refresh()'); assert.equal(calls, 1); // the second call falls inside the pause
+  now += 61000; busy429 = false; await run('refresh()'); assert.equal(calls, 2);
+  assert.equal(run('failed'), false);
+});
+
 test('cashier.html: sign-in uses PKCE; a code with another state is never exchanged', async () => {
   const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
   const code = html.slice(html.indexOf('// Sign-in:'), html.indexOf('function label('));
   const store = {}, calls = [], els = {};
   let sentTo, reloads = 0, replaced = 0;
-  const ctx = vm.createContext({
+  const ctx = vm.createContext({ AbortController, setTimeout, clearTimeout,
     $: (id) => (els[id] ??= {}), show() {}, refresh() {}, crypto, btoa, TextEncoder, URLSearchParams, history: { replaceState() { replaced++; } },
     sessionStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: (k) => { delete store[k]; } },
     location: { origin: 'https://caja', search: '', assign: (u) => { sentTo = new URL(u); }, reload: () => { reloads++; } },
@@ -250,7 +282,7 @@ test('cashier.html: a 401 or no_merchant answer signs out, and the reloaded page
   for (const [status, body, notice] of [[401, {}, 'Tu sesión terminó. Entra de nuevo.'], [403, { code: 'no_merchant', error: 'Sin negocio' }, 'Sin negocio']]) {
     const store = { token: 'T', cart: '{"qty":{"cafe":1}}' }, els = {};
     let reloads = 0;
-    const page = () => vm.createContext({
+    const page = () => vm.createContext({ AbortController, setTimeout, clearTimeout,
       $: (id) => (els[id] ??= {}), location: { reload: () => { reloads++; } },
       sessionStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: (k) => { delete store[k]; } },
       fetch: async () => ({ ok: false, status, json: async () => body }),
@@ -261,4 +293,90 @@ test('cashier.html: a 401 or no_merchant answer signs out, and the reloaded page
     vm.runInContext('let qty = {}, sale, blocked, doubts, proposed, pending, catalogVersion;' + code + restore, next);
     assert.deepEqual([store.cart, JSON.stringify(vm.runInContext('qty', next)), els.loginerr.textContent], [undefined, '{}', notice]);
   }
+});
+
+// Plan visual-design-review H3: client deadlines and honest error classes.
+test('cashier.html: api separates a busy service, a failing service and a stalled response from a lost connection', async () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  const code = html.slice(html.indexOf('// Retry-After'), html.indexOf('// Three tabs;'));
+  let reply;
+
+  // Case 1: busy service (429)
+  reply = async () => ({ ok: false, status: 429, json: async () => ({}) });
+  const ctx1 = vm.createContext({ AbortController, setTimeout, clearTimeout, token: 't', signedOut() {}, fetch: (u, init) => reply(u, init) });
+  vm.runInContext(code, ctx1);
+  const api1 = (route, init) => vm.runInContext('api', ctx1)(route, init);
+  await assert.rejects(api1('/orders'), (e) => e.busy === true && e.status === 429 && /ocupado/.test(e.message));
+
+  // Case 2: failing service (502)
+  reply = async () => ({ ok: false, status: 502, json: async () => ({}) });
+  const ctx2 = vm.createContext({ AbortController, setTimeout, clearTimeout, token: 't', signedOut() {}, fetch: (u, init) => reply(u, init) });
+  vm.runInContext(code, ctx2);
+  const api2 = (route, init) => vm.runInContext('api', ctx2)(route, init);
+  await assert.rejects(api2('/orders'), (e) => e.service === true && /No pudimos completar/.test(e.message));
+
+  // Case 3: conflict (409)
+  reply = async () => ({ ok: false, status: 409, json: async () => ({ error: 'el catálogo cambió' }) });
+  const ctx3 = vm.createContext({ AbortController, setTimeout, clearTimeout, token: 't', signedOut() {}, fetch: (u, init) => reply(u, init) });
+  vm.runInContext(code, ctx3);
+  const api3 = (route, init) => vm.runInContext('api', ctx3)(route, init);
+  await assert.rejects(api3('/orders'), (e) => e.status === 409 && e.message === 'el catálogo cambió' && e.busy === undefined && e.service === undefined);
+
+  // Case 4: lost connection (TypeError)
+  reply = async () => { throw new TypeError('Failed to fetch'); };
+  const ctx4 = vm.createContext({ AbortController, setTimeout, clearTimeout, token: 't', signedOut() {}, fetch: (u, init) => reply(u, init) });
+  vm.runInContext(code, ctx4);
+  const api4 = (route, init) => vm.runInContext('api', ctx4)(route, init);
+  await assert.rejects(api4('/orders'), (e) => /Sin conexión con el servidor/.test(e.message) && e.timeout === undefined);
+
+  // Cases 5 and 6: simulated timeout and the deadlines used
+  const replyTimeout = (u, init) => new Promise((_, rej) => init.signal.addEventListener('abort', () => rej(Object.assign(new Error('aborted'), { name: 'AbortError' }))));
+  const ctx5 = vm.createContext({
+    AbortController,
+    setTimeout: (f) => { queueMicrotask(f); return 1; },
+    clearTimeout,
+    token: 't',
+    signedOut() {},
+    fetch: (u, init) => replyTimeout(u, init)
+  });
+  vm.runInContext(code, ctx5);
+  const api5 = (route, init) => vm.runInContext('api', ctx5)(route, init);
+
+  await assert.rejects(api5('/orders'), (e) => e.timeout === true && /tarda demasiado/.test(e.message));
+
+  // Context that records the deadlines
+  const waits = [];
+  const ctx6 = vm.createContext({
+    AbortController,
+    setTimeout: (f, ms) => { waits.push(ms); queueMicrotask(f); return 1; },
+    clearTimeout,
+    token: 't',
+    signedOut() {},
+    fetch: (u, init) => replyTimeout(u, init)
+  });
+  vm.runInContext(code, ctx6);
+  const api6 = (route, init) => vm.runInContext('api', ctx6)(route, init);
+
+  // Calls that must time out
+  await assert.rejects(api6('/orders'), (e) => e.timeout === true && /tarda demasiado/.test(e.message));
+  await assert.rejects(api6('/orders', { method: 'POST' }), (e) => e.timeout === true && /tarda demasiado/.test(e.message));
+
+  // Case 7: headers arrive, the body stalls, the deadline aborts the read: still a timeout, not a lost connection
+  const stalled = (u, init) => Promise.resolve({ ok: true, status: 200, json: () => new Promise((_, rej) => { const abort = () => rej(Object.assign(new Error('aborted'), { name: 'AbortError' })); init.signal.aborted ? abort() : init.signal.addEventListener('abort', abort); }) });
+  const ctx7 = vm.createContext({ AbortController, setTimeout: (f) => { queueMicrotask(f); return 1; }, clearTimeout, token: 't', signedOut() {}, fetch: stalled });
+  vm.runInContext(code, ctx7);
+  await assert.rejects(vm.runInContext('api', ctx7)('/orders'), (e) => e.timeout === true && /tarda demasiado/.test(e.message));
+
+  // Case 8: Retry-After is kept on a 429 and a 5xx (seconds or date), and capped
+  for (const [status, h, ms] of [[429, '60', 60000], [503, '5', 5000], [429, '99999', 120000], [429, undefined, 0]]) {
+    const ctx8 = vm.createContext({ AbortController, setTimeout, clearTimeout, token: 't', signedOut() {}, fetch: async () => ({ ok: false, status, headers: { get: (n) => (n === 'retry-after' ? h ?? null : null) }, json: async () => ({}) }) });
+    vm.runInContext(code, ctx8);
+    await assert.rejects(vm.runInContext('api', ctx8)('/orders'), (e) => e.retryAfter === ms, `${status} ${h}`);
+  }
+  // Case 9: a 5xx with its own message keeps the message, is a service failure and keeps Retry-After
+  const ctx9 = vm.createContext({ AbortController, setTimeout, clearTimeout, token: 't', signedOut() {}, fetch: async () => ({ ok: false, status: 503, headers: { get: (n) => (n === 'retry-after' ? '60' : null) }, json: async () => ({ error: 'Servicio temporalmente no disponible' }) }) });
+  vm.runInContext(code, ctx9);
+  await assert.rejects(vm.runInContext('api', ctx9)('/orders'), (e) => e.service === true && e.retryAfter === 60000 && e.message === 'Servicio temporalmente no disponible');
+
+  assert.deepEqual(waits, [25000, 35000]); // reads 25 s, writes 35 s (Lambda is 28 s: a write may still finish: the cashier rechecks before repeating)
 });
