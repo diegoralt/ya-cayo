@@ -51,6 +51,9 @@ test('cashier.html H2 (V04): the QR detail leads with the amount it charges, and
   const test = await boot('test', [{ ...base, amount_cents: 1, list_cents: 6000 }]);
   assert.equal(test.$('resumen').textContent, '$0.01');
   assert.match(test.$('resumen2').textContent, /Total de la cuenta \(ilustrativo\): \$60\.00/);
+  const manual = await boot('test', [{ ...base, amount_cents: 1, list_cents: 6000, status: 'paid', manual_method: 'cash' }]); // QR turned into a cash record
+  assert.equal(manual.$('resumen').textContent, '$60.00');
+  assert.doesNotMatch(manual.$('resumen2').textContent, /ilustrativo/);
   const live = await boot('live', [{ ...base, amount_cents: 6000, list_cents: 6000 }]);
   assert.equal(live.$('resumen').textContent, '$60.00');
   assert.doesNotMatch(live.$('resumen2').textContent, /ilustrativo/);

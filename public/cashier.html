@@ -121,8 +121,8 @@ body.has-sale-notice {
 }
 
 /* H2 (plan visual-design-review): sizes, CTA colour, focus, reduced motion. Rules drafted by Qwen; the CTA, focus and login rules were rewritten in review. */
-button.p { background:var(--acd); box-shadow:0 3px 0 #6e0f33; } /* #a8174f: 7.24:1 with white text (VIS V04) */
-button.p:hover:not(:disabled) { background:#8f1342; }
+button.p { background:var(--acd); box-shadow:0 3px 0 var(--tinta); } /* #a8174f: 7.24:1 with white text (VIS V04) */
+button.p:hover:not(:disabled) { background:#b81d5f; }
 .mut, .campo span, .estado small { font-size:1rem; } /* operational text at 16 px (UX V08) */
 .total, .cab b { font:800 2.75rem/1.05 var(--mono); font-variant-numeric:tabular-nums; letter-spacing:-.03em; }
 #tabs button[aria-current="page"] { color:var(--acd); box-shadow:inset 0 3px 0 var(--acd); }
@@ -682,7 +682,7 @@ function paintDetail() {
   paintAction();
   $('detalle').hidden = !o || !token || tab !== 'checkout' || !viewing; paintWaiting(); if (!o) return;
   const n = label(o, failed), [cls, t] = ESTADO[n], texto = orderDescription(o, failed), key = JSON.stringify([o.id, cls, t, texto]);
-  $('resumen').textContent = pesos(o.amount_cents); $('resumen2').textContent = `#${o.id} · ${o.concept}` + (o.list_cents && o.list_cents !== o.amount_cents ? ` · Total de la cuenta (ilustrativo): ${pesos(o.list_cents)}` : ''); // V04: the amount the QR charges is the main one
+  const recorded = !!o.manual_method, differs = o.list_cents && o.list_cents !== o.amount_cents; $('resumen').textContent = pesos(recorded ? o.list_cents ?? o.amount_cents : o.amount_cents); $('resumen2').textContent = `#${o.id} · ${o.concept}` + (differs && !recorded ? ` · Total de la cuenta (ilustrativo): ${pesos(o.list_cents)}` : ''); // a manual record keeps the whole account; only the CoDi QR leads with the cent // V04: the amount the QR charges is the main one
   if ($('estado').dataset.k !== key) { // solo si cambia: evita que el lector de pantalla repita el aviso cada segundo
     $('estado').dataset.k = key; $('estado').className = 'estado ' + cls; $('estado').innerHTML = '';
     const b = document.createElement('div'); b.textContent = t; const sm = document.createElement('small'); sm.textContent = texto; $('estado').append(b, sm);
