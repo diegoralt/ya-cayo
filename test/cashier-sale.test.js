@@ -19,7 +19,7 @@ test('cashier.html: one sale id per cart, and a changed catalog is reviewed befo
   };
   const boot = async () => {
     const els = {}, $ = (id) => (els[id] ??= el());
-    vm.runInContext(code, vm.createContext({
+    vm.runInContext(code, vm.createContext({ AbortController, setTimeout, clearTimeout,
       ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window: {}, setTimeout, setInterval() {}, document: { getElementById: $, createElement: el, addEventListener() {} },
       sessionStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: (k) => { delete store[k]; } },
     }));
@@ -79,7 +79,7 @@ test('cashier.html: the voice flow charges once, with the lines and method said,
       SpeechRecognition: class { start() { const t = heard.shift() ?? ''; timer(() => { this.onresult?.({ results: [Object.assign([{ transcript: t }], { isFinal: true })] }); this.onend(); }, 0); } abort() {} },
       speechSynthesis: { cancel() {}, speak(u) { said.push(u.text); onSpeak(u.text, $); timer(() => u.onend?.(), 0); } },
     };
-    vm.runInContext(code, vm.createContext({
+    vm.runInContext(code, vm.createContext({ AbortController, setTimeout, clearTimeout,
       ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window, setInterval() {}, setTimeout: timer, clearTimeout, Date,
       SpeechSynthesisUtterance: class { constructor(t) { this.text = t; } }, speechSynthesis: window.speechSynthesis, document: { getElementById: $, createElement: el, addEventListener() {} },
       sessionStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: (k) => { delete store[k]; } },
@@ -179,7 +179,7 @@ test('cashier.html: the previous charge no longer dominates; «En espera» bring
   const paid = { id: 'a0', concept: 'Pan', amount_cents: 1500, list_cents: 1500, status: 'paid', expires_at: now - 300, attempt: 'y' };
   const fetch = async (url) => ({ ok: true, status: 200, json: async () => (url === '/api/catalog' ? { version: 0, chargeMode: 'live', items: [{ id: 'cafe', name: 'Café', plural: 'Cafés', priceCents: 3000 }] } : url === '/api/orders' ? [paid, live] : {}) });
   const els = {}, $ = (id) => (els[id] ??= el());
-  vm.runInContext(code, vm.createContext({
+  vm.runInContext(code, vm.createContext({ AbortController, setTimeout, clearTimeout,
     ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window: {}, setTimeout, setInterval() {}, document: { getElementById: $, createElement: el, addEventListener() {} },
     sessionStorage: { getItem: (k) => (k === 'token' ? '1' : null), setItem() {}, removeItem() {} },
   }));
@@ -205,7 +205,7 @@ test('cashier.html: the bottom bar shows the total to charge, and leaves while a
   const el = () => ({ children: [], dataset: {}, style: {}, textContent: '', set innerHTML(_) { this.children = []; }, append(...c) { this.children.push(...c); }, setAttribute() {}, scrollIntoView() {}, focus() {} });
   const fetch = async (url) => ({ ok: true, status: 200, json: async () => (url === '/api/catalog' ? { version: 0, chargeMode: 'live', items: [{ id: 'cafe', name: 'Café', plural: 'Cafés', priceCents: 3000 }] } : url === '/api/orders' ? [] : {}) });
   const els = {}, $ = (id) => (els[id] ??= el());
-  vm.runInContext(code, vm.createContext({
+  vm.runInContext(code, vm.createContext({ AbortController, setTimeout, clearTimeout,
     ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window: {}, setTimeout, setInterval() {}, document: { getElementById: $, createElement: el, addEventListener() {} },
     sessionStorage: { getItem: (k) => (k === 'token' ? '1' : null), setItem() {}, removeItem() {} },
   }));
@@ -236,7 +236,7 @@ test('cashier.html: two live charges swap without writes and a third does not to
       }
       return reply(200, url === '/api/catalog' ? { version: 0, chargeMode: 'live', items: [{ id: 'cafe', name: 'Café', plural: 'Cafés', priceCents: 3000 }] } : url === '/api/orders' ? [...orders] : {});
     };
-    vm.runInContext(code, vm.createContext({
+    vm.runInContext(code, vm.createContext({ AbortController, setTimeout, clearTimeout,
       ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window: {}, setTimeout, setInterval: (f) => ticks.push(f), document: { getElementById: $, createElement: el, addEventListener() {} },
       sessionStorage: { getItem: (k) => (k === 'token' ? '1' : null), setItem() {}, removeItem() {} },
     }));
@@ -284,7 +284,7 @@ test('cashier.html: «Cobrar» pressed while the mic listens stops the recogniti
     SpeechRecognition: class { start() {} abort() { aborted++; this.onend?.(); } }, // listens until told to stop
     speechSynthesis: { cancel() {}, speak(u) { setTimeout(() => u.onend?.(), 0); } },
   };
-  vm.runInContext(code, vm.createContext({
+  vm.runInContext(code, vm.createContext({ AbortController, setTimeout, clearTimeout,
     ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window, setInterval() {}, setTimeout, clearTimeout, Date,
     SpeechSynthesisUtterance: class { constructor(t) { this.text = t; } }, speechSynthesis: window.speechSynthesis, document: { getElementById: $, createElement: el, addEventListener() {} },
     sessionStorage: { getItem: (k) => (k === 'token' ? '1' : null), setItem() {}, removeItem() {} },
@@ -312,7 +312,7 @@ test('cashier.html: a charge just made stays on screen while GET /orders is stil
     if (url === '/api/orders') { await slow; return reply(200, [...orders]); }
     return reply(200, url === '/api/catalog' ? { version: 0, chargeMode: 'live', items: [{ id: 'cafe', name: 'Café', plural: 'Cafés', priceCents: 3000 }] } : {});
   };
-  vm.runInContext(code, vm.createContext({
+  vm.runInContext(code, vm.createContext({ AbortController, setTimeout, clearTimeout,
     ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window: {}, setTimeout, setInterval: (f) => ticks.push(f), document: { getElementById: $, createElement: el, addEventListener() {} },
     sessionStorage: { getItem: (k) => (k === 'token' ? '1' : null), setItem() {}, removeItem() {} },
   }));
@@ -361,7 +361,7 @@ test('cashier.html H3: final-only decisions, live transcript, mic errors, held p
       },
       speechSynthesis: { cancel() {}, speak(u) { said.push(u.text); during?.(u.text, $); setTimeout(() => u.onend?.(), 0); } },
     };
-    const ctx = vm.createContext({
+    const ctx = vm.createContext({ AbortController, setTimeout, clearTimeout,
       ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window, setInterval: (f) => ticks.push(f), setTimeout: (f, ms) => { const x = setTimeout(f, ms); if (ms > 1000) x.unref(); return x; }, clearTimeout, Date,
       SpeechSynthesisUtterance: class { constructor(t) { this.text = t; } }, speechSynthesis: window.speechSynthesis, document: { getElementById: $, createElement: el, addEventListener() {} },
       sessionStorage: { getItem: (k) => (k === 'token' ? '1' : null), setItem() {}, removeItem() {} },
@@ -419,7 +419,7 @@ test('cashier.html H4: progress while the charge is created, focus on the QR, na
     if (init.method === 'POST') { await new Promise((r) => { release = r; }); orders = [made]; return reply(201, made); }
     return reply(200, url === '/api/catalog' ? { version: 0, chargeMode: 'live', items: [{ id: 'cafe', name: 'Café', plural: 'Cafés', priceCents: 3000 }] } : url === '/api/orders' ? [...orders] : {});
   };
-  const ctx = vm.createContext({
+  const ctx = vm.createContext({ AbortController, setTimeout, clearTimeout,
     ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window: {}, setTimeout, setInterval: (f) => ticks.push(f), document: { getElementById: $, createElement: el, addEventListener() {} },
     sessionStorage: { getItem: (k) => (k === 'token' ? '1' : null), setItem() {}, removeItem() {} },
   });
@@ -452,7 +452,7 @@ test('cashier.html H5: «Confirmado hoy» is CoDi confirmed, and unverified mone
   const els = {}, $ = (id) => (els[id] ??= el());
   const day = { codi: { cents: 3000, listCents: 3000, count: 1 }, cash: { cents: 2000, count: 1 }, transfer: { cents: 500, count: 1 }, top: [], exceptions: [] };
   const fetch = async (url) => ({ ok: true, status: 200, json: async () => (url === '/api/day' ? day : url === '/api/catalog' ? { version: 0, chargeMode: 'live', items: [] } : url === '/api/orders' ? [] : {}) });
-  const ctx = vm.createContext({
+  const ctx = vm.createContext({ AbortController, setTimeout, clearTimeout,
     ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window: {}, setTimeout, setInterval() {}, document: { getElementById: $, createElement: el, addEventListener() {} },
     sessionStorage: { getItem: (k) => (k === 'token' ? '1' : null), setItem() {}, removeItem() {} },
   });
@@ -488,7 +488,7 @@ for (const button of ["cobrar", "efectivo", "transferencia"]) {
     };
     const boot = async () => {
       const els = {}, $ = (id) => (els[id] ??= el());
-      vm.runInContext(code, vm.createContext({
+      vm.runInContext(code, vm.createContext({ AbortController, setTimeout, clearTimeout,
         ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window: {}, setTimeout, setInterval() {}, document: { getElementById: $, createElement: el, addEventListener() {} },
         sessionStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: (k) => { delete store[k]; } },
       }));
@@ -533,7 +533,7 @@ test("cashier.html: manual charge locks inputs and retries the same attempt", as
   };
   const boot = async () => {
     const els = {}, $ = (id) => (els[id] ??= el());
-    vm.runInContext(code, vm.createContext({
+    vm.runInContext(code, vm.createContext({ AbortController, setTimeout, clearTimeout,
       ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window: {}, setTimeout, setInterval() {}, document: { getElementById: $, createElement: el, addEventListener() {} },
       sessionStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: (k) => { delete store[k]; } },
     }));

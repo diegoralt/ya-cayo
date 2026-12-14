@@ -14,7 +14,7 @@ const page = async (payment, { fail = false, status = 200, transport = null } = 
   const requests = [];
   const intervals = {};
   vm.runInContext(code, vm.createContext({
-    document: { getElementById: $, createElement: el }, location: { pathname: '/pay/tok' }, setInterval(fn, ms) { intervals[ms] = fn; }, Date, encodeURIComponent, Math, String,
+    document: { getElementById: $, createElement: el }, location: { pathname: '/pay/tok' }, AbortController, setTimeout, clearTimeout, setInterval(fn, ms) { intervals[ms] = fn; }, Date, encodeURIComponent, Math, String,
     fetch: async (url, init = {}) => {
       requests.push({ url, method: init.method ?? 'GET' });
       if (fail || transport?.failed) throw new Error('offline');
@@ -287,4 +287,31 @@ test('pay.html: known facts remain visible after failed poll', async () => {
     // Assert that sello is hidden equals !(payment.status === paid or delivered)
     assert.strictEqual(view.$("sello").hidden, !(payment.status === "paid" || payment.status === "delivered"));
   }
+});
+
+// Plan visual-design-review H3: a lost query is never read as «not paid», and says so in every state.
+const tick = () => new Promise((r) => setTimeout(r, 10));
+test('pay.html: a busy or failing service, or no connection, never looks like a payer who did not pay', async () => {
+  for (const status of [503, 429]) {
+    const { $ } = await page({ ...waiting }, { status });
+    assert.match($('estado').dataset.k, /No pudimos consultar el pago/, String(status));
+    assert.match($('estado').dataset.k, /no vuelvas a pagar/i, String(status));
+    assert.equal($('sello').hidden, true);
+  }
+  const { $ } = await page(null, { fail: true });
+  assert.match($('estado').dataset.k, /No pude conectar/);
+  assert.match($('estado').dataset.k, /no vuelvas a pagar/i);
+});
+
+test('pay.html: after a known late payment a failed poll adds the connection notice and keeps the known state', async () => {
+  const transport = { failed: false };
+  const { $, poll } = await page({ ...waiting, late: true }, { transport });
+  assert.equal($('conexion').hidden, true);
+  transport.failed = true; await poll(); await tick();
+  assert.equal($('conexion').hidden, false);
+  assert.match($('conexion').textContent, /Última consulta/);
+  assert.match($('conexion').textContent, /no vuelvas a pagar/i);
+  assert.match($('estado').dataset.k, /fuera de tiempo/); // the fact already known is not erased
+  transport.failed = false; await poll(); await tick();
+  assert.equal($('conexion').hidden, true);
 });
