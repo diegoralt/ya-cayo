@@ -26,7 +26,7 @@ function render(changes = {}, failed = false, transport = {}) {
   const el = () => ({ children: [], dataset: {}, style: {}, textContent: '', hidden: false, className: '', append(...c) { this.children.push(...c); }, set innerHTML(_) { this.children = []; }, setAttribute() {}, scrollIntoView() {}, focus() {} });
   const $ = (id) => (els[id] ??= el());
   const context = vm.createContext({ AbortController, setTimeout, clearTimeout,
-    $, document: { createElement: el }, failed, failKind: 'offline', RED: { offline: 'sin conexión' }, orders: [order], selId: order.id,
+    $, document: { createElement: el }, failed, failKind: 'offline', RED: { offline: 'sin conexión' }, slowCalls: 0, orders: [order], selId: order.id,
     viewing: true, token: 'fixture', tab: 'checkout', paintAction() {}, paintWaiting() {}, paintList() {},
     fetch: (...args) => transport.fetch(...args),
     pesos: cents => '$' + (cents / 100).toFixed(2), Date, Math, String, JSON

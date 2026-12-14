@@ -272,7 +272,14 @@ let viewing = false; // Cobrar shows one thing at a time: the sale being armed, 
 // Retry-After (seconds or an HTTP date) in ms, capped: how long the polling stays quiet after a busy answer
 const retryMs = (r) => { const h = r.headers?.get?.('retry-after'); if (!h) return 0; const ms = /^\d+$/.test(h) ? +h * 1000 : Date.parse(h) - Date.now(); return Math.min(Math.max(ms || 0, 0), 120000); };
 let pauseUntil = 0; // reads only: a write is never repeated by itself
+let slowCalls = 0; // calls still waiting after 8 s: the banner says so; the buttons are not touched
 async function api(route, init = {}) {
+  let slow = false;
+  const note = (d) => { slowCalls += d; if (typeof paintDetail === 'function') paintDetail(); }; // paintDetail is absent only in the extracted test slices
+  const slowId = setTimeout(() => { slow = true; note(1); }, 8000);
+  try { return await send(route, init); } finally { clearTimeout(slowId); if (slow) note(-1); }
+}
+async function send(route, init) {
   const ms = (init.method ?? 'GET') === 'GET' ? 25000 : 35000;
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), ms);
@@ -709,7 +716,7 @@ function paintList() {
   }
 }
 function paintDetail() {
-  $('red').hidden = !failed; if (failed) $('redTxt').textContent = RED[failKind] ?? RED.offline;
+  $('red').hidden = !failed && !slowCalls; if (failed || slowCalls) $('redTxt').textContent = failed ? RED[failKind] ?? RED.offline : '⚠ La respuesta está tardando…';
   const o = findOrder(selId);
   for (const id of qrLoading) {
     if (id !== o?.id) {

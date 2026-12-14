@@ -379,7 +379,7 @@ test('cashier.html: api separates a busy service, a failing service and a stalle
   vm.runInContext(code, ctx9);
   await assert.rejects(vm.runInContext('api', ctx9)('/orders'), (e) => e.service === true && e.retryAfter === 60000 && e.message === 'Servicio temporalmente no disponible');
 
-  assert.deepEqual(waits, [25000, 35000]); // reads 25 s, writes 35 s (Lambda is 28 s: a write may still finish: the cashier rechecks before repeating)
+  assert.deepEqual(waits.filter((ms) => ms !== 8000), [25000, 35000]); // reads 25 s, writes 35 s (Lambda is 28 s: a write may still finish: the cashier rechecks before repeating)
 });
 
 // Plan visual-design-review H2 (VIS V05): money is shown with a thousands separator and always two decimals.
@@ -492,4 +492,24 @@ test('cashier.html: create() finds a charge whose POST timed out, by attempt, in
   assert.equal(miss.out, null);
   assert.equal(miss.ctx.saleMessage.failed, true); // not found: the usual warning, and the same attempt is kept for the retry
   assert.equal(miss.ctx.sale, 'attempt-1');
+});
+
+// Plan visual-design-review H3b (A09): after 8 s the banner says the answer is slow, and it clears when the call ends.
+test('cashier.html: a call still waiting after 8 s raises the slow notice and clears it when it ends', async () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  const code = html.slice(html.indexOf('let slowCalls'), html.indexOf('// Three tabs;'));
+  const timers = {}, paints = [];
+  let finish;
+  const ctx = vm.createContext({
+    AbortController, clearTimeout() {}, token: 't', signedOut() {}, paintDetail: () => paints.push(vm.runInContext('slowCalls', ctx)),
+    setTimeout: (f, ms) => { timers[ms] = f; return ms; },
+    fetch: () => new Promise((res) => { finish = () => res({ ok: true, status: 200, json: async () => ({ ok: 1 }) }); }),
+  });
+  vm.runInContext(code, ctx);
+  const pending = vm.runInContext('api', ctx)('/orders');
+  timers[8000]();                       // 8 s pass with no answer
+  assert.deepEqual(paints, [1]);
+  finish(); await pending;
+  assert.deepEqual(paints, [1, 0]);     // the notice clears by itself
+  assert.match(html, /La respuesta está tardando…/);
 });
