@@ -136,8 +136,12 @@ header button:focus-visible, header a:focus-visible { outline:3px solid #fff; ou
 </style>
 </head>
 <body>
+<noscript><p class="err">La caja necesita JavaScript. Actívalo en tu navegador y recarga la página.</p></noscript>
+<p id="boot" class="mut" role="status" style="padding:14px 16px">Abriendo la caja…</p>
+<script>setTimeout(function () { var b = document.getElementById('boot'); if (b && !b.hidden) b.textContent = 'No se pudo abrir la caja. Recarga la página; si sigue igual, revisa tu conexión.'; }, 8000);</script>
 <header>
   <h1 class="marca"><i aria-hidden="true">✓</i>Ya Cayó</h1>
+  <span class="rotulo" id="negocio" hidden></span>
   <div><button id="signOut" type="button" hidden>Salir</button> <button id="voz" type="button" aria-pressed="true" aria-label="Avisos con sonido">🔊</button></div>
 </header>
 <main>
@@ -151,6 +155,7 @@ header button:focus-visible, header a:focus-visible { outline:3px solid #fff; ou
   <section id="login" class="card ancho" hidden>
     <h2>Entrar a la caja</h2>
     <div id="loginerr" class="err" role="alert"></div>
+    <p class="mut" id="loginStatus" role="status" aria-live="polite"></p>
     <button class="p" id="entrar" type="button">Entrar con correo y contraseña</button>
     <button id="otherAccount" type="button">Usar otra cuenta</button>
   </section>
@@ -287,7 +292,7 @@ async function api(route, init = {}) {
     throw new Error('Sin conexión con el servidor. Revisa la señal e inténtalo de nuevo.');
   }
 
-  if (r.status === 401) signedOut('Tu sesión terminó. Entra de nuevo.');
+  if (r.status === 401) signedOut('Tu sesión terminó y se descartó la cuenta que armabas. Entra de nuevo: los cobros ya creados siguen en la lista.');
 
   let d;
   try {
@@ -319,7 +324,7 @@ async function api(route, init = {}) {
 let tab = 'checkout';
 const TABS = { checkout: 'app', reports: 'reports', products: 'products' };
 function show() {
-  const ok = !!token; $('login').hidden = ok; $('tabs').hidden = $('signOut').hidden = !ok;
+  $('boot').hidden = true; const ok = !!token; $('login').hidden = ok; $('tabs').hidden = $('signOut').hidden = !ok;
   for (const [t, id] of Object.entries(TABS)) { $(id).hidden = !ok || t !== tab; $('t-' + t).setAttribute('aria-current', ok && t === tab ? 'page' : 'false'); }
   paintPaymentInbox(); paintDetail(); paintCatalogEditor();
 }
@@ -335,34 +340,59 @@ for (const t of Object.keys(TABS)) $('t-' + t).onclick = () => setTab(t);
 // Sign-in: Cognito hosted page, authorization code + PKCE. Leaving and returning reloads the page.
 const base64url = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const random = () => base64url(crypto.getRandomValues(new Uint8Array(32)));
-const authConfig = async () => (await fetch('/config')).json();
+// A03: every failure carries a kind, and failSignIn maps it to fixed Spanish text: nothing from the URL or the server is ever shown.
+const signInError = (kind) => Object.assign(new Error('sign-in ' + kind), { kind });
+const SIGN_IN_ERRORS = {
+  oauth: 'El acceso no se completó. Vuelve a tocar «Entrar».',
+  expired: 'El intento de entrada caducó o se abrió en otra pestaña. Vuelve a tocar «Entrar».',
+  config: 'No pudimos conectar con el servicio de acceso. Revisa tu conexión e inténtalo de nuevo.',
+  network: 'No pudimos conectar con el servicio de acceso. Revisa tu conexión e inténtalo de nuevo.',
+  token: 'El servicio de acceso rechazó la entrada. Inténtalo de nuevo.',
+  storage: 'Tu navegador bloquea el almacenamiento de la sesión. Sal del modo privado e inténtalo de nuevo.',
+};
+const loginBusy = (text) => { $('loginStatus').textContent = text; $('entrar').disabled = $('otherAccount').disabled = !!text; }; // A02: a visible pending state
+const authConfig = async () => {
+  let c; try { const r = await fetch('/config'); c = r.ok ? await r.json() : null; } catch { throw signInError('config'); }
+  if (!c?.authUrl || !c?.clientId) throw signInError('config');
+  return c;
+};
 async function signIn() {
+  loginBusy('Abriendo el acceso…');
   const { authUrl, clientId } = await authConfig(), verifier = random(), state = random();
-  sessionStorage.setItem('pkce', JSON.stringify({ verifier, state }));
+  try { sessionStorage.setItem('pkce', JSON.stringify({ verifier, state })); } catch { throw signInError('storage'); }
   location.assign(authUrl + '/oauth2/authorize?' + new URLSearchParams({ response_type: 'code', client_id: clientId, redirect_uri: location.origin + '/', scope: 'openid', state, lang: 'es',
     code_challenge_method: 'S256', code_challenge: base64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))) }));
 }
 async function finishSignIn() {
   const q = new URLSearchParams(location.search), code = q.get('code'), error = q.has('error'); if (!code && !error) return;
-  const saved = JSON.parse(sessionStorage.getItem('pkce') ?? 'null'); sessionStorage.removeItem('pkce');
-  history.replaceState(null, '', '/'); // neither the code nor Cognito's error stays in the address bar or history
-  if (error || !saved || q.get('state') !== saved.state) throw new Error('sign-in'); // fixed message: the URL text is never shown
+  let saved = null; try { saved = JSON.parse(sessionStorage.getItem('pkce') ?? 'null'); } catch {} // a malformed value is an expired attempt, never a crash
+  try { sessionStorage.removeItem('pkce'); } catch {}
+  history.replaceState(null, '', '/'); // A20: neither the code nor Cognito's error stays in the address bar or history, whatever comes next
+  if (error) throw signInError('oauth');
+  if (typeof saved?.state !== 'string' || typeof saved.verifier !== 'string' || q.get('state') !== saved.state) throw signInError('expired');
+  loginBusy('Terminando de entrar…');
   const { authUrl, clientId } = await authConfig();
-  const r = await fetch(authUrl + '/oauth2/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ grant_type: 'authorization_code', client_id: clientId, redirect_uri: location.origin + '/', code, code_verifier: saved.verifier }) });
-  if (!r.ok) throw new Error('token ' + r.status);
-  token = (await r.json()).access_token; sessionStorage.setItem('token', token);
-  show(); refresh();
+  let r; try {
+    r = await fetch(authUrl + '/oauth2/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: 'authorization_code', client_id: clientId, redirect_uri: location.origin + '/', code, code_verifier: saved.verifier }) });
+  } catch { throw signInError('network'); }
+  if (!r.ok) throw signInError('token');
+  let access; try { access = (await r.json()).access_token; } catch {}
+  if (typeof access !== 'string' || !access) throw signInError('token');
+  token = access; try { sessionStorage.setItem('token', token); } catch { throw signInError('storage'); }
+  loginBusy(''); show(); refresh();
 }
-const failSignIn = () => { $('loginerr').textContent = 'No se pudo entrar. Inténtalo de nuevo.'; };
+const failSignIn = (e) => { loginBusy(''); $('loginerr').textContent = SIGN_IN_ERRORS[e?.kind] ?? 'No se pudo entrar. Inténtalo de nuevo.'; };
 $('entrar').onclick = () => { $('loginerr').textContent = ''; signIn().catch(failSignIn); };
 // Also ends Cognito's own session; without it «Entrar» would sign the same user in again without asking.
-async function signOut() {
+async function signOut(button) {
+  button.disabled = true; button.textContent = 'Saliendo…'; // A06: the exit is visible while it happens
   token = ''; try { for (const k of ['token', 'cart', 'pkce']) sessionStorage.removeItem(k); } catch {}
   const { authUrl, clientId } = await authConfig();
   location.assign(authUrl + '/logout?' + new URLSearchParams({ client_id: clientId, logout_uri: location.origin + '/' }));
 }
-$('signOut').onclick = $('otherAccount').onclick = () => signOut().catch(() => location.reload());
+const SIGN_OUT_FAILED = 'Cerramos la caja en este dispositivo, pero no pudimos cerrar la sesión en el servicio de acceso. Si al entrar no te pide contraseña, toca «Usar otra cuenta».';
+$('signOut').onclick = $('otherAccount').onclick = (e) => signOut(e.currentTarget).catch(() => { try { sessionStorage.setItem('notice', SIGN_OUT_FAILED); } catch {} location.reload(); });
 // «Atrás» can bring the page back from memory with the previous account still painted.
 globalThis.onpageshow = (e) => { if (e.persisted) location.reload(); };
 
@@ -1015,6 +1045,7 @@ async function loadCatalog() {
   // A cart whose total was shown with other prices (saved elsewhere, or before a reload) is reviewed before charging.
   if (catalogVersion !== null && c.version !== catalogVersion && Object.values(qty).some((n) => n > 0)) { blocked = true; doubts = ['Cambiaron los productos o precios: revisa el total.']; }
   catalog = c.items; catalogVersion = c.version; chargeMode = c.chargeMode; agentInfo = c.agent ?? { ai: false };
+  $('negocio').textContent = typeof c.holder === 'string' ? c.holder : ''; $('negocio').hidden = !$('negocio').textContent; // A07: whose box this is, as the payer sees it
   $('aiNotice').hidden = $('fotoBtn').hidden = $('fotoAviso').hidden = !agentInfo.ai; $('manualNota').textContent = chargeMode === 'live' ? '' : '· prueba: CoDi cobra $0.01';
   paintAgent();
 }

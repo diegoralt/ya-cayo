@@ -230,7 +230,7 @@ def make_handler(db, pey, secret, holder="[titular por declarar]", fee=0.03, cha
             return _resp(200, cached["v"])
         if method == "GET" and path == "/api/catalog":
             version, items = load_catalog(db)
-            return _resp(200, {"items": items, "version": version, "chargeMode": charge_mode, "capCents": CAP_CENTS, "agent": agent.info()})
+            return _resp(200, {"items": items, "version": version, "chargeMode": charge_mode, "capCents": CAP_CENTS, "agent": agent.info(), "holder": holder})  # holder: the name the payer already sees (A07)
         if method == "PUT" and path == "/api/catalog":  # the only way a price changes: the cashier presses «Guardar»
             b = _json(event)
             version, items = load_catalog(db)

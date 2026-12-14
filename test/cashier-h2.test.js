@@ -9,7 +9,7 @@ const boot = async (chargeMode, orders = []) => {
   const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
   const code = html.split('<script type="module">')[1].split('</script>')[0].replace(/^import .*$/m, '');
   const el = () => ({ children: [], dataset: {}, style: {}, textContent: '', value: '', set innerHTML(_) { this.children = []; }, append(...c) { this.children.push(...c); }, setAttribute() {}, scrollIntoView() {}, focus() { this.focused = true; } });
-  const fetch = async (url) => ({ ok: true, status: 200, json: async () => (url === '/api/catalog' ? { version: 0, chargeMode, items: [{ id: 'cafe', name: 'Café', plural: 'Cafés', priceCents: 3000 }] } : url === '/api/orders' ? orders : {}) });
+  const fetch = async (url) => ({ ok: true, status: 200, json: async () => (url === '/api/catalog' ? { version: 0, chargeMode, holder: 'Café Uno', items: [{ id: 'cafe', name: 'Café', plural: 'Cafés', priceCents: 3000 }] } : url === '/api/orders' ? orders : {}) });
   const els = {}, $ = (id) => (els[id] ??= el()), doc = { getElementById: $, createElement: el, addEventListener() {}, title: '' };
   vm.runInContext(code, vm.createContext({ AbortController, setTimeout, clearTimeout, ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window: {}, setInterval() {}, document: doc,
     sessionStorage: { getItem: (k) => (k === 'token' ? '1' : null), setItem() {}, removeItem() {} } }));
@@ -69,4 +69,15 @@ test('cashier.html H2 (B14, B15): an empty report says there are no sales with p
   vm.runInContext(code, ctx); await vm.runInContext('paintDay()', ctx);
   assert.match(text(box), /Aún no hay ventas con productos hoy/);
   assert.match(text(box), /Sin incidencias de pago registradas/);
+});
+
+// Plan visual-design-review H4 (A01, A07): the page never stays blank, and the business is named once the catalog arrives.
+test('cashier.html H4: the opening notice, the no-JavaScript notice and the business name', async () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  assert.match(html, /<noscript>.*necesita JavaScript/s);
+  assert.match(html, /id="boot"[^>]*>Abriendo la caja…/);
+  assert.match(html, /No se pudo abrir la caja\. Recarga la página/); // the classic script that survives a failed module
+  const { $ } = await boot('test');
+  assert.equal($('boot').hidden, true); // show() takes the notice away once the script ran
+  assert.deepEqual([$('negocio').textContent, $('negocio').hidden], ['Café Uno', false]); // A07
 });

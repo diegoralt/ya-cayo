@@ -260,7 +260,8 @@ test('cashier.html: sign-in uses PKCE; a code with another state is never exchan
   assert.equal(store.token, 'T');
 
   store.cart = '{}';
-  await run('signOut()');
+  const leave = { disabled: false, textContent: 'Salir' }; ctx.leave = leave; await run('signOut(leave)');
+  assert.deepEqual([leave.disabled, leave.textContent], [true, 'Saliendo…']); // A06
   assert.deepEqual([store.token, store.cart, sentTo.pathname], [undefined, undefined, '/logout']);
 
   ctx.onpageshow({ persisted: false });
@@ -272,14 +273,14 @@ test('cashier.html: sign-in uses PKCE; a code with another state is never exchan
   ctx.location.search = `?error=access_denied&error_description=EVIL&state=${saved.state}`;
   await run('finishSignIn().catch(failSignIn)');
   assert.deepEqual([calls.length, store.pkce, replaced], [sent, undefined, 1]);
-  assert.equal(els.loginerr.textContent, 'No se pudo entrar. Inténtalo de nuevo.');
+  assert.equal(els.loginerr.textContent, 'El acceso no se completó. Vuelve a tocar «Entrar».'); // A03: fixed text, never EVIL
 });
 
 test('cashier.html: a 401 or no_merchant answer signs out, and the reloaded page starts without a cart', async () => {
   const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
   const code = html.slice(html.indexOf("let token = ''; try"), html.indexOf('// Three tabs;'));
   const restore = html.slice(html.indexOf('try { if (!token) sessionStorage'), html.indexOf('finishSignIn().catch(failSignIn);\nshow()'));
-  for (const [status, body, notice] of [[401, {}, 'Tu sesión terminó. Entra de nuevo.'], [403, { code: 'no_merchant', error: 'Sin negocio' }, 'Sin negocio']]) {
+  for (const [status, body, notice] of [[401, {}, 'Tu sesión terminó y se descartó la cuenta que armabas. Entra de nuevo: los cobros ya creados siguen en la lista.'], [403, { code: 'no_merchant', error: 'Sin negocio' }, 'Sin negocio']]) {
     const store = { token: 'T', cart: '{"qty":{"cafe":1}}' }, els = {};
     let reloads = 0;
     const page = () => vm.createContext({ AbortController, setTimeout, clearTimeout,
@@ -391,4 +392,59 @@ test('cashier.html and pay.html: pesos shows thousands separators and two decima
       assert.equal(pesos(cents), shown, `${file} ${cents}`);
     }
   }
+});
+
+// Plan visual-design-review H4 (A02, A03, A06, A20): a visible pending state, mapped errors, and a clean address bar before anything can fail.
+const signInPage = (over = {}) => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  const code = html.slice(html.indexOf('// Sign-in:'), html.indexOf('function label('));
+  const store = {}, els = {}, state = { replaced: 0, reloads: 0, calls: [] };
+  const ctx = vm.createContext({ AbortController, setTimeout, clearTimeout, state,
+    $: (id) => (els[id] ??= { textContent: '', disabled: false }), show() {}, refresh() {}, crypto, btoa, TextEncoder, URLSearchParams, history: { replaceState() { state.replaced++; } },
+    sessionStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: (k) => { delete store[k]; } },
+    location: { origin: 'https://caja', search: '', assign() {}, reload: () => { state.reloads++; } },
+    fetch: async (url) => { state.calls.push(url); return { ok: true, json: async () => (url === '/config' ? { authUrl: 'https://auth', clientId: 'c1' } : { access_token: 'T' }) }; }, ...over });
+  vm.runInContext("let token = '';" + code, ctx);
+  return { ctx, store, els, state, run: (src) => vm.runInContext(src, ctx) };
+};
+
+test('cashier.html H4: a malformed PKCE value still cleans the address bar and says the attempt expired (A20)', async () => {
+  const { ctx, store, els, state, run } = signInPage();
+  store.pkce = '{not json'; ctx.location.search = '?code=abc&state=x';
+  await run('finishSignIn().catch(failSignIn)');
+  assert.deepEqual([state.replaced, store.pkce, state.calls.length], [1, undefined, 0]);
+  assert.match(els.loginerr.textContent, /caducó o se abrió en otra pestaña/);
+});
+
+test('cashier.html H4: every sign-in failure has its own fixed message and releases the buttons (A02, A03)', async () => {
+  const cases = [
+    ['config down', { fetch: async () => { throw new TypeError('net'); } }, null, /No pudimos conectar con el servicio de acceso/],
+    ['config without authUrl', { fetch: async () => ({ ok: true, json: async () => ({}) }) }, null, /No pudimos conectar/],
+    ['token rejected', { fetch: async (u) => (u === '/config' ? { ok: true, json: async () => ({ authUrl: 'https://auth', clientId: 'c' }) } : { ok: false }) }, 'ok', /rechazó la entrada/],
+    ['token without access_token', { fetch: async (u) => ({ ok: true, json: async () => (u === '/config' ? { authUrl: 'https://auth', clientId: 'c' } : {}) }) }, 'ok', /rechazó la entrada/],
+    ['token request lost', { fetch: async (u) => { if (u === '/config') return { ok: true, json: async () => ({ authUrl: 'https://auth', clientId: 'c' }) }; throw new TypeError('net'); } }, 'ok', /No pudimos conectar/],
+  ];
+  for (const [name, over, returning, expected] of cases) {
+    const { ctx, store, els, run } = signInPage(over);
+    if (returning) { store.pkce = JSON.stringify({ verifier: 'v', state: 's' }); ctx.location.search = '?code=abc&state=s'; await run('finishSignIn().catch(failSignIn)'); } else await run('signIn().catch(failSignIn)');
+    assert.match(els.loginerr.textContent, expected, name);
+    assert.deepEqual([els.entrar.disabled, els.otherAccount.disabled, els.loginStatus.textContent], [false, false, ''], name);
+  }
+  const blocked = signInPage({ sessionStorage: { getItem: () => null, setItem() { throw new Error('blocked'); }, removeItem() {} } });
+  await blocked.run('signIn().catch(failSignIn)');
+  assert.match(blocked.els.loginerr.textContent, /bloquea el almacenamiento/);
+});
+
+test('cashier.html H4: the buttons show a pending state while the exchange runs, and a failed sign-out leaves a notice (A02, A06)', async () => {
+  let release; const gate = new Promise((r) => { release = r; });
+  const { ctx, store, els, run } = signInPage({ fetch: async (u) => { if (u === '/config') return { ok: true, json: async () => ({ authUrl: 'https://auth', clientId: 'c' }) }; await gate; return { ok: true, json: async () => ({ access_token: 'T' }) }; } });
+  store.pkce = JSON.stringify({ verifier: 'v', state: 's' }); ctx.location.search = '?code=abc&state=s';
+  const done = run('finishSignIn()'); await new Promise((r) => setTimeout(r, 5));
+  assert.deepEqual([els.loginStatus.textContent, els.entrar.disabled], ['Terminando de entrar…', true]);
+  release(); await done;
+  assert.deepEqual([els.loginStatus.textContent, els.entrar.disabled, store.token], ['', false, 'T']);
+  const bad = signInPage({ fetch: async () => { throw new TypeError('net'); } });
+  const btn = { disabled: false, textContent: 'Salir' }; bad.ctx.btn = btn;
+  await assert.rejects(bad.run('signOut(btn)'), { kind: 'config' });
+  assert.equal(btn.textContent, 'Saliendo…');
 });
