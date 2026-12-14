@@ -373,6 +373,10 @@ test('cashier.html: api separates a busy service, a failing service and a stalle
     vm.runInContext(code, ctx8);
     await assert.rejects(vm.runInContext('api', ctx8)('/orders'), (e) => e.retryAfter === ms, `${status} ${h}`);
   }
+  // Case 9: a 5xx with its own message keeps the message, is a service failure and keeps Retry-After
+  const ctx9 = vm.createContext({ AbortController, setTimeout, clearTimeout, token: 't', signedOut() {}, fetch: async () => ({ ok: false, status: 503, headers: { get: (n) => (n === 'retry-after' ? '60' : null) }, json: async () => ({ error: 'Servicio temporalmente no disponible' }) }) });
+  vm.runInContext(code, ctx9);
+  await assert.rejects(vm.runInContext('api', ctx9)('/orders'), (e) => e.service === true && e.retryAfter === 60000 && e.message === 'Servicio temporalmente no disponible');
 
   assert.deepEqual(waits, [25000, 35000]); // reads 25 s, writes 35 s (Lambda is 28 s: a write may still finish: the cashier rechecks before repeating)
 });

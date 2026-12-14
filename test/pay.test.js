@@ -323,7 +323,8 @@ test('pay.html: the query waits 25 s; an expired deadline says it is slow, never
   const { $ } = await page(null, { hang: true, timers });
   assert.deepEqual(waits, [8000, 25000]);
   fire.find(([ms]) => ms === 25000)[1](); await tick(); // the deadline fires: the abort releases the query
-  assert.match($('estado').dataset.k, /Cargando/);
+  assert.match($('estado').dataset.k, /La consulta tardó demasiado/);
+  assert.match($('estado').dataset.k, /no vuelvas a pagar/i);
   assert.doesNotMatch($('estado').dataset.k, /No pude conectar/);
 });
 

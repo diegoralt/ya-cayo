@@ -293,8 +293,8 @@ async function api(route, init = {}) {
     if (r.status === 429) {
       throw Object.assign(new Error('El servicio está ocupado. Reintentaremos en unos segundos.'), { status: 429, busy: true, retryAfter: retryMs(r) });
     }
-    if (r.status >= 500 && !d.error) {
-      throw Object.assign(new Error('No pudimos completar la operación. Reintentaremos en unos segundos.'), { status: r.status, service: true, retryAfter: retryMs(r) });
+    if (r.status >= 500) { // a 5xx keeps the backend's own safe message, and its Retry-After either way
+      throw Object.assign(new Error(d.error ?? 'No pudimos completar la operación. Reintentaremos en unos segundos.'), d, { status: r.status, service: true, retryAfter: retryMs(r) });
     }
     throw Object.assign(new Error(d.error ?? 'error ' + r.status), d, { status: r.status });
   }

@@ -87,6 +87,7 @@ const STATES = {
   counterExtra: ['e-warn', 'Este cobro se registró en caja', 'Recibimos además otro pago por este QR. No vuelvas a pagar; contacta al negocio para revisarlo.'],
   closing: ['e-info', '⏳ El tiempo del QR terminó', 'Estamos consultando el estado. Si ya pagaste, no vuelvas a pagar.'],
   late: ['e-warn', '⚠ Pago recibido fuera de tiempo', 'No vuelvas a pagar; contacta al negocio para revisarlo.'],
+  timeout: ['e-warn', 'La consulta tardó demasiado', 'Reintentaremos en unos segundos. Si ya pagaste, no vuelvas a pagar.'],
   slow: ['e-info', 'Cargando…', 'Está tardando más de lo esperado. Seguimos consultando tu pago.'],
   service: ['e-warn', 'No pudimos consultar el pago', 'Reintentaremos en unos segundos. Si ya pagaste, no vuelvas a pagar.'],
   offline: ['e-warn', 'No pude conectar', 'Reintentando solo. Revisa tu conexión a internet. Si ya pagaste, no vuelvas a pagar.'],
@@ -108,7 +109,7 @@ TITLES.uncertain = 'Verificando el cobro';
 const QR_FAILED = 'No pudimos mostrar el QR de este cobro. Si ya pagaste, no vuelvas a pagar. Pide al negocio que revise este mismo cobro.';
 function paint() {
   if (notFound) { $('tarjeta').hidden = true; $('paymentHelp').hidden = true; return setStatus('notFound'); }
-  if (!v) { $('paymentHelp').hidden = true; return failed ? setStatus(failKind === 'service' || failKind === 'slow' ? failKind : 'offline') : slow ? setStatus('slow') : undefined; }
+  if (!v) { $('paymentHelp').hidden = true; return failed ? setStatus(failKind === 'service' ? 'service' : failKind === 'slow' ? 'timeout' : 'offline') : slow ? setStatus('slow') : undefined; }
   $('tarjeta').hidden = false;
   $('titular').textContent = v.holder; $('concepto').textContent = v.concept; $('monto').textContent = pesos(v.amountCents);
   const resto = Math.max(0, v.expiresAt - Math.floor(Date.now() / 1000));
