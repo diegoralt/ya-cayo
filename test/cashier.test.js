@@ -490,6 +490,9 @@ test('cashier.html: create() finds a charge whose POST timed out, by attempt, in
   assert.equal(hit.ctx.selId, 7);
   assert.equal(hit.ctx.viewing, true);                  // clearTicket() bumps `ver` (as touch() does): the recovered charge still opens
   assert.equal(hit.ctx.saleMessage.version, hit.ctx.ver);
+  assert.equal(hit.ctx.saleMessage.recovered, true);
+  const paint = html.slice(html.indexOf('function paintSaleMessage'), html.indexOf('function creationError'));
+  assert.match(paint, /!viewing \|\| saleMessage\.recovered/); // the notice shows while the recovered charge is open
   assert.deepEqual(hit.counts(), [1, 1]);               // the account is closed and the attempt dropped, so the next sale gets its own
   assert.equal(hit.ctx.sale, null);
   const miss = await run([{ id: 3, attempt: 'other' }]);

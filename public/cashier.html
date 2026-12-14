@@ -621,7 +621,7 @@ if (saleMessage && saleMessage.version !== ver) {
     $('err').textContent = '';
     $('ok').textContent = '';
 }
-    const visible = !!(saleMessage && saleMessage.version === ver && token && tab === 'checkout' && !viewing);
+    const visible = !!(saleMessage && saleMessage.version === ver && token && tab === 'checkout' && (!viewing || saleMessage.recovered)); // a recovered charge is open on purpose: its explanation stays beside it
     $("saleNotice").hidden = !visible;
     const text = visible ? saleMessage.text : '';
     if ($('saleNotice').textContent !== text) $('saleNotice').textContent = text;
@@ -922,7 +922,7 @@ if (o.recorded && ownsContext) {
     if (found) {
       const owns = ver === requestVersion && orderNavigation === requestNavigation && tab === 'checkout'; // before clearTicket(): it bumps `ver`
       clearTicket(); catClose(); // the sale is closed as after a normal answer: the next one needs its own attempt
-      if (owns) { pinnedOrder = rememberCreatedOrder(found, requestReadVersion); selId = found.id; viewing = true; saleMessage = { version: ver, text: `El cobro #${found.id} sí se creó. Revisa su estado; no pidas otro pago.`, failed: false }; }
+      if (owns) { pinnedOrder = rememberCreatedOrder(found, requestReadVersion); selId = found.id; viewing = true; saleMessage = { version: ver, text: `El cobro #${found.id} sí se creó. Revisa su estado; no pidas otro pago.`, failed: false, recovered: true }; }
       orderReadVersion++; await refresh();
       return found;
     }
