@@ -50,7 +50,7 @@
 <main>
   <div class="top"><span class="marca"><i aria-hidden="true">✓</i>Ya Cayó</span></div>
   <div id="estado" class="estado e-info" role="status" aria-live="polite">Cargando…</div>
-  <div id="conexion" class="estado e-warn" role="status" aria-live="polite" hidden></div>
+  <div id="connectionNotice" class="estado e-warn" role="status" aria-live="polite" hidden></div>
   <div class="card ticket" id="tarjeta" hidden>
     <div id="sello" class="sello" hidden>Ya cayó</div>
     <h1 id="titulo">Vas a pagar</h1>
@@ -129,10 +129,10 @@ function paint() {
   // 3. Set status subtext based on issues and confirmed state
   const subtext = issues.length ? (confirmed ? 'Pago confirmado. ' : '') + issues.join(' ') + ' No vuelvas a pagar; contacta al negocio para revisarlo.' : (failed && (k === 'waiting' || k === 'closing') ? 'No pudimos consultar el estado. Si ya pagaste, no vuelvas a pagar. Estamos reintentando este mismo cobro.' : undefined);
   setStatus(k, subtext);
-  const hora = (t) => new Date(t).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
+  const formatTime = (t) => new Date(t).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
   // a lost query is told apart from the payment's own state, in every state (a late or expired link keeps being checked)
-  $('conexion').hidden = !(failed || slow);
-  $('conexion').textContent = failed ? (failKind === 'service' ? 'No pudimos actualizar el estado. Reintentando.' : failKind === 'slow' ? 'La consulta tardó demasiado. Reintentando.' : 'Sin conexión. Reintentando.') + (lastOk ? ' Última consulta: ' + hora(lastOk) + '.' : '') + ' Si ya pagaste, no vuelvas a pagar.' : slow ? 'Está tardando más de lo esperado. Seguimos consultando tu pago.' : '';
+  $('connectionNotice').hidden = !(failed || slow);
+  $('connectionNotice').textContent = failed ? (failKind === 'service' ? 'No pudimos actualizar el estado. Reintentando.' : failKind === 'slow' ? 'La consulta tardó demasiado. Reintentando.' : 'Sin conexión. Reintentando.') + (lastOk ? ' Última consulta: ' + formatTime(lastOk) + '.' : '') + ' Si ya pagaste, no vuelvas a pagar.' : slow ? 'Está tardando más de lo esperado. Seguimos consultando tu pago.' : '';
   const esp = k === 'waiting';
   const img = esp && v.qrImage ? (v.qrImage.startsWith('data:') ? v.qrImage : 'data:image/png;base64,' + v.qrImage) : null;
   if (img && $('qr').dataset.s !== img) { $('qr').dataset.s = img; qrFailed = false; $('qr').src = img; }

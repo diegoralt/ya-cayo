@@ -307,14 +307,14 @@ test('pay.html: a busy or failing service, or no connection, never looks like a 
 test('pay.html: after a known late payment a failed poll adds the connection notice and keeps the known state', async () => {
   const transport = { failed: false };
   const { $, poll } = await page({ ...waiting, late: true }, { transport });
-  assert.equal($('conexion').hidden, true);
+  assert.equal($('connectionNotice').hidden, true);
   transport.failed = true; await poll(); await tick();
-  assert.equal($('conexion').hidden, false);
-  assert.match($('conexion').textContent, /Última consulta/);
-  assert.match($('conexion').textContent, /no vuelvas a pagar/i);
+  assert.equal($('connectionNotice').hidden, false);
+  assert.match($('connectionNotice').textContent, /Última consulta/);
+  assert.match($('connectionNotice').textContent, /no vuelvas a pagar/i);
   assert.match($('estado').dataset.k, /fuera de tiempo/); // the fact already known is not erased
   transport.failed = false; await poll(); await tick();
-  assert.equal($('conexion').hidden, true);
+  assert.equal($('connectionNotice').hidden, true);
 });
 
 test('pay.html: the query waits 25 s; an expired deadline says it is slow, never «sin conexión», and the next query recovers', async () => {
