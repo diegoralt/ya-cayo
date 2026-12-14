@@ -79,5 +79,5 @@ test('cashier.html H4: the opening notice, the no-JavaScript notice and the busi
   assert.match(html, /No se pudo abrir la caja\. Recarga la página/); // the classic script that survives a failed module
   const { $ } = await boot('test');
   assert.equal($('boot').hidden, true); // show() takes the notice away once the script ran
-  assert.deepEqual([$('negocio').textContent, $('negocio').hidden], ['Café Uno', false]); // A07
+  assert.deepEqual([$('businessName').textContent, $('businessName').hidden], ['Café Uno', false]); // A07
 });

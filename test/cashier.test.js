@@ -448,3 +448,18 @@ test('cashier.html H4: the buttons show a pending state while the exchange runs,
   await assert.rejects(bad.run('signOut(btn)'), { kind: 'config' });
   assert.equal(btn.textContent, 'Saliendo…');
 });
+
+test('cashier.html H4: a hung sign-in call times out, frees the buttons and says why (A02)', async () => {
+  const hang = (u, init) => new Promise((_, rej) => init.signal.addEventListener('abort', () => rej(Object.assign(new Error('aborted'), { name: 'AbortError' }))));
+  const waits = [];
+  const config = signInPage({ fetch: hang, setTimeout: (f, ms) => { waits.push(ms); queueMicrotask(f); return 1; } });
+  await config.run('signIn().catch(failSignIn)');
+  assert.match(config.els.loginerr.textContent, /No pudimos conectar con el servicio de acceso/);
+  assert.deepEqual([config.els.entrar.disabled, config.els.otherAccount.disabled, config.els.loginStatus.textContent, waits[0]], [false, false, '', 15000]);
+  // the token call hangs after the body of /config arrived
+  const token = signInPage({ fetch: (u, init) => (u === '/config' ? Promise.resolve({ ok: true, json: async () => ({ authUrl: 'https://auth', clientId: 'c' }) }) : hang(u, init)), setTimeout: (f) => { queueMicrotask(f); return 1; } });
+  token.store.pkce = JSON.stringify({ verifier: 'v', state: 's' }); token.ctx.location.search = '?code=abc&state=s';
+  await token.run('finishSignIn().catch(failSignIn)');
+  assert.match(token.els.loginerr.textContent, /No pudimos conectar/);
+  assert.deepEqual([token.els.entrar.disabled, token.els.loginStatus.textContent], [false, '']);
+});

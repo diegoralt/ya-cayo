@@ -141,7 +141,7 @@ header button:focus-visible, header a:focus-visible { outline:3px solid #fff; ou
 <script>setTimeout(function () { var b = document.getElementById('boot'); if (b && !b.hidden) b.textContent = 'No se pudo abrir la caja. Recarga la página; si sigue igual, revisa tu conexión.'; }, 8000);</script>
 <header>
   <h1 class="marca"><i aria-hidden="true">✓</i>Ya Cayó</h1>
-  <span class="rotulo" id="negocio" hidden></span>
+  <span class="rotulo" id="businessName" hidden></span>
   <div><button id="signOut" type="button" hidden>Salir</button> <button id="voz" type="button" aria-pressed="true" aria-label="Avisos con sonido">🔊</button></div>
 </header>
 <main>
@@ -351,8 +351,17 @@ const SIGN_IN_ERRORS = {
   storage: 'Tu navegador bloquea el almacenamiento de la sesión. Sal del modo privado e inténtalo de nuevo.',
 };
 const loginBusy = (text) => { $('loginStatus').textContent = text; $('entrar').disabled = $('otherAccount').disabled = !!text; }; // A02: a visible pending state
+// The access calls have a deadline that also covers the body: a hung connection frees the buttons with a fixed message instead of waiting forever.
+const authCall = async (url, init) => {
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 15000);
+  try {
+    const r = await fetch(url, { ...init, signal: ctl.signal }); let body = null;
+    try { body = await r.json(); } catch { if (ctl.signal.aborted) throw new Error('timeout'); }
+    return { ok: r.ok, body };
+  } finally { clearTimeout(timer); }
+};
 const authConfig = async () => {
-  let c; try { const r = await fetch('/config'); c = r.ok ? await r.json() : null; } catch { throw signInError('config'); }
+  let c; try { const r = await authCall('/config'); c = r.ok ? r.body : null; } catch { throw signInError('config'); }
   if (!c?.authUrl || !c?.clientId) throw signInError('config');
   return c;
 };
@@ -373,11 +382,11 @@ async function finishSignIn() {
   loginBusy('Terminando de entrar…');
   const { authUrl, clientId } = await authConfig();
   let r; try {
-    r = await fetch(authUrl + '/oauth2/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    r = await authCall(authUrl + '/oauth2/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ grant_type: 'authorization_code', client_id: clientId, redirect_uri: location.origin + '/', code, code_verifier: saved.verifier }) });
   } catch { throw signInError('network'); }
   if (!r.ok) throw signInError('token');
-  let access; try { access = (await r.json()).access_token; } catch {}
+  const access = r.body?.access_token;
   if (typeof access !== 'string' || !access) throw signInError('token');
   token = access; try { sessionStorage.setItem('token', token); } catch { throw signInError('storage'); }
   loginBusy(''); show(); refresh();
@@ -1045,7 +1054,7 @@ async function loadCatalog() {
   // A cart whose total was shown with other prices (saved elsewhere, or before a reload) is reviewed before charging.
   if (catalogVersion !== null && c.version !== catalogVersion && Object.values(qty).some((n) => n > 0)) { blocked = true; doubts = ['Cambiaron los productos o precios: revisa el total.']; }
   catalog = c.items; catalogVersion = c.version; chargeMode = c.chargeMode; agentInfo = c.agent ?? { ai: false };
-  $('negocio').textContent = typeof c.holder === 'string' ? c.holder : ''; $('negocio').hidden = !$('negocio').textContent; // A07: whose box this is, as the payer sees it
+  $('businessName').textContent = typeof c.holder === 'string' ? c.holder : ''; $('businessName').hidden = !$('businessName').textContent; // A07: whose box this is, as the payer sees it
   $('aiNotice').hidden = $('fotoBtn').hidden = $('fotoAviso').hidden = !agentInfo.ai; $('manualNota').textContent = chargeMode === 'live' ? '' : '· prueba: CoDi cobra $0.01';
   paintAgent();
 }
