@@ -16,9 +16,10 @@
 | 2 | Hoja de confirmación (prueba) | cancelar no envía; confirmar envía una vez | Cancelar: 0 peticiones a `/manual`; «Registrar»: 1, con `{ method: 'cash' }` | OK |
 | 3 | Hoja de confirmación (emulador, teclado real por CDP) | foco en «Cancelar»; Tab llega a «Registrar»; Esc cierra | Abre con el texto esperado, foco en «Cancelar», botones de 44 px, ancho 352 px; Tab → «Registrar»; Esc cierra la hoja y no envía nada | OK |
 | 4 | Pantalla de acceso (forzada visible en el fixture, 390 px) | botones ≥ 44 px, contraste ≥ 4.5:1, sin desborde | «Entrar» 44 px y 10.07:1; «Usar otra cuenta» 44 px y 15.17:1; sin desborde | OK |
-| 5 | Render 390 px y 200 % (`visual-check.mjs`) | sin hallazgos | 0 hallazgos en ambos | OK |
+| 5 | Render 390 px y 200 % (`visual-check.mjs`, no abre la hoja) y hoja abierta a 360/390/430 px al 100 % y al 200 % (CDP, medición propia) | sin hallazgos; sin recortes | `visual-check`: 0 hallazgos. Hoja abierta: sin desborde interno y «Registrar» dentro de la hoja en los seis casos; al 200 % los botones se apilan (el diálogo mide 166, 179 y 198 px) y mantienen 44 px de alto. Antes del arreglo, «Registrar» sobresalía unos 33 px (hallazgo de la revisión previa de Codex) | OK |
+| 5b | Cobro que cambia con la hoja abierta | «Registrar» no envía nada | Pruebas nuevas: si el cobro pasa a pagado o desaparece mientras la hoja está abierta, 0 peticiones a `/manual`. Comprobado quitando la guardia: la prueba de «pagado» falla | OK |
 | 6 | Recorrido básico y estados de dinero | iguales | No se tocó su texto ni su lógica (salvo la hoja de confirmación de efectivo/transferencia, con el mismo texto); `money-copy` y las pruebas de estados en verde. Recorrido conectado caja → pagador: ver `matriz-T4.md` fila 5, sin cambios en esos pasos | OK |
-| 7 | `cdk diff` | solo código de la Lambda (más el ruido conocido de Cognito) | Pendiente | Pendiente |
+| 7 | `cdk diff` | solo código de la Lambda; cualquier otra diferencia (incluida la de plantillas de Cognito) detiene el despliegue y se consulta a Diego, sin darla por esperada | Pendiente | Pendiente |
 
 **Prueba manual de Diego (pendiente):** en un cobro pendiente, tocar «Efectivo»: debe salir la hoja propia (no el aviso del navegador); Cancelar no registra nada. Cerrar sesión y revisar la pantalla de acceso.
 **Reversa:** redesplegar `45f64c2`.

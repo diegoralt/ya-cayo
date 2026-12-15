@@ -607,3 +607,20 @@ test('manual registration asks in its own sheet: cancelling sends nothing, confi
   assert.equal(manual().length, 1);
   assert.deepEqual(manual()[0].body, { method: 'cash' });
 });
+
+// T5 review: the sheet does not freeze the page, so the charge can change while it is open: «Registrar» then sends nothing.
+for (const [name, change] of [['paid', (orders) => { orders[0] = orderFixture(10, { status: 'paid' }); }], ['gone', (orders) => { orders.length = 0; }]]) {
+  test(`manual registration sends nothing if the charge is ${name} while the sheet is open`, async () => {
+    const orders = [orderFixture(10)];
+    const view = await cashierPage({ orders, send: (url) => (url.endsWith('/orders/10/manual') ? { code: 200, body: { recorded: true, method: 'cash' } } : null) });
+    await view.refresh();
+    await view.$('waiting-charges').children[0].onclick();
+    const dialog = view.$('askDialog');
+    dialog.showModal = () => { dialog.open = true; };
+    dialog.close = (value) => { dialog.returnValue = value; dialog.open = false; dialog.onclose(); };
+    const pending = view.$('cajaEfectivo').onclick();
+    change(orders); await view.refresh();
+    view.$('askYes').onclick(); await pending;
+    assert.equal(view.requests.filter((r) => r.method === 'POST' && r.url.endsWith('/manual')).length, 0);
+  });
+}

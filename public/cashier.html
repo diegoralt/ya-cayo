@@ -73,7 +73,7 @@
   #agregarProducto { white-space:normal; }
   button.quiet { background:transparent; border-color:transparent; text-decoration:underline; box-shadow:none; width:100%; margin-top:6px; }
   button, a, summary, input { touch-action:manipulation; } /* AU-13: no double-tap zoom delay */
-  #askDialog { border:1px solid var(--line); border-radius:14px; padding:16px; width:min(92vw,22rem); } #askDialog::backdrop { background:rgba(27,39,51,.5); } #askDialog p { margin:0 0 12px; font-size:1.05rem; font-weight:600; }
+  #askDialog { border:1px solid var(--line); border-radius:14px; padding:16px; box-sizing:border-box; width:min(92vw,22rem); } #askDialog .sec { grid-template-columns:repeat(auto-fit,minmax(8rem,1fr)); } /* the two buttons stack when they do not fit (200 % zoom) */ #askDialog::backdrop { background:rgba(27,39,51,.5); } #askDialog p { margin:0 0 12px; font-size:1.05rem; font-weight:600; }
   .fp { display:grid; grid-template-columns:minmax(0,1fr) 6.5rem 44px; gap:6px; margin-bottom:6px; }
   @media (max-width:320px) { #filasCatalogo .fp { grid-template-columns:minmax(0,1fr) 48px; } #filasCatalogo .fp > :first-child { grid-column:1 / -1; } } /* AU-09: name on its own line when the width is tight (200 % zoom) */
   .demo { display:flex; gap:8px; align-items:flex-start; font-size:.85rem; margin:6px 0 0; } .demo input { width:auto; margin-top:3px; }
