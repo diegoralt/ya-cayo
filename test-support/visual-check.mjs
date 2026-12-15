@@ -37,7 +37,7 @@ const PROBE = `(() => {
 const dedupe = (arr) => [...new Map(arr.map((x) => [x.k + x.s, x])).values()];
 const go = async (path) => { await call('Page.navigate', { url: base + path }); await sleep(3000); await sleep(300); };
 // Zoom N is browser zoom: the CSS viewport shrinks to 1/N, like Chrome at 200 %.
-if (zoom !== 1) { const w = await ev('innerWidth'), h = await ev('innerHeight'); await call('Emulation.setDeviceMetricsOverride', { width: Math.round(w / zoom), height: Math.round(h / zoom), deviceScaleFactor: zoom * (await ev('devicePixelRatio')), mobile: true }); }
+if (zoom !== 1) { const w = +arg('width', '0') || await ev('innerWidth'), h = await ev('innerHeight'); await call('Emulation.setDeviceMetricsOverride', { width: Math.round(w / zoom), height: Math.round(h / zoom), deviceScaleFactor: zoom * (await ev('devicePixelRatio')), mobile: true }); }
 const width = +arg('width', '0'); if (width && zoom === 1) await call('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 2, mobile: true });
 const report = {};
 const states = ['waiting', 'closing', 'expired', 'paid', 'duplicate', 'late', 'invalid', 'counter', 'counterExtra', 'notFound', 'long'];

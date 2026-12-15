@@ -117,7 +117,7 @@
 .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
 #paymentsSheet { position:fixed; inset:auto 0 0 0; margin:0; width:100%; max-width:none; box-sizing:border-box; border:0; border-top:3px solid var(--ac); border-radius:16px 16px 0 0; padding:14px 16px calc(14px + env(safe-area-inset-bottom)); background:#fff; color:var(--fg); }
 #paymentsSheet::backdrop { background:rgba(30,27,75,.4); } #paymentsSheet h2 { margin:0 0 4px; } #paymentsSheet h2:focus { outline:none; }
-#paymentsSheet .lista { margin:8px 0; } #paymentsSheet .lista { gap:4px; grid-template-columns:minmax(0,1fr); } #paymentsSheet .fila { min-width:0; } .sheetpager { display:grid; grid-template-columns:repeat(auto-fit,minmax(7rem,1fr)); gap:8px; } #paymentsSheet #sheetMore { width:100%; } #paymentsSheet .fila { flex-wrap:wrap; } #paymentsSheet .fila .c { flex:1 1 9rem; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } #paymentsSheet .fila .s { flex:none; white-space:nowrap; } /* a long concept never pushes the amount or the state out */ #paymentsSheet .fila { min-height:44px; padding:4px 10px; font-size:.9rem; line-height:1.25; } .sheethead { display:flex; justify-content:space-between; align-items:center; gap:8px; } #paymentsSheet #sheetMore { width:100%; }
+#paymentsSheet .lista { margin:8px 0; } #paymentsSheet .lista { gap:4px; grid-template-columns:minmax(0,1fr); } #paymentsSheet .fila { min-width:0; } .sheetpager { display:grid; grid-template-columns:repeat(auto-fit,minmax(7rem,1fr)); gap:8px; } #paymentsSheet #sheetMore { width:100%; } #paymentsSheet .fila { flex-wrap:wrap; } #paymentsSheet .fila .c { flex:1 1 9rem; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } #paymentsSheet .fila .s { flex:0 1 auto; overflow-wrap:anywhere; } /* a long concept never pushes the amount or the state out */ #paymentsSheet .fila { min-height:44px; padding:4px 10px; font-size:.9rem; line-height:1.25; } .sheethead { display:flex; justify-content:space-between; align-items:center; gap:8px; } #paymentsSheet #sheetMore { width:100%; }
 
 #action-bar {
     display: flex;
@@ -276,7 +276,7 @@ header button:focus-visible, header a:focus-visible { outline:3px solid #fff; ou
     <p class="mut" id="listaNota" hidden>Totales de la cuenta. En modo de prueba CoDi cobra $0.01 por venta.</p>
     <div id="emptyReport"><p class="mut">Aún no hay cobros. Cuando cobres, aparecerán aquí.</p><button type="button" id="emptyReportCta" class="p">Hacer el primer cobro</button></div>
     <ul class="lista" id="filas"></ul>
-    <button type="button" id="filasMore" hidden>Mostrar más</button>
+    <button type="button" id="recentMore" hidden>Mostrar más</button>
   </section>
 </main>
 <div id="action-bar" hidden>
@@ -714,7 +714,7 @@ const focusedKey = () => document.activeElement?.dataset?.id;
 // «Por revisar»: an incident flag or a charge still being checked. Plain paid sales are not here: they live in «Cobros CoDi recientes».
 const reviewItems = () => orders.filter(o => o.checking || paymentIssues(o).length > 0)
     .sort((a, b) => (paymentIssues(b).length > 0) - (paymentIssues(a).length > 0)); // incidents first, then «Consultando»
-let inboxSignature = '', reviewCount = 0, sheetPage = 0;
+let inboxSignature = '', reviewCount = 0, sheetPage = 0, sheetFollow = true; // sheetFollow: a refresh keeps the page of the focused folio; «Anterior»/«Siguiente» do not
 
 function paintPaymentInbox() {
     const items = reviewItems(), n = items.length, sheet = $('paymentsSheet');
@@ -726,8 +726,9 @@ function paintPaymentInbox() {
     const signature = JSON.stringify([sheetPage, ...items.map(o => [o.id, o.concept, o.amount_cents, o.status, o.checking, ...paymentIssues(o)])]);
     if (signature === inboxSignature) return;
     inboxSignature = signature;
-    const pages = Math.max(1, Math.ceil(n / SHEET_PAGE)); sheetPage = Math.min(sheetPage, pages - 1);
-    const from = sheetPage * SHEET_PAGE, slice = items.slice(from, from + SHEET_PAGE), focused = document.activeElement?.dataset?.id;
+    const pages = Math.max(1, Math.ceil(n / SHEET_PAGE)), focused = document.activeElement?.dataset?.id, at = items.findIndex(o => String(o.id) === focused);
+    sheetPage = at >= 0 && sheetFollow ? Math.floor(at / SHEET_PAGE) : Math.min(sheetPage, pages - 1); // the page follows the folio that has the focus
+    const from = sheetPage * SHEET_PAGE, slice = items.slice(from, from + SHEET_PAGE);
     $('sheetItems').innerHTML = ''; let refocus;
     for (const o of slice) {
         const li = document.createElement('li'), button = document.createElement('button');
@@ -744,7 +745,7 @@ function paintPaymentInbox() {
     $('sheetPager').hidden = pages === 1; $('sheetPrev').disabled = sheetPage === 0; $('sheetNext').disabled = sheetPage === pages - 1;
 }
 // Explicit pages (not an ever-growing list): the sheet keeps one height, so «Cerrar» and the counter are always in view.
-function sheetGo(delta) { sheetPage += delta; inboxSignature = ''; paintPaymentInbox(); ($('sheetItems').children[0]?.children[0] ?? $('sheetClose')).focus?.(); }
+function sheetGo(delta) { sheetPage += delta; inboxSignature = ''; sheetFollow = false; paintPaymentInbox(); sheetFollow = true; ($('sheetItems').children[0]?.children[0] ?? $('sheetClose')).focus?.(); }
 function openSheet() {
     const d = $('paymentsSheet'); if (d.open) return;
     if (typeof d.showModal === 'function') d.showModal(); else d.open = true;
@@ -820,7 +821,7 @@ function paintList() {
     li.append(bt); $('filas').append(li);
   }
   const needsReview = new Set(reviewItems().map(o => String(o.id)));
-  pageDom('recent', $('filas'), $('filasMore'), li => li.children[0].dataset.id, li => li.children[0].dataset.id === String(selId) || li.children[0].dataset.id === focused || needsReview.has(li.children[0].dataset.id));
+  pageDom('recent', $('filas'), $('recentMore'), li => li.children[0].dataset.id, li => li.children[0].dataset.id === String(selId) || li.children[0].dataset.id === focused || needsReview.has(li.children[0].dataset.id));
   refocus?.focus?.();
 }
 function paintDetail() {
@@ -1331,7 +1332,7 @@ function catalogFeedback(text) {
 }
 
 function paintCatalogEditor() {
-    pageDom('editor', $('filasCatalogo'), $('catalogMore'), r => r.dataset.id || (r.dataset.pk ??= 'n' + (++rowSeq)), r => !!(r.dataset.changed || r.dataset.touched || !r.dataset.id)); // changed, edited or new rows never hide
+    pageDom('editor', $('filasCatalogo'), $('catalogMore'), r => r.dataset.id || (r.dataset.pk ??= 'n' + (++rowSeq)), r => !!(r.dataset.changed || r.dataset.touched || r.dataset.removed || !r.dataset.id)); // changed, edited, removed (pending) or new rows never hide
     const open = ticketLines().length > 0 || creating;
     $('catalogOpenNotice').hidden = !open;
     $('catalogOpenNotice').textContent = 'Hay una cuenta abierta. Termínala o vacíala antes de guardar precios.';

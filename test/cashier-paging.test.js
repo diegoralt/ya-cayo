@@ -82,8 +82,8 @@ const visibleIds = (view, list) => view.$(list).children.filter((li) => !li.hidd
 test('recents: 8 first, «Mostrar más» adds 8, a new row at the top and a state change hide nothing already shown', async () => {
   const options = { orders: listOf(20) }, view = await cashierPage(options);
   assert.equal(visibleIds(view, 'filas').length, 8);
-  assert.match(view.$('filasMore').textContent, /8 de 20/);
-  view.$('filasMore').onclick();
+  assert.match(view.$('recentMore').textContent, /8 de 20/);
+  view.$('recentMore').onclick();
   const shown = visibleIds(view, 'filas');
   assert.equal(shown.length, 16);
   assert.equal(new Set(shown).size, 16);
@@ -170,4 +170,26 @@ test('editor: deleting or adding a product updates the visible counter at once',
   assert.match(view.$('catalogMore').textContent, /\b8 de 17/); // the next row takes its place
   view.$('agregarProducto').onclick(); // a new row is always visible
   assert.match(view.$('catalogMore').textContent, /\b9 de 18/);
+});
+
+test('editor: a product taken out by voice stays visible, struck, even beyond the first block', async () => {
+  const view = await cashierPage({ catalog: products });
+  await view.run('editCatalog()');
+  const row = view.$('filasCatalogo').children[14];
+  assert.equal(row.hidden, true); // product 15 starts outside the first block
+  await view.run("applyVoice('quita Producto 15')");
+  assert.equal(row.dataset.removed, '1');
+  assert.equal(row.hidden, false); // the pending removal and its undo button are in view
+});
+
+test('the sheet page follows the folio that has the focus when a new incident arrives', async () => {
+  const options = { orders: many() }, view = await cashierPage(options);
+  view.$('t-payments').onclick(); view.$('sheetNext').onclick();
+  const last = view.$('sheetItems').children.at(-1).children[0];
+  last.focus(); // the last folio of page 2
+  const id = last.dataset.id;
+  options.orders = [orderFixture(30, { invalid: true }), ...options.orders];
+  await view.refresh();
+  assert.equal(view.run('document.activeElement.dataset.id'), id); // still focused, now on the page that holds it
+  assert.ok(sheetIds(view).includes(id));
 });

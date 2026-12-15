@@ -59,8 +59,8 @@ const shownCount = (sel) => ev(`[...document.querySelector(${JSON.stringify(sel)
 const sheetOpen = () => ev(`document.getElementById('paymentsSheet').open`);
 if (!/20/.test(await txt('#payCount'))) vfails.push('«Pagos»: el contador no dice 20');
 if (await sheetOpen()) vfails.push('«Pagos»: la hoja se abrió sola');
-const pagosBox = await ev(`(() => { const r = document.getElementById('t-payments').getBoundingClientRect(); return { h: r.height, w: r.width, inView: r.bottom <= innerHeight && r.top >= 0 }; })()`);
-if (!(pagosBox.h >= 44 && pagosBox.inView)) vfails.push('«Pagos»: botón fuera de pantalla o menor de 44 px ' + JSON.stringify(pagosBox));
+const paymentsBox = await ev(`(() => { const r = document.getElementById('t-payments').getBoundingClientRect(); return { h: r.height, w: r.width, inView: r.bottom <= innerHeight && r.top >= 0 }; })()`);
+if (!(paymentsBox.h >= 44 && paymentsBox.inView)) vfails.push('«Pagos»: botón fuera de pantalla o menor de 44 px ' + JSON.stringify(paymentsBox));
 for (const tab of ['t-checkout', 't-reports', 't-products']) {
   await ev(`document.getElementById('${tab}').click()`); await sleep(400);
   await ev(`document.getElementById('t-payments').click()`); await sleep(200);
@@ -82,7 +82,7 @@ if (!/#10\b/.test(await txt('#resumen2'))) vfails.push('«Pagos»: abrió otro f
 if (!(await ev(`document.activeElement === document.getElementById('detalle')`))) vfails.push('«Pagos»: el foco no pasa al detalle');
 await ev(`document.getElementById('t-reports').click()`); await sleep(400);
 if ((await shownCount('#filas')) !== 20) vfails.push('recientes: se esperaban 20 visibles (todas las por revisar, aunque pasen del primer bloque)');
-await ev(`document.getElementById('filasMore').click()`); await sleep(200);
+await ev(`document.getElementById('recentMore').click()`); await sleep(200);
 if ((await shownCount('#filas')) !== 24) vfails.push('recientes: «Mostrar más» no revela las 4 ventas normales restantes');
 await go('/'); // a charge on screen takes the sale form's place on a narrow screen
 await ev(`document.getElementById('t-checkout').click()`); await sleep(500);
