@@ -278,6 +278,8 @@ def make_handler(db, pey, secret, holder="[titular por declarar]", fee=0.03, cha
                 stale()
             # Store orders are reconciled with the rest but not listed: the counter list and report are the counter's.
             return _resp(200, [_cashier(db, o["id"], None if o["id"] in done else o) for o in os_ if not o["attempt"].startswith("wc-")])
+        if method == "GET" and path == "/api/store-orders":  # behind the PIN; read-only, apart from the counter's list and report
+            return _resp(200, store.listed(db))
         if method == "POST":
             stale()  # every cashier POST may change what the metrics count
         if method == "POST" and path == "/api/orders":

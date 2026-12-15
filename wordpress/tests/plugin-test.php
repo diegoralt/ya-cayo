@@ -3,7 +3,7 @@
 // backend/tests/test_store.py verifies with the backend's own verify(), and totals must become exact cents.
 define('ABSPATH', '/');
 define('DB_NAME', 'wordpress');
-function add_action(...$a) {}
+function add_action(...$a) { $GLOBALS['ACTIONS'][$a[0]] = $a[1]; }
 function add_filter(...$a) {}
 function register_activation_hook(...$a) {}
 function register_deactivation_hook(...$a) {}
@@ -297,4 +297,50 @@ foreach (array('key' => function () { FakeOrder::$key = 'wc_order_B123'; }, 'gat
 }
 $reset();
 check(yacayo_complete(123, $p, 'T1') === true, 'same key and gateway: completes');
+// Catalog sync (cashier -> store): validated, one way, linked by _yacayo_id; never trusts HTML, floats or out-of-range prices.
+class WC_Product_Simple {
+	public static $all = array();
+	public $d = array();
+	public function set_name($v) { $this->d['name'] = $v; }
+	public function set_regular_price($v) { $this->d['price'] = $v; }
+	public function set_sale_price($v) { $this->d['sale'] = $v; }
+	public function set_status($v) { $this->d['status'] = $v; }
+	public function update_meta_data($k, $v) { $this->d[$k] = $v; }
+	public function save() { if (!in_array($this, self::$all, true)) { self::$all[] = $this; } }
+}
+function wc_get_products($a) { foreach (WC_Product_Simple::$all as $p) { if (($p->d['_yacayo_id'] ?? null) === $a['meta_value']) { return array($p); } } return array(); }
+$good = array('id' => 'cafe', 'name' => 'Café', 'priceCents' => 3000);
+$items = yacayo_catalog_items(array('items' => array($good, array('id' => 'x', 'name' => '<b>Hack</b>', 'priceCents' => 100),
+	array('id' => 'y', 'name' => 'Float', 'priceCents' => 10.5), array('id' => 'z', 'name' => 'Neg', 'priceCents' => -1),
+	array('id' => 'w', 'name' => 'Big', 'priceCents' => 100001), array('id' => 'Bad ID', 'name' => 'Id', 'priceCents' => 100), 'junk')));
+check(array_keys($items) === array('cafe') && $items['cafe']['price'] === '30.00', 'catalog: only the valid item survives, price as 30.00');
+check(yacayo_catalog_items(null) === null && yacayo_catalog_items(array('items' => 'x')) === null, 'catalog: no usable answer is null');
+$reset(); $CALLS = 0;
+remote(array('version' => 1, 'items' => array($good)));
+check(yacayo_sync_products() === array('created' => 1, 'updated' => 0) && count(WC_Product_Simple::$all) === 1, 'sync creates the product');
+WC_Product_Simple::$all[0]->d['sale'] = '20.00';
+remote(array('version' => 2, 'items' => array(array('id' => 'cafe', 'name' => 'Café grande', 'priceCents' => 3500))));
+check(yacayo_sync_products() === array('created' => 0, 'updated' => 1) && count(WC_Product_Simple::$all) === 1
+	&& WC_Product_Simple::$all[0]->d['price'] === '35.00' && WC_Product_Simple::$all[0]->d['sale'] === '', 'sync updates by _yacayo_id and never duplicates');
+$GLOBALS['REMOTE'] = array('code' => 401, 'body' => '{}');
+check(yacayo_sync_products() === null && count(WC_Product_Simple::$all) === 1, 'a refused answer changes nothing');
+$GLOBALS['REMOTE'] = null;
+// The admin handler itself: without the capability or a valid nonce nothing is asked nor changed.
+class Stop extends Exception {}
+$CAN = true; $NONCE = true; $NOTICE = null;
+function current_user_can($c) { return $c === 'manage_woocommerce' && $GLOBALS['CAN']; }
+function check_admin_referer($action, $field) { return $action === 'yacayo_sync' && $field === 'yacayo_nonce' && $GLOBALS['NONCE']; }
+function wp_die(...$a) { throw new Stop('die'); }
+function get_current_user_id() { return 1; }
+function set_transient($k, $v, $ttl) { $GLOBALS['NOTICE'] = $v; }
+function admin_url($p) { return 'https://shop.test/wp-admin/' . $p; }
+function wp_safe_redirect($u) { throw new Stop('redirect'); } // throws before the handler's exit
+$run = function () { try { $GLOBALS['ACTIONS']['admin_post_yacayo_sync'](); } catch (Stop $e) { return $e->getMessage(); } return 'returned'; };
+foreach (array('CAN', 'NONCE') as $flag) {
+	$CAN = true; $NONCE = true; $$flag = false; $CALLS = 0; WC_Product_Simple::$all = array();
+	check($run() === 'die' && $CALLS === 0 && !WC_Product_Simple::$all, "sync handler without $flag: nothing asked nor changed");
+}
+$CAN = true; $NONCE = true; $CALLS = 0; WC_Product_Simple::$all = array();
+remote(array('version' => 1, 'items' => array($good)));
+check($run() === 'redirect' && $CALLS === 1 && count(WC_Product_Simple::$all) === 1 && strpos($NOTICE, '1 nuevos') !== false, 'authorized sync handler runs the sync');
 echo "php plugin: ok\n";

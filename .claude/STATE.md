@@ -3,7 +3,7 @@
 > Punto de retomada corto; se sobrescribe, no se acumula. El historial vive en `docs/changes/` y en git.
 
 ## Siguiente acción
-**Siguiente: PR 2 en curso** (`docs/changes/2026-12-15-payments-placement-paged-lists/`, rama `feat/payments-sheet-paged-lists`): H1–H4 listos; falta H5 (revisión previa de Codex con `--effort high`, que debe comprobar `synthesis.md` § «Fase 2 y cierre»; PR en español; `pr-close`). Corte 14:30 del 15-dic: sin candidato verificado y revisado no se despliega. Merge, `cdk diff` y `cdk deploy` solo con aprobación de Diego; deploy verificado antes de las 16:00, ninguno después de las 18:00. Sin `backend/`, Cognito ni `infra/`. «Hablar» se queda en la barra inferior.
+**Siguiente: cerrar H4–H5 de `docs/changes/2026-12-15-store-orders-and-catalog-sync/`** (pedidos de la tienda en la caja y sincronización del catálogo). Merge, `cdk diff` y `cdk deploy` solo con aprobación de Diego; ningún deploy después de las 18:00 del 15-dic. Sin candidato limpio a tiempo, producción se queda como está. Falta probar «Sincronizar productos» en un WordPress real (solo tiene stubs).
 
 **Entrega: 15-dic-2026 23:59** (portal pey.build). Pendiente de Diego, a mano: voz real con micrófono, VoiceOver/TalkBack, pago real de $0.01 desde el celular del pagador, crear el usuario del jurado (`scripts/merchant.py`; correo y contraseña, no PIN, en `docs/entrega/*.local.md`), revisar `descripcion.md` e `instrucciones.md` y pasarlos a los `*.local.md`, video (13–14 dic, rotular lo simulado) y entrega.
 

@@ -277,6 +277,11 @@ header button:focus-visible, header a:focus-visible { outline:3px solid #fff; ou
     <div id="emptyReport"><p class="mut">Aún no hay cobros. Cuando cobres, aparecerán aquí.</p><button type="button" id="emptyReportCta" class="p">Hacer el primer cobro</button></div>
     <ul class="lista" id="filas"></ul>
     <button type="button" id="recentMore" hidden>Mostrar más</button>
+    <div id="storeBox" hidden>
+      <h2 style="margin-top:18px">Tienda en línea</h2>
+      <p class="mut">Cobros de la tienda WooCommerce. Solo lectura: no entran al total del día ni al corte.</p>
+      <ul class="lista" id="storeRows"></ul>
+    </div>
   </section>
 </main>
 <div id="action-bar" hidden>
@@ -914,6 +919,22 @@ function paintWaiting() {
   }
   for (const bt of box.children ?? []) { const o = live.find((x) => String(x.id) === bt.dataset.id), left = o ? o.expires_at - now : 0; bt.children[1].textContent = 'QR · ' + String(Math.floor(left / 60)).padStart(2, '0') + ':' + String(left % 60).padStart(2, '0'); }
 }
+const STORE_STATE = { paid: 'Pagado', delivered: 'Pagado', pending: 'Esperando el pago' };
+let storeSig = '', storeAt = 0;
+const STORE_POLL_MS = 30000; // slower than the 3 s refresh: the table is provisioned at 10 RCU (backend/tests/test_capacity.py)
+// «Tienda en línea»: read-only and best-effort; a failure here never marks the cashier as down.
+async function paintStore() {
+  if (Date.now() - storeAt < STORE_POLL_MS) return;
+  storeAt = Date.now();
+  try {
+    const rows = await api('/store-orders');
+    const sig = JSON.stringify(rows);
+    if (sig === storeSig) return;
+    storeSig = sig; $('storeBox').hidden = !rows.length; $('storeRows').innerHTML = ''; $('storeRows').append(...rows.map((o) => {
+      const li = document.createElement('li'); li.textContent = `${o.concept} · ${pesos(o.amount_cents)} · ${o.review ? 'Por revisar' : o.status === 'pending' && o.expired ? 'Vencido' : STORE_STATE[o.status] ?? o.status}`; return li;
+    }));
+  } catch { /* the counter keeps working */ }
+}
 let failKind = 'offline'; // why the last refresh failed: only a lost connection says «sin conexión»
 const RED = { offline: 'Sin conexión · reintentando', busy: 'El servicio está ocupado · reintentando', service: 'No pudimos actualizar la caja · reintentando', slow: 'La respuesta tarda demasiado · reintentando' };
 let busy = false; // una consulta a la vez: evita que una respuesta lenta pise a otra más nueva
@@ -931,6 +952,7 @@ async function refresh() {
     for (const o of orders) { if (previous[o.id] === 'pending' && o.status === 'paid') speak('Ya cayó el pago de ' + pesos(o.amount_cents).replace('$', '') + ' pesos'); previous[o.id] = o.status; }
     if (selId == null && orders[0]) selId = orders[0].id;
     paintList(); paintDetail();
+    if (typeof paintStore === "function") paintStore(); // absent only in the extracted test slices
   } catch (e) { if (token) { failed = true; pauseUntil = Date.now() + (e?.retryAfter ?? 0); failKind = e?.busy ? 'busy' : e?.service || e?.status >= 500 ? 'service' : e?.timeout ? 'slow' : 'offline'; paintDetail(); } } finally { busy = false; if (failed !== was) gate(); } // only on a change: a charge in flight keeps its buttons off
 }
 
