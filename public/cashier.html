@@ -76,6 +76,12 @@
   #askDialog { border:1px solid var(--line); border-radius:14px; padding:16px; box-sizing:border-box; width:min(92vw,22rem); } #askDialog .sec { grid-template-columns:repeat(auto-fit,minmax(8rem,1fr)); } /* the two buttons stack when they do not fit (200 % zoom) */ #askDialog::backdrop { background:rgba(27,39,51,.5); } #askDialog p { margin:0 0 12px; font-size:1.05rem; font-weight:600; }
   .fp { display:grid; grid-template-columns:minmax(0,1fr) 6.5rem 44px; gap:6px; margin-bottom:6px; }
   @media (max-width:320px) { #filasCatalogo .fp { grid-template-columns:minmax(0,1fr) 48px; } #filasCatalogo .fp > :first-child { grid-column:1 / -1; } } /* AU-09: name on its own line when the width is tight (200 % zoom) */
+/* T8 · informational text behind an ⓘ (native details, no JS). Money and simulation notices never go here. */
+  /* T8 · motion: a state change fades in once (children are rebuilt only when the state changes); first load shows a pulsing skeleton instead of «Cargando…» */
+  @keyframes t8fade { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:none; } } @keyframes t8shim { 0%,100% { opacity:.45; } 50% { opacity:1; } }
+  .estado > * { animation:t8fade .2s ease-out; }
+  @media (prefers-reduced-motion:reduce) { .estado > *, #estado:not([data-k])::after { animation:none !important; } button:active:not(:disabled) { transform:none; } }
+  details.info { display:block; margin:2px 0 0; } details.info > summary { width:44px; min-height:44px; display:inline-flex; align-items:center; justify-content:center; border-radius:50%; color:var(--acd); font:700 1.25rem/1 var(--red); } details.info > summary::before, details.info[open] > summary::before { content:none; } details.info > summary::-webkit-details-marker { display:none; } details.info > p { margin:0 0 6px; font-size:.9rem; }
   .demo { display:flex; gap:8px; align-items:flex-start; font-size:.85rem; margin:6px 0 0; } .demo input { width:auto; margin-top:3px; }
   #red { margin:0; } #loginerr { margin-top:0; margin-bottom:10px; }
   body { padding-bottom:calc(64px + env(safe-area-inset-bottom)); } body.has-action-bar { padding-bottom:calc(244px + env(safe-area-inset-bottom)); }
@@ -143,6 +149,7 @@ header button:focus-visible, header a:focus-visible { outline:3px solid #fff; ou
 .fp { grid-template-columns:minmax(0,1fr) 6.5rem 48px; } .fp > :nth-child(3), .fp > :nth-child(3) button { width:48px; height:48px; padding:0; }
 .ticket-line { display:grid; grid-template-columns:minmax(0,1fr) 48px; gap:8px; align-items:center; margin-bottom:8px; } .ticket-line button { width:48px; height:48px; padding:0; } /* R03: ticket subtract buttons, 48x48 on their own rows */
 #agres ul { list-style:none; padding-left:0; }
+#action-bar:has(#cobrar[hidden]) #mic { min-height:64px; font-size:1.25rem; font-weight:800; border-radius:16px; } /* T8: command first while the sale is empty */
 #action-bar:has(#cobrar:not([hidden])) #mic { flex:1 0 100%; background:#fff; color:var(--tinta); border:1.5px solid var(--tinta); box-shadow:none; width:auto; flex:0 0 auto; } /* R04: Hablar is secondary while Cobrar is available */
 
   /* T7 · direction B (fintech): indigo hero card for the total, rounder cards. No new font file (CSP): Manrope if installed, else the system rounded face. */
@@ -173,14 +180,14 @@ header button:focus-visible, header a:focus-visible { outline:3px solid #fff; ou
     <ul id="paymentInboxItems" class="lista"></ul></details>
 </section>
 <p id="navigationNotice" role="status" class="mut" hidden></p>
-  <div id="red" class="estado e-warn" role="status" hidden><span id="redTxt">⚠ Sin conexión con el servidor · reintentando</span><small>Lo que ves puede estar desactualizado. No entregues hasta que vuelva.</small></div>
+  <div id="red" class="estado e-warn" role="status" hidden><span id="redTxt">Sin conexión · reintentando</span><small>Lo que ves puede estar desactualizado. No entregues hasta que vuelva.</small></div>
   <dialog id="askDialog" aria-labelledby="askText">
     <p id="askText"></p>
     <div class="sec"><button id="askNo" type="button">Cancelar</button><button id="askYes" type="button" class="p">Registrar</button></div>
   </dialog>
   <section id="login" class="card ancho" hidden>
     <h2>Entrar a la caja</h2>
-    <p class="mut">Entra con la cuenta de tu negocio para cobrar y ver tus ventas.</p>
+    <p class="mut">Entra con la cuenta de tu negocio.</p>
     <div id="loginerr" class="err" role="alert"></div>
     <p class="mut" id="loginStatus" role="status" aria-live="polite"></p>
     <button class="p" id="entrar" type="button">Entrar con correo y contraseña</button>
@@ -207,7 +214,7 @@ header button:focus-visible, header a:focus-visible { outline:3px solid #fff; ou
     <div class="barra" id="pista" aria-hidden="true"><i id="barra"></i></div>
     <div class="acciones">
       <details class="otra" id="porCaja" hidden>
-        <summary>Pagó de otra forma</summary>
+        <summary>Registrar pago en caja</summary>
         <div class="sec">
           <button id="cajaEfectivo" type="button">Efectivo</button>
           <button id="cajaTransferencia" type="button">Transferencia</button>
@@ -226,11 +233,12 @@ header button:focus-visible, header a:focus-visible { outline:3px solid #fff; ou
     <section class="ag" id="agente">
       <div class="aghead">¿Qué vas a cobrar? <span class="rotulo" id="agrot">Por reglas, sin IA</span></div>
       <input id="agtxt" autocomplete="off" placeholder="O escribe: dos cafés y un pan…" aria-label="Qué hay que cobrar">
-      <p class="demo" id="aiNotice" hidden>Un servicio de IA (OpenRouter) recibe el texto que escribes aquí. No pongas datos personales.</p>
+      <details class="info" id="aiNotice" hidden><summary aria-label="Privacidad: qué recibe la IA">ⓘ</summary><p class="demo">Un servicio de IA (OpenRouter) recibe el texto que escribes aquí. No pongas datos personales.</p></details>
       <button type="button" id="agbtn">Agregar</button>
       <div id="agentStatus" class="mut" role="status" aria-live="polite"></div>
       <div class="menu" id="menu" aria-label="Menú"></div>
-      <p class="demo" id="micNotice" hidden>Tu navegador procesa la voz (Chrome usa un servicio de Google) y solo escucha mientras ves «Escuchando».</p>
+      <details class="info" id="micNotice" hidden><summary aria-label="Privacidad: cómo se procesa la voz">ⓘ</summary><p class="demo">Tu navegador procesa la voz (Chrome usa un servicio de Google) y solo escucha mientras ves «Escuchando».</p></details>
+      <p class="demo" id="micState" role="status" hidden></p>
       <div id="agres" class="mut" role="status" aria-live="polite"></div>
     </section>
     <div id="ok" class="mut" role="status" aria-live="polite"></div>
@@ -249,17 +257,17 @@ header button:focus-visible, header a:focus-visible { outline:3px solid #fff; ou
     <p id="catalogOpenNotice" class="mut" style="font-size:1rem;margin:0 0 8px" hidden></p>
     <fieldset id="catalogFields" aria-label="Edición de productos" style="border:0;margin:0;padding:0;min-width:0;">
     <button type="button" id="micCatalogo" class="p" hidden style="margin-bottom:6px">🎙 Dictar cambios</button>
-    <details id="ayudaVoz" class="voice-help" hidden><summary>¿Cómo dictar?</summary><p class="demo">Di, por ejemplo: «sube el café a 28 agrega té a 20 quita el jugo». Tu navegador procesa la voz y solo escucha mientras ves «Escuchando». Si la frase no es directa, la interpreta una IA (OpenRouter recibe lo dictado y tus precios).</p></details>
+    <details id="ayudaVoz" class="voice-help info" hidden><summary aria-label="Cómo dictar">ⓘ</summary><p class="demo">Di, por ejemplo: «sube el café a 28 agrega té a 20 quita el jugo». Tu navegador procesa la voz y solo escucha mientras ves «Escuchando». Si la frase no es directa, la interpreta una IA (OpenRouter recibe lo dictado y tus precios).</p></details>
     <input type="file" id="foto" accept="image/*" capture="environment" hidden>
     <button type="button" id="fotoBtn" hidden style="width:100%;margin-bottom:6px">📷 Foto del menú</button>
-    <p class="demo" id="fotoAviso" hidden style="margin-bottom:6px">Un servicio de IA (OpenRouter) recibe la foto. Que no salgan personas ni datos personales.</p>
+    <details class="info" id="fotoAviso" hidden><summary aria-label="Privacidad: qué recibe la IA">ⓘ</summary><p class="demo">Un servicio de IA (OpenRouter) recibe la foto. Que no salgan personas ni datos personales.</p></details>
     <img id="fotoVista" alt="Tu foto del menú" hidden style="display:block;max-width:100%;max-height:40vh;margin:0 auto 6px">
     <div id="resumenCambios" class="mut" role="status" aria-live="polite"></div>
     <div id="filasCatalogo"></div>
     <button type="button" id="agregarProducto" style="width:100%;margin-bottom:6px">＋ Producto</button>
     </fieldset>
-    <button type="button" id="guardarCatalogo" class="p">Guardar</button>
-    <p class="demo">Nada cambia hasta guardar: con el botón, o por voz diciendo «guarda los cambios» después de escucharlos. Termina o vacía la cuenta abierta antes de guardar precios.</p>
+    <button type="button" id="guardarCatalogo" class="p">Guardar productos</button>
+    <details class="info"><summary aria-label="Cómo se guardan los cambios">ⓘ</summary><p class="demo">Nada cambia hasta guardar: con «Guardar productos», o por voz diciendo «guarda los cambios» después de escucharlos. Termina o vacía la cuenta abierta antes de guardar precios.</p></details>
     <div id="estadoCatalogo" class="mut" role="status" aria-live="polite"></div>
   </section>
 
@@ -269,7 +277,7 @@ header button:focus-visible, header a:focus-visible { outline:3px solid #fff; ou
     <button type="button" id="actualizarCorte" style="width:100%;margin-top:8px">Actualizar</button>
     <h2 style="margin-top:18px">Cobros CoDi recientes</h2>
     <p class="mut" id="listaNota" hidden>Totales de la cuenta. En modo de prueba CoDi cobra $0.01 por venta.</p>
-    <p class="mut" id="vacio">Aún no hay cobros. Crea el primero en «Cobrar».</p>
+    <p class="mut" id="vacio">Aún no hay cobros. Cuando cobres, aparecerán aquí.</p>
     <ul class="lista" id="filas"></ul>
   </section>
 </main>
@@ -554,19 +562,19 @@ function label(o, unavailable = false) {
 }
 
 const ESTADO = {
-  Esperando: ['e-info', '⏳ Esperando el pago', 'Una captura de pantalla no cuenta como pago.'],
-  Pagado: ['e-ok', '✔ Ya cayó el pago · confirmado por el servidor', 'Cobro confirmado. Listo para la siguiente venta.'],
-  Entregado: ['e-ok', '✔ Ya cayó el pago · confirmado por el servidor', 'Venta cerrada.'],
-  'Entregado + duplicado': ['e-warn', '⚠ Posible pago duplicado', 'Hubo un segundo pago de la misma cuenta. La venta ya está confirmada: no entregues dos veces. Devolución: registro manual.'],
-  'En caja': ['e-warn', 'Registrado en caja · no verificado', 'No verificado: el servidor no confirma el efectivo ni la transferencia. El QR ya no vale.'],
-  'Pago extra': ['e-warn', '⚠ Pago extra · devolver a mano', 'Ya se había cobrado en caja. Devolución: registro manual.'],
-  'Monto no coincide': ['e-bad', '✖ Monto no coincide · no está pagado', 'Llegó un pago por otro monto y no pudimos confirmar esta venta. No entregues hasta ver la confirmación. Devolución: registro manual.'],
-  Vencido: ['e-bad', '⌛ QR vencido', 'Crea un cobro nuevo. Seguimos revisando 30 min por si alguien pagó justo antes. No entregues si no ves «Pagado».'],
-  'Pago tardío': ['e-warn', '⚠ Pago tardío · sin entrega automática', 'Llegó tras el vencimiento y no pudimos confirmar la venta a tiempo. No entregues hasta decidirlo a mano; devolución = registro manual.'],
+  Esperando: ['e-info', 'Esperando el pago', 'Cuando el banco confirme, aparecerá aquí. Una captura de pantalla no cuenta como pago.'],
+  Pagado: ['e-ok', 'Ya cayó el pago', 'Pago confirmado por el servidor. Listo para la siguiente venta.'],
+  Entregado: ['e-ok', 'Ya cayó el pago', 'Venta cerrada. Pago confirmado por el servidor.'],
+  'Entregado + duplicado': ['e-warn', 'Posible pago duplicado', 'Hubo un segundo pago de la misma cuenta. La venta ya está confirmada: no entregues dos veces. Devolución: registro manual.'],
+  'En caja': ['e-warn', 'Registrado en caja · no verificado', 'El servidor no confirma el efectivo ni la transferencia. El QR ya no vale.'],
+  'Pago extra': ['e-warn', 'Pago extra · devolver a mano', 'Ya se había cobrado en caja. Devolución: registro manual.'],
+  'Monto no coincide': ['e-bad', 'Monto no coincide · no está pagado', 'Llegó un pago por otro monto y no pudimos confirmar esta venta. No entregues hasta ver la confirmación. Devolución: registro manual.'],
+  Vencido: ['e-bad', 'QR vencido', 'Crea un cobro nuevo. Seguimos revisando 30 min por si alguien pagó justo antes. No entregues si no ves «Pagado».'],
+  'Pago tardío': ['e-warn', 'Pago tardío · sin entrega automática', 'Llegó tras el vencimiento y no pudimos confirmar la venta a tiempo. No entregues hasta decidirlo a mano; devolución = registro manual.'],
 };
-ESTADO['Pagado · revisar'] = ['e-warn', '✔ Pago confirmado · ⚠ Revisa este cobro', 'Hay un pago que requiere revisión. No pidas otro pago; revisa las incidencias de este mismo cobro.'];
-ESTADO['Entregado · revisar'] = ['e-warn', '✔ Venta cerrada · ⚠ Revisa este cobro', 'Hay un pago que requiere revisión. No pidas otro pago; revisa las incidencias de este mismo cobro.'];
-ESTADO['En caja · revisar'] = ['e-warn', 'Registrado en caja · ⚠ Revisa este cobro', 'El efectivo o la transferencia no están verificados. Hay un pago por revisar; no pidas otro pago.'];
+ESTADO['Pagado · revisar'] = ['e-warn', 'Pago confirmado · revisa este cobro', 'Hay un pago por revisar. No pidas otro pago; revisa los pagos de este mismo cobro.'];
+ESTADO['Entregado · revisar'] = ['e-warn', 'Venta cerrada · revisa este cobro', 'Hay un pago por revisar. No pidas otro pago; revisa los pagos de este mismo cobro.'];
+ESTADO['En caja · revisar'] = ['e-warn', 'Registrado en caja · revisa este cobro', 'El efectivo o la transferencia no están verificados. Hay un pago por revisar; no pidas otro pago.'];
 
 function orderDescription(o, failed) {
     const state = ESTADO[label(o, failed)];
@@ -842,7 +850,7 @@ function paintWaiting() {
   for (const bt of box.children ?? []) { const o = live.find((x) => String(x.id) === bt.dataset.id), left = o ? o.expires_at - now : 0; bt.children[1].textContent = 'QR · ' + String(Math.floor(left / 60)).padStart(2, '0') + ':' + String(left % 60).padStart(2, '0'); }
 }
 let failKind = 'offline'; // why the last refresh failed: only a lost connection says «sin conexión»
-const RED = { offline: '⚠ Sin conexión con el servidor · reintentando', busy: '⚠ El servicio está ocupado · reintentando', service: '⚠ No pudimos actualizar la caja · reintentando', slow: '⚠ La respuesta tarda demasiado · reintentando' };
+const RED = { offline: 'Sin conexión · reintentando', busy: 'El servicio está ocupado · reintentando', service: 'No pudimos actualizar la caja · reintentando', slow: 'La respuesta tarda demasiado · reintentando' };
 let busy = false; // una consulta a la vez: evita que una respuesta lenta pise a otra más nueva
 async function refresh() {
   if (!token || busy || Date.now() < pauseUntil) return;
@@ -1065,7 +1073,7 @@ async function paintDay() {
       const ul = el('ul'); for (const x of d.top) ul.append(el('li', `${x.qty} × ${catalog.find((i) => i.id === x.id)?.name ?? 'Producto retirado'}`)); box.append(ul);
     }
     appendReportExceptions(box, d.exceptions);
-    const none = [!d.top.length && 'Aún no hay ventas con productos hoy.', !d.exceptions?.length && 'Sin incidencias de pago registradas.'].filter(Boolean); // B14/B15, AU-07: one block
+    const none = [!d.top.length && 'Aún no hay ventas con productos hoy.', !d.exceptions?.length && 'Sin pagos por revisar.'].filter(Boolean); // B14/B15, AU-07: one block
     if (none.length) box.append(el('div', none.join(' '), 'mut'));
   } catch (e) { if (mine === reportVersion && tab === 'reports') { box.textContent = e.message; $('reportUpdatedAt').textContent = ''; } } // the hour goes with the data it described
 }
@@ -1242,7 +1250,7 @@ $('catSave').onclick = async () => {
   } catch (e) {
     catalogFeedback(catStale ? 'Productos guardados. Falta cargar la lista nueva. Toca Reintentar carga.' : 'No pudimos confirmar el guardado. Conservamos tus cambios.');
     if (!catStale && e.status === 409) { // another screen saved first: the draft is kept and compared with the new list, a second tap confirms
-      try { await loadCatalog(); catBase = catalogVersion; catalogFeedback('El catálogo cambió. Revisa los cambios con la lista nueva y toca Guardar otra vez.'); } catch {}
+      try { await loadCatalog(); catBase = catalogVersion; catalogFeedback('Los productos cambiaron. Revisa los cambios con la lista nueva y toca Guardar productos otra vez.'); } catch {}
     }
   } finally { catSaving = false; paintCatalogEditor(); paintCat(); gate(); paintAgent(); }
 };
@@ -1290,7 +1298,7 @@ async function editCatalog(force = false) {
     return false;
   }
   draftVersion = catalogVersion; $('filasCatalogo').innerHTML = ''; catalog.forEach(addRow); dirty = false; $('resumenCambios').textContent = '';
-  fromPhoto = false; $('guardarCatalogo').textContent = 'Guardar';
+  fromPhoto = false; $('guardarCatalogo').textContent = 'Guardar productos';
   editorRevision++;
   return true;
 }
@@ -1503,10 +1511,10 @@ async function saveCatalog() {
                 try {
                     await loadCatalog();
                     draftVersion = catalogVersion;
-                    catalogFeedback('El catálogo cambió. Conservamos tu borrador; revisa las diferencias antes de guardar otra vez.');
+                    catalogFeedback('Los productos cambiaron. Conservamos tu borrador; revisa las diferencias antes de guardar otra vez.');
                     $('resumenCambios').textContent = catalogLines(catalog, snapshotItems).join('\n');
                 } catch {
-                    catalogFeedback('El catálogo cambió y no pudimos cargar la lista. Conservamos tu borrador.');
+                    catalogFeedback('Los productos cambiaron y no pudimos cargar la lista. Conservamos tu borrador.');
                 }
             } else {
                 catalogFeedback(e.status === 400 ? e.message : 'No pudimos guardar los productos. Conservamos tu borrador.');
@@ -1685,7 +1693,7 @@ if (SR && 'speechSynthesis' in window) {
       flowOn = false; held.splice(0).forEach(speak); $('micCatalogo').textContent = '🎙 Dictar cambios';
     }
   };
-} else { $('micNotice').hidden = false; $('micNotice').textContent = 'Este navegador no permite dictar. Arma la cuenta con los botones o escribiendo.'; }
+} else { $('micState').hidden = false; $('micState').textContent = 'Este navegador no permite dictar. Arma la cuenta con los botones o escribiendo.'; }
 // The cart survives a reload only inside a session: signed out, expired or signing in, it starts empty.
 try { if (!token) sessionStorage.removeItem('cart'); const c = JSON.parse(sessionStorage.getItem('cart')); if (c) ({ qty, sale, blocked, doubts, proposed, pending = null, catalogVersion } = c); } catch {}
 try { $('loginerr').textContent = sessionStorage.getItem('notice') ?? ''; sessionStorage.removeItem('notice'); } catch {}
