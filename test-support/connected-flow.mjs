@@ -27,4 +27,14 @@ out.push(['pagador · pagado', await ev(`({holder:document.getElementById('titul
 await go('/'); await sleep(1500);
 out.push(['caja · pagado', await ev(`({inbox:document.getElementById('inboxSummary').textContent, items:document.getElementById('paymentInboxItems').textContent})`)]); await shot('4-caja-pagado');
 for (const [k, v] of out) console.log(k, JSON.stringify(v));
+// Gate: the same amount and holder on both sides, and the states in order. Exits 1 on any mismatch.
+const num = (t) => String(t).replace(/[^0-9.]/g, ''), [c1, p1, p2, c2] = out.map((x) => x[1]);
+const fails = [];
+if (num(c1.amount) !== num(p1.amount)) fails.push(`importe caja ${c1.amount} != pagador ${p1.amount}`);
+if (num(p1.amount) !== num(p2.amount)) fails.push(`importe pagador cambió ${p1.amount} -> ${p2.amount}`);
+if (c1.holder !== p1.holder || p1.holder !== p2.holder) fails.push('titular distinto');
+if (!/Esperando/.test(p1.status)) fails.push('pagador pendiente sin «Esperando»');
+if (!/Ya cayó tu pago/.test(p2.status)) fails.push('pagador pagado sin «Ya cayó tu pago»');
+if (!new RegExp(`#${mine.id}[^#]*Pagado`).test(c2.items)) fails.push('el cobro #'+mine.id+' no figura «Pagado» en la bandeja');
+if (fails.length) { console.error('FALLA: ' + fails.join(' · ')); process.exit(1); }
 process.exit(0);

@@ -46,7 +46,8 @@ DOMAIN = "pey.drkingsia.com"  # DNS lives in Cloudflare (DNS only); Diego points
 
 def login_style():
     """The cashier's colors (public/cashier.html) on Cognito's sign-in pages; anything not set keeps Cognito's default."""
-    ink, page, pink, dark_pink, white = "1d1a2fff", "e9e6f2ff", "d6246eff", "a8174fff", "ffffffff"
+    # Direction B (indigo, same as the tokens in public/*.html). RGBA, 8 digits, no «#». Managed login has no font setting: its own typeface stays.
+    ink, page, pink, dark_pink, white = "1e1b4bff", "f4f5fbff", "4538d6ff", "3328a8ff", "ffffffff"
     button = lambda color: {"backgroundColor": color, "textColor": white}
     return {
         "categories": {"global": {"colorSchemeMode": "LIGHT"}},
@@ -58,6 +59,16 @@ def login_style():
         },
         "componentClasses": {"link": {"lightMode": {"defaults": {"textColor": dark_pink}, "hover": {"textColor": ink}}}},
     }
+
+
+def email_html(title: str, lines: str) -> str:
+    """Branded HTML body for Cognito emails: inline styles and a system font stack only (mail clients drop web fonts and <style>).
+    `lines` keeps the placeholders ({username}, {####}) exactly as Cognito expects them."""
+    return ('<div style="background:#f4f5fb;padding:24px 12px;font-family:-apple-system,\'Segoe UI\',Roboto,Helvetica,Arial,sans-serif;color:#1e1b4b">'
+            '<div style="max-width:480px;margin:0 auto;background:#ffffff;border-radius:16px;padding:24px;border:1px solid #dcdff0">'
+            '<div style="font-size:20px;font-weight:800;color:#4538d6;margin-bottom:12px">✓ Ya Cayó</div>'
+            f'<div style="font-size:18px;font-weight:700;margin-bottom:8px">{title}</div>'
+            f'<div style="font-size:16px;line-height:1.5">{lines}</div></div></div>')
 
 
 class YaCayoStack(cdk.Stack):
@@ -91,10 +102,10 @@ class YaCayoStack(cdk.Stack):
             feature_plan=cognito.FeaturePlan.ESSENTIALS, removal_policy=cdk.RemovalPolicy.RETAIN,
             user_invitation=cognito.UserInvitationConfig(
                 email_subject="Tu acceso a la caja de Ya Cayó",
-                email_body=f"Entra en https://{DOMAIN}/ con tu correo ({{username}}) y esta contraseña temporal: {{####}}<br>"
-                           "Al entrar te pedirá elegir una contraseña nueva."),
+                email_body=email_html("Tu acceso a la caja", f"Entra en <a href=\"https://{DOMAIN}/\" style=\"color:#4538d6\">{DOMAIN}</a> con tu correo ({{username}}) y esta contraseña temporal: "
+                                      "<b style=\"font-size:20px;letter-spacing:1px\">{####}</b><br>Al entrar te pedirá elegir una contraseña nueva.")),
             user_verification=cognito.UserVerificationConfig(  # also the password recovery code
-                email_subject="Tu código de Ya Cayó", email_body="Tu código para la caja de Ya Cayó es {####}"),
+                email_subject="Tu código de Ya Cayó", email_body=email_html("Tu código", "Tu código para la caja de Ya Cayó es <b style=\"font-size:24px;letter-spacing:2px\">{####}</b>")),
         )
         # Domain prefixes are global per region: a piece of the stack id keeps ours unique without the account id.
         suffix = cdk.Fn.select(0, cdk.Fn.split("-", cdk.Fn.select(2, cdk.Fn.split("/", self.stack_id))))
