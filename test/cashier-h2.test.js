@@ -68,7 +68,7 @@ test('cashier.html H2 (B14, B15): an empty report says there are no sales with p
   const ctx = vm.createContext({ el, pesos: (c) => '$' + (c / 100).toFixed(2), $: () => box, api: async () => day, tab: 'reports', catalog: [], appendReportExceptions() {}, reportVersion: 0 });
   vm.runInContext(code, ctx); await vm.runInContext('paintDay()', ctx);
   assert.match(text(box), /Aún no hay ventas con productos hoy/);
-  assert.match(text(box), /Sin incidencias de pago registradas/);
+  assert.match(text(box), /Sin pagos por revisar/);
 });
 
 // Plan visual-design-review H4 (A01, A07): the page never stays blank, and the business is named once the catalog arrives.

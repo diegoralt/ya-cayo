@@ -28,9 +28,10 @@ const page = async (payment, { fail = false, status = 200, transport = null, tim
 const waiting = { holder: 'Café Uno', concept: 'Café', amountCents: 3000, status: 'pending', expiresAt: Math.floor(Date.now() / 1000) + 300 };
 
 test('pay.html: the help never sends the payer to «another device» without saying what to do, and does not promise a same-phone payment', async () => {
-  const { $ } = await page({ ...waiting, qrImage: 'AAAA' });
+  const { $, html } = await page({ ...waiting, qrImage: 'AAAA' });
   assert.match($('ayuda').textContent, /otro celular/);
-  assert.match($('ayuda').textContent, /único celular.*pide al negocio otra forma de pago/);
+  assert.match(html, /<details class="info" id="ayudaMas">.*único celular.*pide al negocio otra forma de pago.*<\/details>/s); // behind ⓘ, outside the text that paint() replaces
+  assert.equal($('ayudaMas').hidden, false);
   assert.doesNotMatch($('ayuda').textContent, /abre este enlace/);
   assert.equal($('ayuda').hidden, false);
 });
@@ -38,6 +39,7 @@ test('pay.html: the help never sends the payer to «another device» without say
 test('pay.html: without a QR image the payer gets a plain notice, never the raw QR text', async () => {
   const { $, html, els } = await page({ ...waiting, qrString: '000201010212SECRET-QR-TEXT' });
   assert.match($('ayuda').textContent, /No pudimos mostrar el QR de este cobro.*no vuelvas a pagar/);
+  assert.equal($('ayudaMas').hidden, true); assert.equal($('ayuda').hidden, false); // the error with «no vuelvas a pagar» stays visible, never behind ⓘ
   assert.doesNotMatch(html, /id="qrtexto"/);
   assert.ok(!JSON.stringify(Object.values(els)).includes('SECRET-QR-TEXT')); // no element was given the string
 });
@@ -57,7 +59,7 @@ test('pay.html: only paid and delivered show the stamp and «Pagaste»; every ot
   }
   const { $: failed } = await page(null, { fail: true }); // the query failed and nothing was ever read
   assert.equal(failed('sello').hidden, true);
-  assert.match(failed('estado').dataset.k, /No pude conectar/);
+  assert.match(failed('estado').dataset.k, /No pudimos conectar/);
   for (const status of ['paid', 'delivered']) {
     const { $ } = await page({ ...waiting, status, qrImage: 'AAAA' });
     assert.equal($('sello').hidden, false, status);
@@ -68,7 +70,7 @@ test('pay.html: only paid and delivered show the stamp and «Pagaste»; every ot
 test('pay.html: pending+invalid, pending+late, pending+duplicate, pending+extra: stamp hidden; qr hidden; payment help paymentHelp hidden; title not Pagaste; estado.dataset.k contains respective messages', async () => {
   const base = { ...waiting, qrImage: 'AAAA' };
   const cases = [
-    { name: 'pending+invalid', payment: { ...base, invalid: true }, expected: /importe distinto/i },
+    { name: 'pending+invalid', payment: { ...base, invalid: true }, expected: /por otro monto/i },
     { name: 'pending+late', payment: { ...base, late: true }, expected: /fuera de tiempo/i },
     { name: 'pending+duplicate', payment: { ...base, duplicate: true }, expected: /duplicado/i },
     { name: 'pending+extra', payment: { ...base, extra: true }, expected: /otro pago/i },
@@ -102,7 +104,7 @@ test('pay.html: expired:true: title Cobro vencido, help and QR hidden', async ()
   assert.equal($('titulo').textContent, 'Cobro vencido', 'expired:true: title');
   assert.equal($('qr').hidden, true, 'expired:true: qr hidden');
   assert.equal($('paymentHelp').hidden, true, 'expired:true: paymentHelp hidden');
-  assert.equal($('ayuda').hidden, true, 'expired:true: ayuda hidden');
+  assert.equal($('ayuda').hidden, true, 'expired:true: ayuda hidden'); assert.equal($('ayudaMas').hidden, true, 'expired:true: ⓘ help hidden');
 });
 
 test('pay.html: expiresAt past without expired:true: qr hidden and /tiempo del QR terminó/ plus no vuelvas a pagar', async () => {
@@ -135,7 +137,7 @@ test('pay.html: missing qrImage: QR hidden reloadQr visible ayuda contains /No p
 test('pay.html: both paid and delivered crossed with invalid, late, duplicate, extra: stamp visible, title Pagaste, QR/help hidden, estado.dataset.k contains /confirmado/i AND relevant incident AND /no vuelvas a pagar/i', async () => {
   const base = { ...waiting, qrImage: 'AAAA' };
   const statuses = ['paid', 'delivered'];
-  const incidents = [ { flag: 'invalid', msg: /importe distinto/ }, { flag: 'late', msg: /fuera de tiempo/ }, { flag: 'duplicate', msg: /duplicado/ }, { flag: 'extra', msg: /otro pago/ } ];;
+  const incidents = [ { flag: 'invalid', msg: /por otro monto/ }, { flag: 'late', msg: /fuera de tiempo/ }, { flag: 'duplicate', msg: /duplicado/ }, { flag: 'extra', msg: /otro pago/ } ];;
   for (const status of statuses) {
     for (const { flag, msg } of incidents) {
       const payment = { ...base, status: status, [flag]: true };
@@ -160,7 +162,7 @@ test('pay.html: paid+all four flags shows all incident phrases, preserves stamp'
   assert.equal($('paymentHelp').hidden, true, 'paid+all flags: paymentHelp hidden');
   const stateMessage = $('estado').dataset.k;
   assert.match(stateMessage, /confirmado/i, 'paid+all flags: confirmed');
-  assert.match(stateMessage, /importe distinto/i, 'paid+all flags: invalid');
+  assert.match(stateMessage, /por otro monto/i, 'paid+all flags: invalid');
   assert.match(stateMessage, /fuera de tiempo/i, 'paid+all flags: late');
   assert.match(stateMessage, /duplicado/i, 'paid+all flags: duplicate');
   assert.match(stateMessage, /otro pago/i, 'paid+all flags: extra');
@@ -300,7 +302,7 @@ test('pay.html: a busy or failing service, or no connection, never looks like a 
     assert.equal($('sello').hidden, true);
   }
   const { $ } = await page(null, { fail: true });
-  assert.match($('estado').dataset.k, /No pude conectar/);
+  assert.match($('estado').dataset.k, /No pudimos conectar/);
   assert.match($('estado').dataset.k, /no vuelvas a pagar/i);
 });
 
@@ -325,7 +327,7 @@ test('pay.html: the query waits 25 s; an expired deadline says it is slow, never
   fire.find(([ms]) => ms === 25000)[1](); await tick(); // the deadline fires: the abort releases the query
   assert.match($('estado').dataset.k, /La consulta tardó demasiado/);
   assert.match($('estado').dataset.k, /no vuelvas a pagar/i);
-  assert.doesNotMatch($('estado').dataset.k, /No pude conectar/);
+  assert.doesNotMatch($('estado').dataset.k, /No pudimos conectar/);
 });
 
 test('pay.html: after a 429 with Retry-After the polling stays quiet until the pause ends', async () => {
