@@ -171,6 +171,7 @@ header button:focus-visible, header a:focus-visible { outline:3px solid #fff; ou
   </section>
   <section id="detalle" class="card ticket" hidden tabindex="-1" aria-label="Cobro seleccionado">
     <div class="cab"><div><b id="resumen"></b><div class="mut" id="resumen2"></div></div><button id="nuevo" type="button">Nueva venta</button></div>
+    <div id="recoveredNotice" class="estado e-info" role="status" aria-live="polite" hidden></div>
     <div id="estado" class="estado e-info" role="status" aria-live="polite"></div>
     <div id="sello" class="sello" hidden>Ya cayó</div>
     <p id="qrNotice" class="mut" hidden role="status"></p>
@@ -622,7 +623,11 @@ if (saleMessage && saleMessage.version !== ver) {
     $('err').textContent = '';
     $('ok').textContent = '';
 }
-    const visible = !!(saleMessage && saleMessage.version === ver && token && tab === 'checkout' && (!viewing || saleMessage.recovered)); // a recovered charge is open on purpose: its explanation stays beside it
+    const live = !!(saleMessage && saleMessage.version === ver && token && tab === 'checkout');
+    const inDetail = live && viewing && !!saleMessage.recovered; // a recovered charge is open on purpose: its explanation shows inside it, above the QR (the action bar is hidden while a charge is open)
+    const visible = live && !viewing;
+    $('recoveredNotice').hidden = !inDetail;
+    $('recoveredNotice').textContent = inDetail ? saleMessage.text : '';
     $("saleNotice").hidden = !visible;
     const text = visible ? saleMessage.text : '';
     if ($('saleNotice').textContent !== text) $('saleNotice').textContent = text;

@@ -492,7 +492,16 @@ test('cashier.html: create() finds a charge whose POST timed out, by attempt, in
   assert.equal(hit.ctx.saleMessage.version, hit.ctx.ver);
   assert.equal(hit.ctx.saleMessage.recovered, true);
   const paint = html.slice(html.indexOf('function paintSaleMessage'), html.indexOf('function creationError'));
-  assert.match(paint, /!viewing \|\| saleMessage\.recovered/); // the notice shows while the recovered charge is open
+  { // the recovered notice shows inside the open charge (the action bar is hidden then), above the QR; the bar shows only the other messages
+    const els = {}, $ = (id) => (els[id] ??= { textContent: '', hidden: true, className: '' });
+    const c2 = vm.createContext({ $, ver: 1, token: 't', tab: 'checkout', viewing: true, saleMessage: { version: 1, text: 'El cobro #7 sí se creó. Revisa su estado; no pidas otro pago.', failed: false, recovered: true } });
+    vm.runInContext(paint, c2); vm.runInContext('paintSaleMessage()', c2);
+    assert.equal(els.recoveredNotice.hidden, false); assert.match(els.recoveredNotice.textContent, /no pidas otro pago/); assert.equal(els.saleNotice.hidden, true);
+    vm.runInContext('viewing = false; saleMessage = { version: 1, text: "Error", failed: true }', c2); vm.runInContext('paintSaleMessage()', c2);
+    assert.equal(els.recoveredNotice.hidden, true); assert.equal(els.saleNotice.hidden, false);
+  }
+  const markup = html.slice(html.indexOf('id="detalle"'), html.indexOf('id="qr"'));
+  assert.match(markup, /id="recoveredNotice"/); // inside the detail section and before the QR image, not in the hidden action bar
   assert.deepEqual(hit.counts(), [1, 1]);               // the account is closed and the attempt dropped, so the next sale gets its own
   assert.equal(hit.ctx.sale, null);
   const miss = await run([{ id: 3, attempt: 'other' }]);
