@@ -37,6 +37,10 @@ export function createFixture() {
     if (u.pathname === '/__reset') { st = fresh(); return send(res, 200, {}); }
     if (u.pathname === '/__set') { for (const [k, v] of u.searchParams) st[k] = /^\d+$/.test(v) ? +v : v; return send(res, 200, { ...st, log: undefined, orders: undefined }); }
     if (u.pathname === '/__pay') { const o = st.orders.find((x) => x.id === +u.searchParams.get('id')); if (o) o.status = u.searchParams.get('status') || 'paid'; return send(res, 200, { ok: !!o }); } // what the webhook would do
+    if (u.pathname === '/__many') { // 24 charges (20 to review: 4 incidents, «Consultando» alone and with each) and 18 products, for the paging checks
+      const flags = [{ invalid: true }, { late: true }, { duplicate: true }, { extra: true }, { checking: true }, { checking: true, invalid: true }, { checking: true, late: true }, { checking: true, duplicate: true }, { checking: true, extra: true }, { late: true, extra: true }];
+      st.orders = [...[...flags, ...flags].map((f, i) => mkOrder(i + 1, { status: 'paid', concept: '1 Torta de jamón y queso, 1 Agua de jamaica, 1 Café americano, 1 Pan dulce, 1 Ensalada de pollo ' + (i + 1), ...f })), ...Array.from({ length: 4 }, (_, i) => mkOrder(i + 21, { status: 'paid', concept: 'Venta ' + (i + 21) }))]; st.many = true; return send(res, 200, { orders: st.orders.length });
+    }
     if (u.pathname === '/__log') return send(res, 200, st.log);
     const banner = '<div style="background:#fff1d0;color:#5a3a00;font:14px sans-serif;padding:4px 8px">PRUEBA LOCAL · datos ficticios · sin pago real</div>';
     if (u.pathname === '/') { // the real cashier, with a fixture session instead of Cognito
@@ -54,7 +58,7 @@ export function createFixture() {
       if (key === 'notFound' || !(key in PAYER)) return send(res, 404, { error: 'not found' });
       return send(res, 200, { ...base, ...PAYER[key], expiresAt: PAYER[key].expiresAt ?? now() + 300 });
     }
-    if (u.pathname === '/api/catalog') return send(res, 200, catalog);
+    if (u.pathname === '/api/catalog') return send(res, 200, st.many ? { ...catalog, items: Array.from({ length: 18 }, (_, i) => ({ id: 'p' + (i + 1), name: 'Producto ' + (i + 1), plural: 'Productos ' + (i + 1), priceCents: 1000 + i * 100 })) } : catalog);
     if (u.pathname === '/api/orders' && req.method === 'GET') { if (st.getDelay) await sleep(st.getDelay); return send(res, 200, st.orders); }
     if (u.pathname === '/api/orders' && req.method === 'POST') {
       const b = JSON.parse(body || '{}');
