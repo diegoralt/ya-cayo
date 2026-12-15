@@ -30,7 +30,7 @@ const PROBE = `(() => {
     const s = getComputedStyle(e), fg = parse(s.color); if (!fg || e.closest(':disabled')) continue; const bg = bgOf(e); const L1 = lum(fg.c), L2 = lum(bg); const ratio = (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05);
     const size = parseFloat(s.fontSize), bold = parseInt(s.fontWeight) >= 700, big = size >= 24 || (size >= 18.66 && bold);
     if (ratio < (big ? 3 : 4.5) * 0.999 && getComputedStyle(e).opacity !== '0') f.push({ k: 'contrast', s: sel(e), d: ratio.toFixed(2) + ':1 (' + size + 'px)' });
-    if (e.scrollWidth > e.clientWidth + 1 && ['hidden', 'clip'].includes(s.overflowX) && !(s.textOverflow === 'ellipsis' && e.title)) f.push({ k: 'clipped', s: sel(e), d: e.scrollWidth + ' > ' + e.clientWidth });
+    if (!e.closest('.sr') && e.scrollWidth > e.clientWidth + 1 && ['hidden', 'clip'].includes(s.overflowX) && !(s.textOverflow === 'ellipsis' && e.title)) f.push({ k: 'clipped', s: sel(e), d: e.scrollWidth + ' > ' + e.clientWidth });
   }
   return f;
 })()`;
@@ -45,6 +45,13 @@ await go('/'); report['cashier/charge'] = dedupe(await ev(PROBE));
 await ev(`[...document.querySelectorAll('nav button')].find(b=>b.textContent==='Reportes').click()`); await sleep(1500); report['cashier/reports'] = dedupe(await ev(PROBE));
 await ev(`[...document.querySelectorAll('nav button')].find(b=>b.textContent==='Productos').click()`); await sleep(1500); report['cashier/products'] = dedupe(await ev(PROBE));
 await go('/'); await ev(`(()=>{const b=[...document.querySelectorAll('#app button')].find(x=>/^\\s*Café/.test(x.textContent));b?.click();b?.click();})()`); await sleep(800); report['cashier/open-sale'] = dedupe(await ev(PROBE));
+// «Pagos» sheet open and expanded, and the paged lists, with 24 charges (10 to review) and 18 products.
+await fetch(base + '/__many'); await go('/');
+await ev(`document.getElementById('t-payments').click()`); await sleep(400); report['cashier/payments-sheet'] = dedupe(await ev(PROBE));
+await ev(`document.getElementById('sheetMore').click()`); await sleep(400); report['cashier/payments-sheet-expanded'] = dedupe(await ev(PROBE));
+await ev(`document.getElementById('sheetClose').click()`); await sleep(300);
+await ev(`[...document.querySelectorAll('nav button')].find(b=>b.textContent==='Reportes').click()`); await sleep(1200); report['cashier/reports-paged'] = dedupe(await ev(PROBE));
+await ev(`[...document.querySelectorAll('nav button')].find(b=>b.textContent==='Productos').click()`); await sleep(1500); report['cashier/products-paged'] = dedupe(await ev(PROBE));
 let bad = 0; for (const [screen, f] of Object.entries(report)) { for (const x of f) { bad++; console.log(`${screen}\t${x.k}\t${x.s}\t${x.d}`); } }
 console.log(`viewport ${await ev('innerWidth')}px · zoom ${zoom} · ${bad} hallazgos`);
 if (out) writeFileSync(out, JSON.stringify(report, null, 1));

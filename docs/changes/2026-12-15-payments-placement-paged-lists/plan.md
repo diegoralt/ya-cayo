@@ -28,10 +28,10 @@ Archivos: `public/cashier.html`, `test/cashier-certainty.test.js`, `test/cashier
 - **Frases intocables por contexto:** prueba por incidencia (monto distinto, tardío, duplicado, extra; pagado, entregado y registrado manual) sobre el detalle del cobro.
 
 ## Hitos
-- [ ] H1 Hoja «Pagos» (botón con contador, `<dialog>`, `reviewItems` con `checking`, fuera `#paymentInbox`) y su parte de `cashier-paging.test.js` (a, b, e) · valida: `node --test test/cashier-paging.test.js test/cashier-certainty.test.js test/cashier-h2.test.js test/t8-copy-motion.test.js`
-- [ ] H2 `paged` y recientes (c) · valida: `node --test test/cashier-paging.test.js test/cashier-h2.test.js`
-- [ ] H3 Menú y editor paginados sin desmontar (d) · valida: `node --test test/cashier-paging.test.js test/cashier-sale.test.js test/cashier.test.js`
-- [ ] H4 Aceptación: fixture `?many=1`, `connected-flow`, `visual-gate` (hoja abierta/expandida, 390 px y 200 %), frases intocables por contexto · valida: `sh ~/.claude/bin/verify && node test-support/connected-flow.mjs && node test-support/visual-check.mjs --out r.json && node test-support/visual-gate.mjs r.json`
+- [x] H1 Hoja «Pagos» (botón con contador, `<dialog>`, `reviewItems` con `checking`, fuera `#paymentInbox`) y su parte de `cashier-paging.test.js` (a, b, e) · valida: `node --test test/cashier-paging.test.js test/cashier-certainty.test.js test/cashier-h2.test.js test/t8-copy-motion.test.js`
+- [x] H2 `paged` y recientes (c) · valida: `node --test test/cashier-paging.test.js test/cashier-h2.test.js`
+- [x] H3 Menú y editor paginados sin desmontar (d) · valida: `node --test test/cashier-paging.test.js test/cashier-sale.test.js test/cashier.test.js`
+- [x] H4 Aceptación: fixture `?many=1`, `connected-flow`, `visual-gate` (hoja abierta/expandida, 390 px y 200 %), frases intocables por contexto · valida: `sh ~/.claude/bin/verify && node test-support/connected-flow.mjs && node test-support/visual-check.mjs --out r.json && node test-support/visual-gate.mjs r.json`
 - [ ] H5 Revisión previa (`pre-push-review.sh --effort high`), PR, `pr-close`; aprobación de Diego para merge, `cdk diff`, `cdk deploy` y humo · valida: `~/.claude/bin/pr-close --check <N>` da `ASK`
 
 ## Calendario (hoy 15-dic, CDMX)

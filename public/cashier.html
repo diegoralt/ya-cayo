@@ -87,7 +87,7 @@
   body { padding-bottom:calc(64px + env(safe-area-inset-bottom)); } body.has-action-bar { padding-bottom:calc(244px + env(safe-area-inset-bottom)); }
   html { scroll-padding-bottom:calc(72px + env(safe-area-inset-bottom)); }
   html:has(body.has-action-bar) { scroll-padding-bottom:calc(252px + env(safe-area-inset-bottom)); } /* with the action bar over the tabs */ /* a focused field scrolls clear of the fixed tabs */
-  #tabs { position:fixed; left:0; right:0; bottom:0; z-index:5; display:grid; grid-template-columns:repeat(3,1fr); background:#fff; border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom); }
+  #tabs { position:fixed; left:0; right:0; bottom:0; z-index:5; display:grid; grid-template-columns:repeat(4,1fr); background:#fff; border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom); }
   #tabs button { border:0; border-radius:0; min-height:56px; background:transparent; color:var(--mut); font-size:.95rem; }
   #tabs button[aria-current="page"] { color:var(--ac); box-shadow:inset 0 3px 0 var(--ac); }
   .fp[data-changed] input { border-color:var(--ac); background:var(--acbg); } .fp[data-removed] input { text-decoration:line-through; opacity:.5; }
@@ -109,16 +109,15 @@
   @media (max-width:859px) { #app[data-viewing="1"] { display:none; } } /* one surface at a time: a charge on screen takes the place of the sale form */
   #mic[data-state] { box-shadow:0 0 0 3px #fff, 0 0 0 6px var(--info); } #mic[data-state="thinking"] { box-shadow:0 0 0 3px #fff, 0 0 0 6px var(--mut); } #mic[data-state="speaking"] { box-shadow:0 0 0 3px #fff, 0 0 0 6px var(--tinta); }
   .empty-state { margin:8px 0; text-align:center; }
-#paymentInbox, #catalogNotice {
+#catalogNotice {
     grid-column: 1/-1;
 }
-
-#paymentInbox { padding-top:0; padding-bottom:0; } #inboxSummary { min-height:44px; display:flex; align-items:center; font-weight:700; cursor:pointer; }
-#paymentInboxItems {
-    max-height: 32vh;
-    overflow: auto;
-    margin: 0;
-}
+/* Pagos: a button in the bar opens a bottom sheet; nothing pushes the sale form down */
+#t-payments[hidden] { display:none; } #payCount { font-weight:800; color:var(--bad); }
+.sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+#paymentsSheet { position:fixed; inset:auto 0 0 0; margin:0; width:100%; max-width:none; box-sizing:border-box; border:0; border-top:3px solid var(--ac); border-radius:16px 16px 0 0; padding:14px 16px calc(14px + env(safe-area-inset-bottom)); background:#fff; color:var(--fg); }
+#paymentsSheet::backdrop { background:rgba(30,27,75,.4); } #paymentsSheet h2 { margin:0 0 4px; } #paymentsSheet h2:focus { outline:none; }
+#paymentsSheet .lista { margin:8px 0; } #paymentsSheet .fila { min-height:48px; } #paymentsSheet .sec { margin-top:8px; grid-template-columns:repeat(auto-fit,minmax(8rem,1fr)); }
 
 #action-bar {
     display: flex;
@@ -175,10 +174,6 @@ header button:focus-visible, header a:focus-visible { outline:3px solid #fff; ou
 </header>
 <main>
 <div id="catalogNotice" class="card mut" role="status" aria-live="polite" hidden></div>
-<section id="paymentInbox" class="card" aria-label="Pagos" aria-live="polite" hidden>
-    <details id="inboxBox"><summary id="inboxSummary">Pagos</summary>
-    <ul id="paymentInboxItems" class="lista"></ul></details>
-</section>
 <p id="navigationNotice" role="status" class="mut" hidden></p>
   <div id="red" class="estado e-warn" role="status" hidden><span id="redTxt">Sin conexión · reintentando</span><small>Lo que ves puede estar desactualizado. No entregues hasta que vuelva.</small></div>
   <dialog id="askDialog" aria-labelledby="askText">
@@ -237,6 +232,7 @@ header button:focus-visible, header a:focus-visible { outline:3px solid #fff; ou
       <button type="button" id="agbtn">Agregar</button>
       <div id="agentStatus" class="mut" role="status" aria-live="polite"></div>
       <div class="menu" id="menu" aria-label="Menú"></div>
+      <button type="button" id="menuMore" hidden>Mostrar más</button>
       <details class="info" id="micNotice" hidden><summary class="tag" aria-label="Privacidad: cómo se procesa la voz">ⓘ Voz en Chrome</summary><p class="demo">Chrome procesa tu voz con un servicio de Google. Solo escucha con «Escuchando».</p></details>
       <p class="demo" id="micState" role="status" hidden></p>
       <div id="agres" class="mut" role="status" aria-live="polite"></div>
@@ -264,6 +260,7 @@ header button:focus-visible, header a:focus-visible { outline:3px solid #fff; ou
     <img id="fotoVista" alt="Tu foto del menú" hidden style="display:block;max-width:100%;max-height:40vh;margin:0 auto 6px">
     <div id="resumenCambios" class="mut" role="status" aria-live="polite"></div>
     <div id="filasCatalogo"></div>
+    <button type="button" id="catalogMore" hidden>Mostrar más</button>
     <button type="button" id="agregarProducto" style="width:100%;margin-bottom:6px">＋ Producto</button>
     </fieldset>
     <button type="button" id="guardarCatalogo" class="p">Guardar productos</button>
@@ -279,6 +276,7 @@ header button:focus-visible, header a:focus-visible { outline:3px solid #fff; ou
     <p class="mut" id="listaNota" hidden>Totales de la cuenta. En modo de prueba CoDi cobra $0.01 por venta.</p>
     <div id="emptyReport"><p class="mut">Aún no hay cobros. Cuando cobres, aparecerán aquí.</p><button type="button" id="emptyReportCta" class="p">Hacer el primer cobro</button></div>
     <ul class="lista" id="filas"></ul>
+    <button type="button" id="filasMore" hidden>Mostrar más</button>
   </section>
 </main>
 <div id="action-bar" hidden>
@@ -295,7 +293,16 @@ header button:focus-visible, header a:focus-visible { outline:3px solid #fff; ou
   <button type="button" id="t-checkout">Cobrar</button>
   <button type="button" id="t-reports">Reportes</button>
   <button type="button" id="t-products">Productos</button>
+  <button type="button" id="t-payments" aria-haspopup="dialog">Pagos<span id="payCount"></span></button>
 </nav>
+<span id="payLive" class="sr" role="status" aria-live="polite"></span>
+<dialog id="paymentsSheet" aria-labelledby="sheetTitle">
+  <h2 id="sheetTitle" tabindex="-1">Pagos por revisar</h2>
+  <p class="mut">Últimos cobros cargados. El historial por folio está en Reportes.</p>
+  <p id="sheetEmpty">Sin pagos por revisar.</p>
+  <ul class="lista" id="sheetItems"></ul>
+  <div class="sec"><button type="button" id="sheetMore" hidden>Mostrar más</button><button type="button" id="sheetClose">Cerrar</button></div>
+</dialog>
 <script type="module">
 import { parseIntent, splitEdits, spokenTotal, parseCatalogCommand, CAT_PREFIX, catalogStep, catalogLines } from '/voice.js';
 const $ = (id) => document.getElementById(id);
@@ -677,29 +684,80 @@ function creationError(e) {
     else return 'No pudimos confirmar la venta. Si ya pagaron, no pidas otro pago; revisa los cobros recientes.';
 }
 
-let inboxSignature = '';
+// Paging: a list shows its first PAGE rows plus every id already revealed by «Mostrar más» plus rows that must never hide.
+// The revealed ids survive repaints, so a new row at the top never hides what the cashier already opened. Rows are hidden, never removed.
+const PAGE = 8, shownIds = {};
+function pageIds(list, ids, keep = () => false) {
+    const shown = (shownIds[list] ??= new Set());
+    for (const id of [...shown]) if (!ids.includes(id)) shown.delete(id); // the row is no longer loaded
+    for (const id of ids.slice(0, PAGE)) shown.add(id); // what was ever on screen stays: a new row at the top pushes nothing out
+    const vis = new Set(shown);
+    for (const id of ids) if (keep(id)) vis.add(id);
+    return { vis, hidden: ids.length - vis.size, more() { ids.filter(id => !vis.has(id)).slice(0, PAGE).forEach(id => shown.add(id)); } };
+}
+
+// Same rule on a DOM list: rows are hidden, never removed (saving and totals read every row). `more` is its «Mostrar más», outside the list.
+let rowSeq = 0;
+function setMore(button, visible, total) { // «Mostrar más» with its counter on a second line when the width is tight
+    button.textContent = ''; const t = document.createElement('span'), c = document.createElement('small'); t.textContent = 'Mostrar más '; c.textContent = `(${visible} de ${total})`; button.append(t, c);
+}
+function pageDom(list, box, more, keyOf, keep = () => false) {
+    const rows = [...box.children], byKey = new Map(rows.map(r => [keyOf(r), r])), keys = [...byKey.keys()];
+    const page = pageIds(list, keys, k => keep(byKey.get(k)));
+    rows.forEach(r => { r.hidden = !page.vis.has(keyOf(r)); });
+    more.hidden = page.hidden === 0; setMore(more, page.vis.size, keys.length);
+    more.onclick = () => { const before = new Set(page.vis); page.more(); pageDom(list, box, more, keyOf, keep);
+        const first = rows.find(r => !before.has(keyOf(r)) && !r.hidden); (first?.querySelector?.('button, input') ?? more).focus?.(); };
+}
+const focusedKey = () => document.activeElement?.dataset?.id;
+
+// «Por revisar»: an incident flag or a charge still being checked. Plain paid sales are not here: they live in «Cobros CoDi recientes».
+const reviewItems = () => orders.filter(o => o.checking || paymentIssues(o).length > 0)
+    .sort((a, b) => (paymentIssues(b).length > 0) - (paymentIssues(a).length > 0)); // incidents first, then «Consultando»
+let inboxSignature = '', reviewCount = 0;
 
 function paintPaymentInbox() {
-    let candidates = orders.filter(o => o.status === 'paid' || o.status === 'delivered' || o.checking || paymentIssues(o).length > 0);
-    $('paymentInbox').hidden = !token || !candidates.length;
-    let signature = JSON.stringify(candidates.map(o => [o.id, o.concept, o.amount_cents, o.status, o.checking, ...paymentIssues(o)]));
+    const items = reviewItems(), n = items.length, sheet = $('paymentsSheet');
+    $('payCount').textContent = n ? ' · ' + n : '';
+    $('t-payments').setAttribute('aria-label', n ? `Pagos, ${n} por revisar` : 'Pagos');
+    if (n > reviewCount) $('payLive').textContent = `${n} ${n === 1 ? 'pago' : 'pagos'} por revisar`; else if (!n) $('payLive').textContent = '';
+    reviewCount = n;
+    if (!sheet.open) { inboxSignature = ''; return; }
+    const signature = JSON.stringify(items.map(o => [o.id, o.concept, o.amount_cents, o.status, o.checking, ...paymentIssues(o)]));
     if (signature === inboxSignature) return;
     inboxSignature = signature;
-    const attention = candidates.filter(o => o.checking || paymentIssues(o).length > 0).length;
-    $('inboxSummary').textContent = `Pagos · ${candidates.length}` + (attention ? ` · ${attention} por revisar` : '');
-    if (attention) $('inboxBox').open = true; // an incident is never hidden behind a closed summary
-    $('paymentInboxItems').innerHTML = '';
-    candidates.forEach(o => {
-        let li = document.createElement('li');
-        let button = document.createElement('button');
-        button.className = 'fila';
-        button.type = 'button';
+    const ids = items.map(o => String(o.id)), page = pageIds('sheet', ids), focused = document.activeElement?.dataset?.id;
+    $('sheetItems').innerHTML = ''; let refocus;
+    for (const o of items) {
+        if (!page.vis.has(String(o.id))) continue;
+        const li = document.createElement('li'), button = document.createElement('button');
+        button.className = 'fila'; button.type = 'button'; button.dataset.id = String(o.id);
         button.textContent = `Ver cobro #${o.id} · ${o.concept} · ${pesos(o.amount_cents)} · ${label(o)}`;
-        button.onclick = () => openOrder(o.id);
-        li.append(button);
-        $('paymentInboxItems').append(li);
-    });
+        button.onclick = () => { closeSheet(false); Promise.resolve(openOrder(o.id)).then(() => $('detalle').focus?.()); };
+        if (String(o.id) === focused) refocus = button;
+        li.append(button); $('sheetItems').append(li);
+    }
+    refocus?.focus();
+    $('sheetEmpty').hidden = n > 0;
+    $('sheetMore').hidden = page.hidden === 0;
+    setMore($('sheetMore'), page.vis.size, n);
+    $('sheetMore').onclick = () => { const before = new Set(page.vis); page.more(); inboxSignature = ''; paintPaymentInbox();
+        const first = [...$('sheetItems').children].map(li => li.children[0]).find(b => !before.has(b.dataset.id)); (first ?? $('sheetMore')).focus?.(); };
 }
+function openSheet() {
+    const d = $('paymentsSheet'); if (d.open) return;
+    if (typeof d.showModal === 'function') d.showModal(); else d.open = true;
+    inboxSignature = ''; paintPaymentInbox(); $('sheetTitle').focus?.();
+}
+let sheetRestoreFocus = true; // Escape, «Cerrar» and a tap on the backdrop return to «Pagos»; opening a charge sends the focus to it instead
+function closeSheet(restoreFocus = true) {
+    const d = $('paymentsSheet'); if (!d.open) return;
+    sheetRestoreFocus = restoreFocus;
+    if (typeof d.close === 'function') d.close(); else { d.open = false; d.onclose?.(); }
+}
+$('t-payments').onclick = openSheet;
+$('sheetClose').onclick = () => closeSheet();
+$('paymentsSheet').onclose = () => { inboxSignature = ''; if (sheetRestoreFocus) $('t-payments').focus?.(); sheetRestoreFocus = true; };
 
 const orderBusy = new Set();
 
@@ -746,10 +804,10 @@ function paintList() {
   $('listaNota').hidden = !orders.some((o) => o.list_cents && o.list_cents !== o.amount_cents);
   const sig = JSON.stringify([selId, orders.map((o) => [o.id, o.concept, o.amount_cents, o.list_cents, label(o)])]);
   if (sig === listSig) return; // no reconstruir si nada cambió: conserva el foco del teclado
-  listSig = sig; $('filas').innerHTML = '';
+  listSig = sig; const focused = focusedKey(); let refocus; $('filas').innerHTML = '';
   for (const o of orders) {
     const n = label(o), li = document.createElement('li'), bt = document.createElement('button');
-    bt.type = 'button'; bt.className = 'fila'; bt.setAttribute('aria-pressed', o.id === selId);
+    bt.type = 'button'; bt.className = 'fila'; bt.dataset.id = String(o.id); bt.setAttribute('aria-pressed', o.id === selId); if (String(o.id) === focused) refocus = bt;
     const f1 = document.createElement('span'); f1.className = 'f1';
     const c = document.createElement('b'); c.textContent = o.concept; const i = document.createElement('span'); i.className = 'mut'; i.textContent = '#' + o.id;
     f1.append(c, i);
@@ -759,6 +817,9 @@ function paintList() {
     bt.onclick = () => openOrder(o.id);
     li.append(bt); $('filas').append(li);
   }
+  const needsReview = new Set(reviewItems().map(o => String(o.id)));
+  pageDom('recent', $('filas'), $('filasMore'), li => li.children[0].dataset.id, li => li.children[0].dataset.id === String(selId) || needsReview.has(li.children[0].dataset.id));
+  refocus?.focus?.();
 }
 function paintDetail() {
   $('red').hidden = !failed && !slowCalls; if (failed || slowCalls) $('redTxt').textContent = failed ? RED[failKind] ?? RED.offline : '⚠ La respuesta está tardando…';
@@ -1170,8 +1231,9 @@ function paintAgent() {
   saveCart();
   const sel = catalog.filter((i) => qty[i.id] > 0), total = listCents(); paintAction();
   if (sel.length && viewing) { viewing = false; paintDetail(); } // arming a sale takes the screen from the previous charge
-  $('menu').innerHTML = '';
-  for (const i of catalog) { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', 'Agregar ' + i.name); const a = document.createElement('span'); a.textContent = (qty[i.id] ? qty[i.id] + '× ' : '') + i.name; const c = document.createElement('b'); c.textContent = pesos(i.priceCents); b.append(a, c); b.onclick = () => { if (creating) return; if (catSaving || catStale) return; pending = null; edit(); qty[i.id] = Math.min((qty[i.id] || 0) + 1, 20); paintAgent(); }; $('menu').append(b); }
+  const menuFocus = focusedKey(); let menuRefocus; $('menu').innerHTML = '';
+  for (const i of catalog) { const b = document.createElement('button'); b.type = 'button'; b.dataset.id = String(i.id); if (String(i.id) === menuFocus) menuRefocus = b; b.setAttribute('aria-label', 'Agregar ' + i.name); const a = document.createElement('span'); a.textContent = (qty[i.id] ? qty[i.id] + '× ' : '') + i.name; const c = document.createElement('b'); c.textContent = pesos(i.priceCents); b.append(a, c); b.onclick = () => { if (creating) return; if (catSaving || catStale) return; pending = null; edit(); qty[i.id] = Math.min((qty[i.id] || 0) + 1, 20); paintAgent(); }; $('menu').append(b); }
+  pageDom('menu', $('menu'), $('menuMore'), b => b.dataset.id, b => qty[b.dataset.id] > 0); menuRefocus?.focus?.(); // a product with quantity never hides
   const r = $('agres'); r.innerHTML = ''; paintLabel(); gate(); paintCat(); paintCatalogEditor();
   if (blocked) {
     const box = document.createElement('div'); box.className = 'doubts';
@@ -1267,6 +1329,7 @@ function catalogFeedback(text) {
 }
 
 function paintCatalogEditor() {
+    pageDom('editor', $('filasCatalogo'), $('catalogMore'), r => r.dataset.id || (r.dataset.pk ??= 'n' + (++rowSeq)), r => !!(r.dataset.changed || r.dataset.touched || !r.dataset.id)); // changed, edited or new rows never hide
     const open = ticketLines().length > 0 || creating;
     $('catalogOpenNotice').hidden = !open;
     $('catalogOpenNotice').textContent = 'Hay una cuenta abierta. Termínala o vacíala antes de guardar precios.';
@@ -1298,12 +1361,12 @@ async function editCatalog(force = false) {
   if (!force && (dirty || mine !== editorRevision)) {
     return false;
   }
-  draftVersion = catalogVersion; $('filasCatalogo').innerHTML = ''; catalog.forEach(addRow); dirty = false; $('resumenCambios').textContent = '';
+  draftVersion = catalogVersion; $('filasCatalogo').innerHTML = ''; catalog.forEach(addRow); paintCatalogEditor(); dirty = false; $('resumenCambios').textContent = '';
   fromPhoto = false; $('guardarCatalogo').textContent = 'Guardar productos';
   editorRevision++;
   return true;
 }
-$('filasCatalogo').oninput = () => { if (catSaving || catStale) return; dirty = true; editorRevision++; catalogFeedback(''); paintCatalogEditor(); };
+$('filasCatalogo').oninput = (e) => { if (catSaving || catStale) return; const row = e?.target?.closest?.('.fp'); if (row) row.dataset.touched = '1'; dirty = true; editorRevision++; catalogFeedback(''); paintCatalogEditor(); };
 // «1,000» is a thousand to the writer and 1.00 after replacing the comma: refused (null) instead.
 const cents = (v) => /,\d{3}/.test(v) ? null : Math.round(Number(v.replace(',', '.')) * 100);
 const draftRows = () => [...$('filasCatalogo').children].filter((r) => !r.dataset.removed);

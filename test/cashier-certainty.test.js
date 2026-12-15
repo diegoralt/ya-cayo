@@ -2,18 +2,20 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cashierPage, orderFixture } from '../test-support/cashier-page.mjs';
 
-test('payment inbox stays visible in all tabs', async () => {
-  const view = await cashierPage({ orders: [orderFixture(1, { status: 'paid' }), orderFixture(2, { invalid: true }), orderFixture(3, { status: 'paid', duplicate: true })] });
+test('the payments sheet opens from every tab and lists only what needs review', async () => {
+  const view = await cashierPage({ orders: [orderFixture(1, { status: 'paid' }), orderFixture(2, { invalid: true }), orderFixture(3, { status: 'paid', duplicate: true }), orderFixture(4, { checking: true })] });
   for (const id of ['t-checkout', 't-products', 't-reports']) {
     view.$(id).onclick();
-    assert.equal(view.$('paymentInbox').hidden, false);
-    const text = view.$('paymentInboxItems').textContent;
-    assert.match(text, /#1/);
-    assert.match(text, /#2/);
-    assert.match(text, /#3/);
-    assert.match(text, /revisar/);
+    assert.equal(view.$('payCount').textContent, ' · 3'); // 2 incidents + 1 «Consultando»; the plain paid sale is not counted
+    view.$('t-payments').onclick();
+    const text = view.$('sheetItems').textContent;
+    assert.doesNotMatch(text, /#1/); // a normal paid sale lives in the recent list, not here
+    for (const n of [2, 3, 4]) assert.match(text, new RegExp('#' + n));
+    assert.match(text, /Consultando/);
+    view.$('sheetClose').onclick();
+    assert.equal(view.$('paymentsSheet').open, false);
   }
-  assert.equal(view.requests.filter(r => r.method === 'POST').length, 0);
+  assert.equal(view.requests.filter(r => r.method === 'POST' || r.method === 'PUT').length, 0); // opening and closing never writes
 });
 
 test('equal amounts keep their folio and concept when selecting a charge', async () => {
@@ -50,7 +52,7 @@ test('equal amounts keep their folio and concept when selecting a charge', async
 test('newer server facts survive an older listing', async () => {
 const options = { orders: [orderFixture(1, { status: 'paid', ver: 2 })] };
 const view = await cashierPage(options);
-await view.$('paymentInboxItems').children[0].children[0].onclick();
+await view.run('openOrder(1)');
 options.orders = [orderFixture(1, { status: 'pending', ver: 1 })];
 await view.refresh();
 assert.equal(view.$('sello').hidden, false);
@@ -59,7 +61,7 @@ assert.match(view.$('estado').textContent, /confirmado/);
 
 options.orders = [orderFixture(1, { status: 'paid', duplicate: true, ver: 3 })];
 await view.refresh();
-assert.match(view.$('paymentInboxItems').textContent, /revisar/);
+assert.equal(view.$('payCount').textContent, ' · 1'); // the duplicate now counts as «por revisar»
 assert.match(view.$('estado').textContent, /Pago duplicado/);
 });
 
@@ -577,13 +579,15 @@ test('QR retry resumes after an uncertain polling response', async () => {
   assert.equal(view.requests.filter(r => r.method === 'POST').length, 0);
 });
 
-test('payment inbox opens by itself when a payment needs review, and counts what is pending', async () => {
+test('the payments button counts what needs review and never opens the sheet by itself', async () => {
   const quiet = await cashierPage({ orders: [orderFixture(1, { status: 'paid' })] });
-  assert.equal(quiet.$('inboxSummary').textContent, 'Pagos · 1'); // nothing to review: no «por revisar», and it is not forced open
-  assert.notEqual(quiet.$('inboxBox').open, true);
+  assert.equal(quiet.$('payCount').textContent, ''); // nothing to review: no counter
+  assert.equal(quiet.$('t-payments').getAttribute?.('aria-label') ?? quiet.$('t-payments')['aria-label'], 'Pagos');
   const view = await cashierPage({ orders: [orderFixture(1, { status: 'paid' }), orderFixture(2, { invalid: true }), orderFixture(3, { status: 'paid', duplicate: true })] });
-  assert.equal(view.$('inboxSummary').textContent, 'Pagos · 3 · 2 por revisar');
-  assert.equal(view.$('inboxBox').open, true); // an incident is never left behind a closed summary
+  assert.equal(view.$('payCount').textContent, ' · 2');
+  assert.equal(view.$('t-payments')['aria-label'], 'Pagos, 2 por revisar');
+  assert.notEqual(view.$('paymentsSheet').open, true); // an incident is announced by the counter, the sheet is opened by the person
+  assert.match(view.$('payLive').textContent, /2 pagos por revisar/);
 });
 
 // T5 (AU-15): registering cash or a transfer asks with its own sheet, not the native confirm(); only «Registrar» sends the request.
