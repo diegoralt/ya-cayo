@@ -18,5 +18,5 @@ test('text pairs reach 4.5:1 and the accent control 3:1', () => {
   const t = tokens(root(read('cashier.html')));
   const text = [['fg', 'bg'], ['fg', 'papel'], ['mut', 'bg'], ['mut', 'papel'], ['ok', 'okbg'], ['warn', 'warnbg'], ['bad', 'badbg'], ['info', 'infobg']];
   for (const [f, b] of text) assert.ok(ratio(t[f], t[b]) >= 4.5, `${f} on ${b}: ${ratio(t[f], t[b]).toFixed(2)}`);
-  for (const [f, b] of [['papel', 'ac'], ['ac', 'bg']]) assert.ok(ratio(t[f], t[b]) >= 3, `${f} on ${b}: ${ratio(t[f], t[b]).toFixed(2)}`);
+  for (const [f, b] of [['papel', 'ac'], ['ac', 'bg'], ['infoln', 'infobg'], ['okln', 'okbg'], ['warnln', 'warnbg'], ['badln', 'badbg'], ['ctl', 'papel']]) assert.ok(ratio(t[f], t[b]) >= 3, `${f} on ${b}: ${ratio(t[f], t[b]).toFixed(2)}`);
 });
