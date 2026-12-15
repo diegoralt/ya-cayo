@@ -3,7 +3,7 @@
 // backend/tests/test_store.py verifies with the backend's own verify(), and totals must become exact cents.
 define('ABSPATH', '/');
 define('DB_NAME', 'wordpress');
-function add_action(...$a) {}
+function add_action(...$a) { $GLOBALS['ACTIONS'][$a[0]] = $a[1]; }
 function add_filter(...$a) {}
 function register_activation_hook(...$a) {}
 function register_deactivation_hook(...$a) {}
@@ -325,4 +325,22 @@ check(yacayo_sync_products() === array('created' => 0, 'updated' => 1) && count(
 $GLOBALS['REMOTE'] = array('code' => 401, 'body' => '{}');
 check(yacayo_sync_products() === null && count(WC_Product_Simple::$all) === 1, 'a refused answer changes nothing');
 $GLOBALS['REMOTE'] = null;
+// The admin handler itself: without the capability or a valid nonce nothing is asked nor changed.
+class Stop extends Exception {}
+$CAN = true; $NONCE = true; $NOTICE = null;
+function current_user_can($c) { return $c === 'manage_woocommerce' && $GLOBALS['CAN']; }
+function check_admin_referer($action, $field) { return $action === 'yacayo_sync' && $field === 'yacayo_nonce' && $GLOBALS['NONCE']; }
+function wp_die(...$a) { throw new Stop('die'); }
+function get_current_user_id() { return 1; }
+function set_transient($k, $v, $ttl) { $GLOBALS['NOTICE'] = $v; }
+function admin_url($p) { return 'https://shop.test/wp-admin/' . $p; }
+function wp_safe_redirect($u) { throw new Stop('redirect'); } // throws before the handler's exit
+$run = function () { try { $GLOBALS['ACTIONS']['admin_post_yacayo_sync'](); } catch (Stop $e) { return $e->getMessage(); } return 'returned'; };
+foreach (array('CAN', 'NONCE') as $flag) {
+	$CAN = true; $NONCE = true; $$flag = false; $CALLS = 0; WC_Product_Simple::$all = array();
+	check($run() === 'die' && $CALLS === 0 && !WC_Product_Simple::$all, "sync handler without $flag: nothing asked nor changed");
+}
+$CAN = true; $NONCE = true; $CALLS = 0; WC_Product_Simple::$all = array();
+remote(array('version' => 1, 'items' => array($good)));
+check($run() === 'redirect' && $CALLS === 1 && count(WC_Product_Simple::$all) === 1 && strpos($NOTICE, '1 nuevos') !== false, 'authorized sync handler runs the sync');
 echo "php plugin: ok\n";
