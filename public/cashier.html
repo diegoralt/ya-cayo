@@ -71,6 +71,9 @@
   #agtxt { margin-bottom:6px; } #agres { margin:8px 0; font-size:.92rem; } #agres ul { margin:4px 0; padding-left:18px; }
   .voice-help summary { min-height:44px; display:flex; align-items:center; cursor:pointer; font-weight:600; }
   #agregarProducto { white-space:normal; }
+  button.quiet { background:transparent; border-color:transparent; text-decoration:underline; box-shadow:none; width:100%; margin-top:6px; }
+  button, a, summary, input { touch-action:manipulation; } /* AU-13: no double-tap zoom delay */
+  #askDialog { border:1px solid var(--line); border-radius:14px; padding:16px; width:min(92vw,22rem); } #askDialog::backdrop { background:rgba(27,39,51,.5); } #askDialog p { margin:0 0 12px; font-size:1.05rem; font-weight:600; }
   .fp { display:grid; grid-template-columns:minmax(0,1fr) 6.5rem 44px; gap:6px; margin-bottom:6px; }
   @media (max-width:320px) { #filasCatalogo .fp { grid-template-columns:minmax(0,1fr) 48px; } #filasCatalogo .fp > :first-child { grid-column:1 / -1; } } /* AU-09: name on its own line when the width is tight (200 % zoom) */
   .demo { display:flex; gap:8px; align-items:flex-start; font-size:.85rem; margin:6px 0 0; } .demo input { width:auto; margin-top:3px; }
@@ -145,7 +148,7 @@ header button:focus-visible, header a:focus-visible { outline:3px solid #fff; ou
 <p id="boot" class="mut" role="status" style="padding:14px 16px">Abriendo la caja…</p>
 <script>setTimeout(function () { var b = document.getElementById('boot'); if (b && !b.hidden) b.textContent = 'No se pudo abrir la caja. Recarga la página; si sigue igual, revisa tu conexión.'; }, 8000);</script>
 <header>
-  <h1 class="marca"><i aria-hidden="true">✓</i>Ya Cayó</h1>
+  <h1 class="marca" translate="no"><i aria-hidden="true">✓</i>Ya Cayó</h1>
   <span class="rotulo" id="businessName" hidden></span>
   <div><button id="signOut" type="button" hidden>Salir</button> <button id="voz" type="button" aria-pressed="true" aria-label="Avisos con sonido">🔊</button></div>
 </header>
@@ -157,12 +160,17 @@ header button:focus-visible, header a:focus-visible { outline:3px solid #fff; ou
 </section>
 <p id="navigationNotice" role="status" class="mut" hidden></p>
   <div id="red" class="estado e-warn" role="status" hidden><span id="redTxt">⚠ Sin conexión con el servidor · reintentando</span><small>Lo que ves puede estar desactualizado. No entregues hasta que vuelva.</small></div>
+  <dialog id="askDialog" aria-labelledby="askText">
+    <p id="askText"></p>
+    <div class="sec"><button id="askNo" type="button">Cancelar</button><button id="askYes" type="button" class="p">Registrar</button></div>
+  </dialog>
   <section id="login" class="card ancho" hidden>
     <h2>Entrar a la caja</h2>
+    <p class="mut">Entra con la cuenta de tu negocio para cobrar y ver tus ventas.</p>
     <div id="loginerr" class="err" role="alert"></div>
     <p class="mut" id="loginStatus" role="status" aria-live="polite"></p>
     <button class="p" id="entrar" type="button">Entrar con correo y contraseña</button>
-    <button id="otherAccount" type="button">Usar otra cuenta</button>
+    <button id="otherAccount" type="button" class="quiet">Usar otra cuenta</button>
   </section>
 
   <div id="waiting-charges" class="waiting-charges ancho" role="group" aria-label="Cobros en espera de pago" hidden></div>
@@ -180,7 +188,7 @@ header button:focus-visible, header a:focus-visible { outline:3px solid #fff; ou
     <div id="sello" class="sello" hidden>Ya cayó</div>
     <p id="qrNotice" class="mut" hidden role="status"></p>
     <button id="reloadQr" type="button" hidden>Reintentar cargar este QR</button>
-    <img id="qr" class="qr" alt="QR de cobro CoDi" hidden>
+    <img id="qr" class="qr" alt="QR de cobro CoDi" width="240" height="240" hidden>
     <div class="cuenta" id="cuenta" role="timer" aria-label="Tiempo restante del QR"></div>
     <div class="barra" id="pista" aria-hidden="true"><i id="barra"></i></div>
     <div class="acciones">
@@ -203,8 +211,8 @@ header button:focus-visible, header a:focus-visible { outline:3px solid #fff; ou
     <fieldset id="saleFields" aria-label="Cuenta de la venta" style="border:0;margin:0;padding:0;min-width:0;">
     <section class="ag" id="agente">
       <div class="aghead">¿Qué vas a cobrar? <span class="rotulo" id="agrot">Por reglas, sin IA</span></div>
-      <input id="agtxt" autocomplete="off" placeholder="O escribe: dos cafés y un pan" aria-label="Qué hay que cobrar">
-      <p class="demo" id="aiNotice" hidden>OpenRouter recibe el texto que escribes aquí. No pongas datos personales.</p>
+      <input id="agtxt" autocomplete="off" placeholder="O escribe: dos cafés y un pan…" aria-label="Qué hay que cobrar">
+      <p class="demo" id="aiNotice" hidden>Un servicio de IA (OpenRouter) recibe el texto que escribes aquí. No pongas datos personales.</p>
       <button type="button" id="agbtn">Agregar</button>
       <div id="agentStatus" class="mut" role="status" aria-live="polite"></div>
       <div class="menu" id="menu" aria-label="Menú"></div>
@@ -235,7 +243,7 @@ header button:focus-visible, header a:focus-visible { outline:3px solid #fff; ou
     <details id="ayudaVoz" class="voice-help" hidden><summary>¿Cómo dictar?</summary><p class="demo">Di, por ejemplo: «sube el café a 28 agrega té a 20 quita el jugo». Tu navegador procesa la voz y solo escucha mientras ves «Escuchando». Si la frase no es directa, la interpreta una IA (OpenRouter recibe lo dictado y tus precios).</p></details>
     <input type="file" id="foto" accept="image/*" capture="environment" hidden>
     <button type="button" id="fotoBtn" hidden style="width:100%;margin-bottom:6px">📷 Foto del menú</button>
-    <p class="demo" id="fotoAviso" hidden style="margin-bottom:6px">OpenRouter recibe la foto. Que no salgan personas ni datos personales.</p>
+    <p class="demo" id="fotoAviso" hidden style="margin-bottom:6px">Un servicio de IA (OpenRouter) recibe la foto. Que no salgan personas ni datos personales.</p>
     <img id="fotoVista" alt="Tu foto del menú" hidden style="display:block;max-width:100%;max-height:40vh;margin:0 auto 6px">
     <div id="resumenCambios" class="mut" role="status" aria-live="polite"></div>
     <div id="filasCatalogo"></div>
@@ -960,13 +968,26 @@ const byHand = (f) => () => {
 $('cobrar').onclick = byHand(() => create('codi'));
 $('efectivo').onclick = byHand(() => create('cash'));
 $('transferencia').onclick = byHand(() => create('transfer'));
+// Own confirmation sheet (a native <dialog>: focus trapped, Esc cancels, «Cancelar» has the focus). Falls back to confirm() where <dialog> is missing.
+const confirmSheet = (text, yes) => {
+  const d = $('askDialog');
+  if (typeof d.showModal !== 'function') return Promise.resolve(confirm(text));
+  $('askText').textContent = text; $('askYes').textContent = yes;
+  return new Promise((resolve) => {
+    d.onclose = () => resolve(d.returnValue === 'yes');
+    $('askYes').onclick = () => d.close('yes'); $('askNo').onclick = () => d.close('no');
+    d.returnValue = ''; d.showModal();
+  });
+};
 // The payer of a live QR pays at the counter after all: confirmed on screen, because the QR stops counting.
 const collect = (method) => async () => {
   const order = findOrder(selId);
   if (!order || orderBusy.has(order.id) || label(order, failed) !== "Esperando") return;
 
-  const confirmMessage = `¿Registrar ${pesos(order.list_cents ?? order.amount_cents)} en ${METHOD[method]}? El QR deja de valer.`;
-  if (!confirm(confirmMessage)) return;
+  if (!(await confirmSheet(`¿Registrar ${pesos(order.list_cents ?? order.amount_cents)} en ${METHOD[method]}? El QR deja de valer.`, 'Registrar'))) return;
+  // The sheet does not freeze the page like confirm() did: the charge may have been paid or taken while it was open.
+  const now = findOrder(order.id);
+  if (!now || selId !== order.id || orderBusy.has(now.id) || label(now, failed) !== "Esperando") return;
 
   const ticketVersion = ver;
 
@@ -1242,7 +1263,7 @@ async function reloadCatalogAfterSave() {
 let draftVersion = 0, dirty = false, fromPhoto = false; // dirty: unsaved changes in the draft, which leaving the tab keeps
 function addRow(p = { name: '', priceCents: null }) {
   const row = document.createElement('div'); row.className = 'fp'; row.dataset.id = p.id ?? '';
-  const name = Object.assign(document.createElement('input'), { value: p.name, maxLength: 30, placeholder: 'Producto' }); name.setAttribute('aria-label', 'Nombre del producto');
+  const name = Object.assign(document.createElement('input'), { value: p.name, maxLength: 30, placeholder: 'Producto…' }); name.setAttribute('aria-label', 'Nombre del producto');
   const label = () => { const n = name.value.trim() || 'producto nuevo'; price.setAttribute('aria-label', 'Precio de ' + n); remove.setAttribute('aria-label', 'Borrar ' + n); }; // the row is named for a screen reader
   const price = Object.assign(document.createElement('input'), { value: p.priceCents == null ? '' : p.priceCents / 100, inputMode: 'decimal', placeholder: '$' }); price.setAttribute('aria-label', 'Precio en pesos');
   const remove = Object.assign(document.createElement('button'), { type: 'button', textContent: '✕' }); remove.setAttribute('aria-label', 'Borrar producto'); remove.onclick = () => { if (catSaving || catStale) return; editorRevision++; catalogFeedback(''); if (row.dataset.removed) delete row.dataset.removed; else row.remove(); dirty = true; };

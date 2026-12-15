@@ -15,6 +15,7 @@
   button { font:inherit; font-weight:600; min-height:44px; padding:8px 14px; border-radius:10px; border:1.5px solid var(--tinta); background:#fff; color:var(--tinta); cursor:pointer; transition:transform .08s, background .15s; }
   button:active:not(:disabled) { transform:translateY(1px) scale(.99); }
   button:disabled { opacity:.45; cursor:not-allowed; }
+  button, a, summary, input { touch-action:manipulation; } /* AU-13 */
   .more-link { display:flex; align-items:center; min-height:44px; } /* AU-12: a finger-sized target, not an inline link */
   button:focus-visible, input:focus-visible, summary:focus-visible, a:focus-visible { outline:3px solid #0b5cd5; outline-offset:2px; }
   .estado { padding:10px 12px; border-radius:10px; font-weight:700; border:1.5px solid; font-size:1.05rem; }
@@ -57,8 +58,8 @@
     <div id="sello" class="sello" hidden>Ya cayó</div>
     <h1 id="titulo">Vas a pagar</h1>
     <div class="monto" id="monto"></div>
-    <div class="mut">a <b id="titular">…</b> · <span id="concepto"></span></div>
-    <img id="qr" class="qr" alt="QR de cobro CoDi" hidden>
+    <div class="mut">a <b id="titular" translate="no">…</b> · <span id="concepto"></span></div>
+    <img id="qr" class="qr" alt="QR de cobro CoDi" width="240" height="240" hidden>
     <div class="cuenta" id="cuenta" role="timer" aria-label="Tiempo restante del QR"></div>
     <div class="barra" id="pista" aria-hidden="true"><i id="barra"></i></div>
     <p class="mut" id="ayuda">Escanea este QR con CoDi desde la app de tu banco en otro celular. Si este es el único celular que tienes, pide al negocio otra forma de pago. La confirmación llega aquí sola.</p>
