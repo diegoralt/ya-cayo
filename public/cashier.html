@@ -627,7 +627,8 @@ if (saleMessage && saleMessage.version !== ver) {
     const inDetail = live && viewing && !!saleMessage.recovered; // a recovered charge is open on purpose: its explanation shows inside it, above the QR (the action bar is hidden while a charge is open)
     const visible = live && !viewing;
     $('recoveredNotice').hidden = !inDetail;
-    $('recoveredNotice').textContent = inDetail ? saleMessage.text : '';
+    const recoveredText = inDetail ? saleMessage.text : '';
+    if ($('recoveredNotice').textContent !== recoveredText) $('recoveredNotice').textContent = recoveredText; // not rewritten every second: a live region would announce it again
     $("saleNotice").hidden = !visible;
     const text = visible ? saleMessage.text : '';
     if ($('saleNotice').textContent !== text) $('saleNotice').textContent = text;
