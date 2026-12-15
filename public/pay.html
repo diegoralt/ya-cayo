@@ -15,6 +15,7 @@
   button { font:inherit; font-weight:600; min-height:44px; padding:8px 14px; border-radius:10px; border:1.5px solid var(--tinta); background:#fff; color:var(--tinta); cursor:pointer; transition:transform .08s, background .15s; }
   button:active:not(:disabled) { transform:translateY(1px) scale(.99); }
   button:disabled { opacity:.45; cursor:not-allowed; }
+  .more-link { display:flex; align-items:center; min-height:44px; } /* AU-12: a finger-sized target, not an inline link */
   button:focus-visible, input:focus-visible, summary:focus-visible, a:focus-visible { outline:3px solid #0b5cd5; outline-offset:2px; }
   .estado { padding:10px 12px; border-radius:10px; font-weight:700; border:1.5px solid; font-size:1.05rem; }
   .estado small { display:block; font-weight:400; font-size:.9rem; }
@@ -70,7 +71,8 @@
       <li><span class="paso"><svg class="ico" viewBox="0 0 56 42" width="56" height="42" aria-hidden="true"><rect x="17" y="2" width="22" height="38" rx="4" fill="#fff" stroke="#1b1f24" stroke-width="2"/><rect x="22" y="9" width="12" height="7" rx="3.5" fill="#0b6b3a"/><circle cx="30.5" cy="12.5" r="2.5" fill="#fff"/><path d="M23 26l4 4 8-8" fill="none" stroke="#0b6b3a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Actívalo con tu número de celular, como indique tu banco.</span></span></li>
       <li><span class="paso"><svg class="ico" viewBox="0 0 56 42" width="56" height="42" aria-hidden="true"><rect x="17" y="2" width="22" height="38" rx="4" fill="#fff" stroke="#1b1f24" stroke-width="2"/><path d="M22 10h5v5h-5zM30 10h5v5h-5zM22 18h5v5h-5zM32 20h3v3h-3zM29 27h6v5h-6z" fill="#1b1f24"/><path d="M8 14V8h6M48 14V8h-6M8 28v6h6M48 28v6h-6" fill="none" stroke="#0b5cd5" stroke-width="2" stroke-linecap="round"/></svg><span>Con la app de tu banco, escanea el QR que se muestra en el otro celular y confirma el pago.</span></span></li>
     </ol>
-    <p class="mut">Los pasos pueden variar según tu banco. Más información en el <a href="https://www.codi.org.mx" target="_blank" rel="noopener noreferrer">sitio de CoDi (abre otra pestaña)</a>.</p>
+    <p class="mut">Los pasos pueden variar según tu banco.</p>
+    <a class="more-link" href="https://www.codi.org.mx" target="_blank" rel="noopener noreferrer">Más información en el sitio de CoDi (abre otra pestaña)</a>
   </details>
 </main>
 <script>
