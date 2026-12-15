@@ -14,6 +14,7 @@ import store
 from helpers import FakePey, new_db, paid
 from reconciliation import verify
 from router import make_handler
+from test_contracts import event
 from test_webhook import SECRET as WEBHOOK_SECRET
 
 STORE_SECRET = "whsec_" + base64.b64encode(b"store-secret-for-tests-only-0000").decode()
@@ -40,6 +41,33 @@ class Store(unittest.TestCase):
     def call(self, payload, now=NOW, **kw):
         body, h = sign(payload, ts=now, **kw)
         return store.handle(self.db, self.pey, STORE_SECRET, body, h, now)
+
+    def test_catalog_op_is_signed_read_only_and_returns_only_id_name_price(self):
+        code, r = self.call({"op": "catalog", "store": "wc"})
+        self.assertEqual(code, 200)
+        self.assertTrue(r["items"] and all(set(i) == {"id", "name", "priceCents"} for i in r["items"]))
+        body, h = sign({"op": "catalog", "store": "wc"})
+        self.assertEqual(store.handle(self.db, self.pey, STORE_SECRET, body, {}, NOW)[0], 401)
+        self.assertEqual(store.handle(self.db, self.pey, None, body, h, NOW)[0], 404)  # no store-secret: nothing answers
+        self.assertEqual(self.call({"op": "catalog", "store": "other"})[0], 400)
+        self.assertEqual(self.pey.created, [])
+
+    def test_store_orders_need_sign_in_and_list_only_store_charges_apart_from_the_counter(self):
+        h = make_handler(self.db, self.pey, WEBHOOK_SECRET, store_secret=STORE_SECRET, log=lambda m: None)
+
+        def get(path, sub="owner"):
+            r = h(event("GET", path, {}, None, sub=sub))
+            return r["statusCode"], (json.loads(r["body"]) if r.get("body") else None)
+
+        body, sh = sign(req("create", order="7", key="wc_order_K0007"), ts=int(time.time()))
+        ev = event("POST", "/api/store", sh, body, sub=None)
+        self.assertEqual(h(ev)["statusCode"], 201)
+        h(event("POST", "/api/orders", {}, json.dumps({"concept": "Café", "amount": 1}).encode(), sub="owner"))
+        self.assertEqual(get("/api/store-orders", sub=None)[0], 401)
+        code, rows = get("/api/store-orders")
+        self.assertEqual((code, [x["concept"] for x in rows]), (200, ["Pedido #7"]))
+        self.assertFalse({"qr_image", "token", "transactions", "qr_string"} & set(rows[0]))
+        self.assertNotIn("Pedido #7", json.dumps(get("/api/orders")[1]))  # the counter's list is still the counter's
 
     def test_php_vector_verifies(self):
         h = {"webhook-id": VECTOR["id"], "webhook-timestamp": str(VECTOR["ts"]), "webhook-signature": VECTOR["signature"]}

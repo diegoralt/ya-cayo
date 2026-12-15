@@ -59,6 +59,7 @@ export function createFixture() {
       return send(res, 200, { ...base, ...PAYER[key], expiresAt: PAYER[key].expiresAt ?? now() + 300 });
     }
     if (u.pathname === '/api/catalog') return send(res, 200, st.many ? { ...catalog, items: Array.from({ length: 18 }, (_, i) => ({ id: 'p' + (i + 1), name: 'Producto ' + (i + 1), plural: 'Productos ' + (i + 1), priceCents: 1000 + i * 100 })) } : catalog);
+    if (u.pathname === '/api/store-orders' && req.method === 'GET') return send(res, 200, st.storeOrders ?? []);
     if (u.pathname === '/api/orders' && req.method === 'GET') { if (st.getDelay) await sleep(st.getDelay); return send(res, 200, st.orders); }
     if (u.pathname === '/api/orders' && req.method === 'POST') {
       const b = JSON.parse(body || '{}');

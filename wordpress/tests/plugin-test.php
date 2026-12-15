@@ -297,4 +297,30 @@ foreach (array('key' => function () { FakeOrder::$key = 'wc_order_B123'; }, 'gat
 }
 $reset();
 check(yacayo_complete(123, $p, 'T1') === true, 'same key and gateway: completes');
+// Catalog sync (cashier -> store): validated, one way, linked by _yacayo_id; never trusts HTML, floats or out-of-range prices.
+class WC_Product_Simple {
+	public static $all = array();
+	public $d = array();
+	public function set_name($v) { $this->d['name'] = $v; }
+	public function set_regular_price($v) { $this->d['price'] = $v; }
+	public function set_status($v) { $this->d['status'] = $v; }
+	public function update_meta_data($k, $v) { $this->d[$k] = $v; }
+	public function save() { if (!in_array($this, self::$all, true)) { self::$all[] = $this; } }
+}
+function wc_get_products($a) { foreach (WC_Product_Simple::$all as $p) { if (($p->d['_yacayo_id'] ?? null) === $a['meta_value']) { return array($p); } } return array(); }
+$good = array('id' => 'cafe', 'name' => 'Café', 'priceCents' => 3000);
+$items = yacayo_catalog_items(array('items' => array($good, array('id' => 'x', 'name' => '<b>Hack</b>', 'priceCents' => 100),
+	array('id' => 'y', 'name' => 'Float', 'priceCents' => 10.5), array('id' => 'z', 'name' => 'Neg', 'priceCents' => -1),
+	array('id' => 'w', 'name' => 'Big', 'priceCents' => 100001), array('id' => 'Bad ID', 'name' => 'Id', 'priceCents' => 100), 'junk')));
+check(array_keys($items) === array('cafe') && $items['cafe']['price'] === '30.00', 'catalog: only the valid item survives, price as 30.00');
+check(yacayo_catalog_items(null) === null && yacayo_catalog_items(array('items' => 'x')) === null, 'catalog: no usable answer is null');
+$reset(); $CALLS = 0;
+remote(array('version' => 1, 'items' => array($good)));
+check(yacayo_sync_products() === array('created' => 1, 'updated' => 0) && count(WC_Product_Simple::$all) === 1, 'sync creates the product');
+remote(array('version' => 2, 'items' => array(array('id' => 'cafe', 'name' => 'Café grande', 'priceCents' => 3500))));
+check(yacayo_sync_products() === array('created' => 0, 'updated' => 1) && count(WC_Product_Simple::$all) === 1
+	&& WC_Product_Simple::$all[0]->d['price'] === '35.00', 'sync updates by _yacayo_id and never duplicates');
+$GLOBALS['REMOTE'] = array('code' => 401, 'body' => '{}');
+check(yacayo_sync_products() === null && count(WC_Product_Simple::$all) === 1, 'a refused answer changes nothing');
+$GLOBALS['REMOTE'] = null;
 echo "php plugin: ok\n";

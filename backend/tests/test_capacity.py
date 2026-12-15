@@ -144,6 +144,9 @@ class Capacity(unittest.TestCase):
             with self.subTest(orders=n):
                 self.fill(n)
                 cashier = self.cost(self.get("/api/orders", {}))
+                store_list = self.cost(self.get("/api/store-orders", {}))  # «Tienda en línea»: polled apart, every STORE_POLL_MS
+                self.assertLessEqual(store_list[0], 8, "store list RCU per call")
+                self.assertEqual(store_list[1], 0, "store list never writes")
                 token = core.recent_orders(self.db, 1)[0]["token"]
                 payer = self.cost(self.get(f"/api/payment/{token}", {}))
                 status = self.cost(self.status_event)
@@ -165,13 +168,14 @@ class Capacity(unittest.TestCase):
                 payer_seconds = int(re.search(r"setInterval\(load, (\d+)\)", (ROOT / "public/pay.html").read_text()).group(1)) / 1000
                 html_content = (ROOT / "public/cashier.html").read_text()
                 cashier_seconds = int(re.search(r"setInterval\(refresh, (\d+)\)", html_content).group(1)) / 1000
+                store_seconds = int(re.search(r"STORE_POLL_MS = (\d+)", html_content).group(1)) / 1000
                 for i, unit in ((0, "RCU"), (1, "WCU")):
-                    per_s = cashier[i] / cashier_seconds + cached[i] / 2 + metrics[i] / METRICS_TTL_S + 3 * payer[i] / payer_seconds + status[i] / 10 + capture[i] / 10
+                    per_s = cashier[i] / cashier_seconds + store_list[i] / store_seconds + cached[i] / 2 + metrics[i] / METRICS_TTL_S + 3 * payer[i] / payer_seconds + status[i] / 10 + capture[i] / 10
                     self.assertLess(per_s, PROVISIONED, f"{unit}/s with {n} orders: {per_s:.1f}")
-                    two = 2 * cashier[i] / cashier_seconds + 2 * metrics[i] / METRICS_TTL_S + 3 * payer[i] / payer_seconds + status[i] / 10 + 2 * capture[i] / 10
+                    two = 2 * cashier[i] / cashier_seconds + 2 * store_list[i] / store_seconds + 2 * metrics[i] / METRICS_TTL_S + 3 * payer[i] / payer_seconds + status[i] / 10 + 2 * capture[i] / 10
                     self.assertLess(two, PROVISIONED, f"{unit}/s with two businesses of {n} orders: {two:.1f}")
                 print(f"capacity {n} orders: cashier {cashier}, metrics {metrics} uncached / {cached} cached, payer {payer}, "
-                      f"status {status}, agent {capture} (RCU, WCU per call)")
+                      f"store list {store_list}, status {status}, agent {capture} (RCU, WCU per call)")
 
 
 if __name__ == "__main__":

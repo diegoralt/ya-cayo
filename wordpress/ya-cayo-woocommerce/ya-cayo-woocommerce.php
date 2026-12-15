@@ -182,7 +182,27 @@ add_action('plugins_loaded', function () {
 				'title' => array('title' => 'Título', 'type' => 'text', 'default' => 'CoDi (QR desde tu app bancaria)'),
 				'api_base' => array('title' => 'URL del backend', 'type' => 'text', 'description' => 'HTTPS, sin / final.'),
 				'secret' => array('title' => 'Secreto de la tienda', 'type' => 'password', 'description' => 'whsec_…; el mismo que /yacayo/store-secret en AWS.'),
+				'sync' => array('title' => 'Productos', 'type' => 'sync'),
 			);
+		}
+
+		/** «Sincronizar productos»: a POST with its own nonce (formaction), apart from saving the settings. */
+		public function generate_sync_html($key, $data) {
+			$notice = get_transient('yacayo_sync_notice_' . get_current_user_id());
+			if ($notice) {
+				delete_transient('yacayo_sync_notice_' . get_current_user_id());
+			}
+			ob_start();
+			echo '<tr valign="top"><th scope="row" class="titledesc">Productos</th><td class="forminp">';
+			wp_nonce_field('yacayo_sync', 'yacayo_nonce');
+			echo '<input type="hidden" name="action" value="yacayo_sync">'
+				. '<button type="submit" class="button" formmethod="post" formaction="' . esc_url(admin_url('admin-post.php')) . '">Sincronizar productos</button>'
+				. '<p class="description">Copia nombre y precio del catálogo de la caja a productos de WooCommerce (un solo sentido; no borra nada). Guarda los ajustes antes.</p>';
+			if ($notice) {
+				echo '<p><strong>' . esc_html($notice) . '</strong></p>';
+			}
+			echo '</td></tr>';
+			return ob_get_clean();
 		}
 
 		public function is_available() {
@@ -213,6 +233,59 @@ add_action('plugins_loaded', function () {
 		$g[] = 'YaCayo_Gateway';
 		return $g;
 	});
+});
+
+/** The cashier's catalog, validated: id, name (no tags) and price in whole cents. Anything else is dropped; null = no usable answer. */
+function yacayo_catalog_items($r) {
+	if (!is_array($r) || !is_array($r['items'] ?? null) || count($r['items']) > 30) {
+		return null;
+	}
+	$out = array();
+	foreach ($r['items'] as $i) {
+		$id = is_array($i) ? ($i['id'] ?? null) : null;
+		$name = is_array($i) ? ($i['name'] ?? null) : null;
+		$cents = is_array($i) ? ($i['priceCents'] ?? null) : null;
+		if (is_string($id) && preg_match('/^[a-z0-9_-]{1,40}$/', $id) && is_string($name) && $name !== '' && mb_strlen($name) <= 80
+			&& $name === strip_tags($name) && is_int($cents) && $cents >= 1 && $cents <= 100000) {
+			$out[$id] = array('name' => $name, 'price' => number_format($cents / 100, 2, '.', ''));
+		}
+	}
+	return $out;
+}
+
+/** One way, cashier -> store: creates or updates simple products (name, price) linked by meta _yacayo_id. Never deletes nor touches stock. */
+function yacayo_sync_products() {
+	list($code, $r) = yacayo_call(array('op' => 'catalog', 'store' => YACAYO_STORE));
+	$items = $code === 200 ? yacayo_catalog_items($r) : null;
+	if ($items === null) {
+		return null;
+	}
+	$done = array('created' => 0, 'updated' => 0);
+	foreach ($items as $id => $it) {
+		$found = wc_get_products(array('limit' => 1, 'status' => 'any', 'meta_key' => '_yacayo_id', 'meta_value' => $id));
+		$product = $found ? $found[0] : new WC_Product_Simple();
+		$done[$found ? 'updated' : 'created']++;
+		$product->set_name($it['name']);
+		$product->set_regular_price($it['price']);
+		if (!$found) {
+			$product->set_status('publish');
+			$product->update_meta_data('_yacayo_id', $id);
+		}
+		$product->save();
+	}
+	return $done;
+}
+
+add_action('admin_post_yacayo_sync', function () {
+	if (!current_user_can('manage_woocommerce') || !check_admin_referer('yacayo_sync', 'yacayo_nonce')) {
+		wp_die('No autorizado', '', array('response' => 403));
+	}
+	$r = yacayo_sync_products();
+	$msg = $r === null ? 'No se pudo leer el catálogo de la caja; revisa la URL y el secreto.'
+		: sprintf('Productos sincronizados: %d nuevos, %d actualizados.', $r['created'], $r['updated']);
+	set_transient('yacayo_sync_notice_' . get_current_user_id(), $msg, 60);
+	wp_safe_redirect(admin_url('admin.php?page=wc-settings&tab=checkout&section=yacayo'));
+	exit;
 });
 
 // Thank-you page: confirms server-side on every load; while pending, links the QR page and refreshes itself.

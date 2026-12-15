@@ -13,6 +13,9 @@ Plugin mínimo de pasarela (un archivo) que cobra pedidos de WooCommerce con CoD
 - WooCommerce → Ajustes → Pagos → «Ya Cayó (CoDi)»: URL del backend (HTTPS) y secreto de la tienda (el mismo valor que `/yacayo/store-secret` en SSM).
 - Usa el checkout clásico (página con `[woocommerce_checkout]`); el checkout de bloques no muestra esta pasarela.
 
+## Sincronizar productos
+En los ajustes de la pasarela, «Sincronizar productos» pide el catálogo a la caja (operación firmada `catalog`) y crea o actualiza productos simples de WooCommerce (nombre y precio), vinculados por `_yacayo_id`. Un solo sentido: la caja manda; no borra productos ni toca stock, categorías o imágenes. Se descartan ids, nombres con etiquetas o precios fuera de $0.01–$1,000.00. La caja muestra los cobros de la tienda aparte, en «Tienda en línea» (solo lectura, fuera del total del día).
+
 ## Límites
 - Una tienda por despliegue (cada comercio con su propia cuenta y API key de pey).
 - Quien llegue al checkout puede ocupar los 3 cobros vivos de la instalación (un QR por pedido, 6 min): el mostrador se queda sin QR hasta que venzan. Es el límite de «un cobro vivo por orden» y de la capacidad, no un error.

@@ -33,6 +33,7 @@ export async function cashierPage(options = {}) {
       if (url === '/api/catalog') response = { code: 200, body: { version: options.catalogVersion ?? 0, chargeMode: 'live', agent: options.agent ?? { ai: false },
         items: options.catalog ?? [{ id: 'cafe', name: 'Café', plural: 'Cafés', priceCents: 3000 }] } };
       else if (url === '/api/orders') response = { code: 200, body: options.orders ?? [] };
+      else if (url === '/api/store-orders') response = options.storeOrders ?? { code: 200, body: [] };
       else if (url === '/api/day') response = { code: 200, body: { codi: { cents: 0, listCents: 0, count: 0 },
         cash: { cents: 0, count: 0 }, transfer: { cents: 0, count: 0 }, top: [], exceptions: options.exceptions ?? [] } };
       else throw new Error('Unexpected fixture request: ' + url);

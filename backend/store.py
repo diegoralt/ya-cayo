@@ -10,7 +10,8 @@ classified invalid and never marks it paid. One store per instance (single holde
 import re
 import uuid
 
-from catalog import CAP_CENTS
+from catalog import CAP_CENTS, load_catalog
+import core
 from core import CREATING_TIMEOUT_S, MAX_LIVE, RETRIES, Conflict, create_order, now_sec, order_by, order_sk, order_view, reconcile
 from reconciliation import reconcile_on_read, verify
 
@@ -130,6 +131,9 @@ def handle(db, pey, secret, raw, headers, now=None):
     b = verify(secret, raw, headers, now)
     if not isinstance(b, dict):
         return 401, {"error": "firma inválida"}
+    if b.get("op") == "catalog" and b.get("store") == STORE:  # read-only: the cashier's products, one way (cashier -> store)
+        version, items = load_catalog(db)
+        return 200, {"version": version, "items": [{"id": i["id"], "name": i["name"], "priceCents": i["priceCents"]} for i in items]}
     order, key, total = b.get("order"), b.get("orderKey"), _cents(b.get("totalCents"))
     if b.get("store") != STORE or not isinstance(order, str) or not ORDER.fullmatch(order) or total is None \
             or not isinstance(key, str) or not ORDER_KEY.fullmatch(key) or b.get("currency") != "MXN":
@@ -138,4 +142,17 @@ def handle(db, pey, secret, raw, headers, now=None):
         return create(db, pey, order, key, total, now=now)
     if b.get("op") == "status":
         return status(db, pey, order, key, total, now)
-    return 400, {"error": "op: create o status"}
+    return 400, {"error": "op: create, status o catalog"}
+
+
+def listed(db, limit=10):
+    """The store's latest charges for the cashier's read-only «Tienda en línea»: no QR, token or transactions, and never
+    part of the counter's list, day cut or report."""
+    out = []
+    for o in core.recent_orders(db, 20, consistent=False):  # the counter's window: one cheap eventual read
+        if o.get("qr_id") and o["attempt"].startswith("wc-") and len(out) < limit:
+            v = order_view(db, o["id"], now_sec(), o=o)
+            out.append({"id": v["id"], "concept": v["concept"], "amount_cents": v["amount_cents"], "status": v["status"],
+                        "expired": v["expired"], "expires_at": v["expires_at"],
+                        "review": any(t["classification"] in REVIEW for t in v["transactions"])})
+    return out
