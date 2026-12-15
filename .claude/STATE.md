@@ -3,7 +3,7 @@
 > Punto de retomada corto; se sobrescribe, no se acumula. El historial vive en `docs/changes/` y en git.
 
 ## Siguiente acción
-**Revisión visual:** H3b (reconsulta de un POST vencido, aviso a los 8 s, hora del reporte) va en la rama `feat/visual-h3b-retry`. Tras integrarla: desplegar con aprobación de Diego (`cdk diff`, `cdk deploy`, smoke). Sigue H5 (evidencia, con la revisión a 390 px). Pendiente de Diego: acceso real con Cognito y la caja a 390 px en su celular (no verificados). Qwen local propone el código; sus propuestas se revisan y corrigen. Lo que no cabe antes del 15-dic 23:59 se recorta en el orden del plan y se avisa a Diego. Merge y `cdk deploy` piden su aprobación.
+**Revisión profunda de UX** (`docs/changes/2026-12-14-full-ux-redesign/`, rama `feat/ux-h0-baseline`): H0, H0b y H1 hechos (inventario, fixture, auditoría con las 9 observaciones de Diego). **H2 y T1 (paleta A pizarra, tokens en ambas páginas) hechos en la rama, sin push**; falta matriz-T1, pre-push-review, PR y prueba de Diego; luego T2–T5 (Cobrar, pagador, textos, estados de carga; ver plan.md), con PR, revisión de Codex, merge y `cdk deploy` solo con aprobación de Diego y congelación el 15-dic 18:00.
 
 **Entrega: 15-dic-2026 23:59** (portal pey.build). Pendiente de Diego, a mano: voz real con micrófono, VoiceOver/TalkBack, pago real de $0.01 desde el celular del pagador, crear el usuario del jurado (`scripts/merchant.py`; correo y contraseña, no PIN, en `docs/entrega/*.local.md`), revisar `descripcion.md` e `instrucciones.md` y pasarlos a los `*.local.md`, video (13–14 dic, rotular lo simulado) y entrega.
 

@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#1d1a2f">
+<meta name="theme-color" content="#1b2733">
 <title>Pagar · Ya Cayó</title>
-<style>:root { --tinta:#1d1a2f; --fg:#1d1a2f; --mut:#5d5873; --bg:#e9e6f2; --line:#d3cde6; --papel:#fff; --ac:#d6246e; --acd:#a8174f; --ok:#0b7a52; --okbg:#e0f5ec; --warn:#8a5a00; --warnbg:#fff1d0; --bad:#a1262b; --badbg:#fde8e8; --info:#33308a; --infobg:#e8e6fb; --mono:ui-monospace,'SF Mono',Menlo,Consolas,monospace; --red:ui-rounded,'SF Pro Rounded',system-ui,-apple-system,sans-serif; }
+<style>:root { --tinta:#1b2733; --fg:#1b2733; --mut:#51606e; --bg:#eaeef2; --line:#cfd8e0; --papel:#fff; --ac:#2b5f8e; --acd:#1f4468; --ok:#0b7a52; --okbg:#e0f5ec; --warn:#8a5a00; --warnbg:#fff1d0; --bad:#a1262b; --badbg:#fde8e8; --info:#2b5f8e; --infobg:#e3edf6; --mono:ui-monospace,'SF Mono',Menlo,Consolas,monospace; --red:ui-rounded,'SF Pro Rounded',system-ui,-apple-system,sans-serif; --acbg:#eef3f8; --ctl:#6b7885; --infoln:#5f87ab; --okln:#3e9877; --warnln:#a88136; --badln:#c26c6f; }
   * { box-sizing:border-box; }
   [hidden] { display:none !important; }
   body { margin:0; font:16px/1.45 system-ui,-apple-system,sans-serif; color:var(--fg); background:var(--bg); }
@@ -18,14 +18,14 @@
   button:focus-visible, input:focus-visible, summary:focus-visible, a:focus-visible { outline:3px solid #0b5cd5; outline-offset:2px; }
   .estado { padding:10px 12px; border-radius:10px; font-weight:700; border:1.5px solid; font-size:1.05rem; }
   .estado small { display:block; font-weight:400; font-size:.9rem; }
-  .e-info { background:var(--infobg); color:var(--info); border-color:#b8b3ee; }
-  .e-ok { background:var(--okbg); color:var(--ok); border-color:#7fcfae; }
-  .e-warn { background:var(--warnbg); color:var(--warn); border-color:#e6c36b; }
-  .e-bad { background:var(--badbg); color:var(--bad); border-color:#e49a9d; }
+  .e-info { background:var(--infobg); color:var(--info); border-color:var(--infoln); }
+  .e-ok { background:var(--okbg); color:var(--ok); border-color:var(--okln); }
+  .e-warn { background:var(--warnbg); color:var(--warn); border-color:var(--warnln); }
+  .e-bad { background:var(--badbg); color:var(--bad); border-color:var(--badln); }
   .qr { display:block; margin:12px auto; width:min(240px,100%); max-width:100%; height:auto; image-rendering:pixelated; padding:10px; background:#fff; border:2px dashed var(--tinta); border-radius:12px; }
   .cuenta { text-align:center; font:700 1.35rem var(--mono); font-variant-numeric:tabular-nums; }
   .barra { height:6px; border-radius:3px; background:var(--line); overflow:hidden; margin:6px 0 2px; } .barra i { display:block; height:100%; width:100%; background:var(--ac); transition:width 1s linear; }
-  .ticket { position:relative; background:var(--papel); border-radius:14px 14px 0 0; padding:16px; margin-bottom:18px; box-shadow:0 2px 0 rgba(29,26,47,.08); }
+  .ticket { position:relative; background:var(--papel); border-radius:14px 14px 0 0; padding:16px; margin-bottom:18px; box-shadow:0 2px 0 rgba(27,39,51,.08); }
   .ticket::after { content:""; position:absolute; left:0; right:0; top:100%; height:10px; background:linear-gradient(135deg,var(--papel) 50%,transparent 50%) 0 0/14px 10px repeat-x, linear-gradient(225deg,var(--papel) 50%,transparent 50%) 0 0/14px 10px repeat-x; }
   .sello { width:max-content; max-width:100%; margin:18px auto 14px; transform:rotate(-6deg); border:3px solid var(--ok); color:var(--ok); background:rgba(255,255,255,.9); padding:2px 12px; font:900 2rem/1.2 var(--red); text-transform:uppercase; letter-spacing:.03em; border-radius:8px; animation:sella .38s cubic-bezier(.2,1.5,.4,1) both; }
   .sello.dup { border-color:var(--warn); color:var(--warn); font-size:1.1rem; }

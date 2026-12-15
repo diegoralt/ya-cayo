@@ -335,3 +335,10 @@ test('pay.html: after a 429 with Retry-After the polling stays quiet until the p
   await poll(); await tick(); assert.equal(requests.length, 1); // inside the pause: no request
   now += 61000; await poll(); await tick(); assert.equal(requests.length, 2); // the pause ended
 });
+
+test('pay.html: the visible holder and amount come from the server response, not from the total shown elsewhere', async () => {
+  const { $ } = await page({ ...waiting, holder: 'Titular Ficticio SA', amountCents: 11500, qrImage: 'AAAA' });
+  assert.equal($('titular').textContent, 'Titular Ficticio SA');
+  assert.match($('monto').textContent, /115\.00/);
+  assert.doesNotMatch($('monto').textContent, /30\.00/);
+});
