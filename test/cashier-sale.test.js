@@ -472,10 +472,10 @@ test('cashier.html H5: «Confirmado hoy» is CoDi confirmed, and unverified mone
   assert.equal(big.textContent, '$0.01');
   assert.match(line.textContent, /cobraron \$0\.01.*total de lista \$30\.00/);
   // A failed refresh replaces the data, so the hour of the data it replaced goes too (AU-07).
-  assert.match($('corteHora').textContent, /^Actualizado a las /);
+  assert.match($('reportUpdatedAt').textContent, /^Actualizado a las /);
   failDay = true;
   await vm.runInContext("tab = 'reports'; paintDay()", ctx);
-  assert.equal($('corteHora').textContent, '');
+  assert.equal($('reportUpdatedAt').textContent, '');
 });
 
 for (const button of ["cobrar", "efectivo", "transferencia"]) {
