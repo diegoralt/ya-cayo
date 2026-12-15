@@ -267,6 +267,7 @@ function yacayo_sync_products() {
 		$done[$found ? 'updated' : 'created']++;
 		$product->set_name($it['name']);
 		$product->set_regular_price($it['price']);
+		$product->set_sale_price(''); // the cashier's price rules: an old sale price would keep selling at another amount
 		if (!$found) {
 			$product->set_status('publish');
 			$product->update_meta_data('_yacayo_id', $id);

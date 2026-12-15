@@ -303,6 +303,7 @@ class WC_Product_Simple {
 	public $d = array();
 	public function set_name($v) { $this->d['name'] = $v; }
 	public function set_regular_price($v) { $this->d['price'] = $v; }
+	public function set_sale_price($v) { $this->d['sale'] = $v; }
 	public function set_status($v) { $this->d['status'] = $v; }
 	public function update_meta_data($k, $v) { $this->d[$k] = $v; }
 	public function save() { if (!in_array($this, self::$all, true)) { self::$all[] = $this; } }
@@ -317,9 +318,10 @@ check(yacayo_catalog_items(null) === null && yacayo_catalog_items(array('items' 
 $reset(); $CALLS = 0;
 remote(array('version' => 1, 'items' => array($good)));
 check(yacayo_sync_products() === array('created' => 1, 'updated' => 0) && count(WC_Product_Simple::$all) === 1, 'sync creates the product');
+WC_Product_Simple::$all[0]->d['sale'] = '20.00';
 remote(array('version' => 2, 'items' => array(array('id' => 'cafe', 'name' => 'Café grande', 'priceCents' => 3500))));
 check(yacayo_sync_products() === array('created' => 0, 'updated' => 1) && count(WC_Product_Simple::$all) === 1
-	&& WC_Product_Simple::$all[0]->d['price'] === '35.00', 'sync updates by _yacayo_id and never duplicates');
+	&& WC_Product_Simple::$all[0]->d['price'] === '35.00' && WC_Product_Simple::$all[0]->d['sale'] === '', 'sync updates by _yacayo_id and never duplicates');
 $GLOBALS['REMOTE'] = array('code' => 401, 'body' => '{}');
 check(yacayo_sync_products() === null && count(WC_Product_Simple::$all) === 1, 'a refused answer changes nothing');
 $GLOBALS['REMOTE'] = null;
