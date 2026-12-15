@@ -39,7 +39,7 @@ Estados: **Corregido** (con evidencia en la matriz citada), **Parcial**, **Aplaz
 | OB-02 | Pantalla alojada de Cognito más cercana al resto | Es infraestructura y exige aprobación de Diego | Aplazado | T5 |
 | OB-04 | Una acción principal por pestaña | Se atendió pestaña por pestaña (AU-02, AU-03, AU-07, AU-08). No hay una pasada que la compruebe como conjunto | Parcial | T2, T3 |
 | OB-05 | Textos sin jerga | Avisos de IA reescritos («Un servicio de IA (OpenRouter) recibe…»); el resto del microcopy no se revisó completo | Parcial | T5 |
-| OB-06 | CoDi, efectivo y transferencia con el mismo peso visual | **Ninguna matriz lo registra.** «Cobrar con CoDi» sigue siendo el botón de acento (`class="p"`, `public/cashier.html:271`) | Sin evidencia | — |
+| OB-06 | CoDi, efectivo y transferencia con el mismo peso visual | Los tres en un grupo de la barra fija, mismo estilo y tamaño (129×57 px en el emulador); teclado, render y recorrido conectado comprobados; revisión previa y de Codex sin hallazgos. Falta `cdk diff`, deploy y tu prueba en el celular | Corregido en T6 (PR #63; `matriz-T6.md`), pendiente de merge y deploy | T6 |
 | OB-08 | Paleta acorde a cualquier negocio | Paleta A «pizarra» elegida el 14-dic; `design-tokens.test.js` en verde | Corregido | T1 |
 | OB-09 | Estados de carga y transiciones | No se hicieron | Aplazado | T5 |
 | BL-xx | Backlog del 11-dic | Desglosado por ID debajo de esta tabla | Ver abajo | — |
@@ -65,7 +65,7 @@ Fuente: sección B («después de la entrega o solo si sobra tiempo», prioridad
 ## Manifiesto de capturas
 Locales, ignoradas por git (`.git/info/exclude`) y no subidas, como exige el repo público.
 - **Antes (`capturas/antes/`):** 45 imágenes a 360/390/430 px sobre `1c17887`; lista con SHA en `capturas/antes/MANIFEST.txt`.
-- **Recorrido conectado (`capturas/flow/`, en la raíz del repo; la escribe `test-support/connected-flow.mjs`):** cuatro imágenes locales con SHA-256 (12 primeros caracteres): `1-caja-cobro.png` 570b07beac7f, `2-pagador-pendiente.png` 4fdd659a5030, `3-pagador-pagado.png` cb4543d46603, `4-caja-pagado.png` c7255027e07a. Acreditan el recorrido caja → pagador pendiente → pagado → caja en el fixture (`matriz-T4.md` fila 5). Su fecha de archivo es el 14-dic 20:47, la hora de la corrida de T4 (la matriz T4 se editó a las 20:50), **antes de T5**: no se ligan al SHA entregado (`c89bbb1`) y no cubren la hoja de confirmación ni el acceso.
+- **Recorrido conectado (`capturas/flow/`, en la raíz del repo; la escribe `test-support/connected-flow.mjs`):** cuatro imágenes locales (`1-caja-cobro.png`, `2-pagador-pendiente.png`, `3-pagador-pagado.png`, `4-caja-pagado.png`). Cada corrida del script las sobrescribe; la última fue sobre el candidato de T6 (PR #63), así que **no se ligan al SHA entregado** (`c89bbb1`) y no se fijan SHA aquí. Acreditan el recorrido caja → pagador pendiente → pagado → caja en el fixture (`matriz-T4.md` fila 5 y `matriz-T6.md` fila 6); no cubren la hoja de confirmación ni el acceso.
 - **Pendiente:** capturas «después» del resto de superficies y estados (Cobrar con cuenta armada, Reportes, Productos, pagador en cada estado, hoja de confirmación, acceso). Requisito de H6 (`intent.md`: antes y después). **El procedimiento aún no existe:** `visual-check.mjs` solo imprime mediciones y `connected-flow.mjs` guarda únicamente las cuatro imágenes del recorrido. Falta un guion de captura por superficie y estado, con su manifiesto SHA; hasta entonces H6 sigue abierto en este punto. Se mantienen locales.
 
 ## Riesgo residual
@@ -76,4 +76,4 @@ Locales, ignoradas por git (`.git/info/exclude`) y no subidas, como exige el rep
 - **Congelación:** sin despliegues después del 15-dic 18:00; último despliegue verificado antes de las 16:00.
 
 ## Aceptación de Diego
-Pendiente: la resolución de los IDs del backlog sin reevaluar (H6 sigue abierto hasta entonces), su prueba manual en el celular (T1–T5) y su visto bueno sobre los estados «Parcial», «Aplazado» y «Sin evidencia» de arriba.
+Pendiente: la resolución de los IDs del backlog sin reevaluar (H6 sigue abierto hasta entonces), su prueba manual en el celular (T1–T5) y su visto bueno sobre los estados «Parcial», «Aplazado» y «Sin evidencia» de arriba, y la tanda T6.
