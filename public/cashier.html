@@ -81,7 +81,7 @@
   @keyframes t8fade { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:none; } } @keyframes t8shim { 0%,100% { opacity:.45; } 50% { opacity:1; } }
   .estado > * { animation:t8fade .2s ease-out; }
   @media (prefers-reduced-motion:reduce) { .estado > *, #estado:not([data-k])::after { animation:none !important; } button:active:not(:disabled) { transform:none; } }
-  details.info { display:block; margin:2px 0 0; } details.info > summary { width:44px; min-height:44px; display:inline-flex; align-items:center; justify-content:center; border-radius:50%; color:var(--acd); font:700 1.25rem/1 var(--red); } details.info > summary::before, details.info[open] > summary::before { content:none; } details.info > summary::-webkit-details-marker { display:none; } details.info > p { margin:0 0 6px; font-size:.9rem; }
+  details.info { display:block; margin:2px 0 0; } details.info > summary { width:44px; min-height:44px; display:inline-flex; align-items:center; justify-content:center; border-radius:50%; color:var(--acd); font:700 1.25rem/1 var(--red); } details.info > summary::before, details.info[open] > summary::before { content:none; } details.info > summary::-webkit-details-marker { display:none; } details.info > summary.tag { width:auto; border-radius:99px; padding:0 12px; font:700 .8125rem/1 var(--red); background:var(--acbg); } details.info > p { margin:0 0 6px; font-size:.9rem; }
   .demo { display:flex; gap:8px; align-items:flex-start; font-size:.85rem; margin:6px 0 0; } .demo input { width:auto; margin-top:3px; }
   #red { margin:0; } #loginerr { margin-top:0; margin-bottom:10px; }
   body { padding-bottom:calc(64px + env(safe-area-inset-bottom)); } body.has-action-bar { padding-bottom:calc(244px + env(safe-area-inset-bottom)); }
@@ -175,8 +175,8 @@ header button:focus-visible, header a:focus-visible { outline:3px solid #fff; ou
 </header>
 <main>
 <div id="catalogNotice" class="card mut" role="status" aria-live="polite" hidden></div>
-<section id="paymentInbox" class="card" aria-label="Pagos e incidencias" aria-live="polite" hidden>
-    <details id="inboxBox"><summary id="inboxSummary">Pagos e incidencias</summary>
+<section id="paymentInbox" class="card" aria-label="Pagos" aria-live="polite" hidden>
+    <details id="inboxBox"><summary id="inboxSummary">Pagos</summary>
     <ul id="paymentInboxItems" class="lista"></ul></details>
 </section>
 <p id="navigationNotice" role="status" class="mut" hidden></p>
@@ -233,11 +233,11 @@ header button:focus-visible, header a:focus-visible { outline:3px solid #fff; ou
     <section class="ag" id="agente">
       <div class="aghead">¿Qué vas a cobrar? <span class="rotulo" id="agrot">Por reglas, sin IA</span></div>
       <input id="agtxt" autocomplete="off" placeholder="O escribe: dos cafés y un pan…" aria-label="Qué hay que cobrar">
-      <details class="info" id="aiNotice" hidden><summary aria-label="Privacidad: qué recibe la IA">ⓘ</summary><p class="demo">Un servicio de IA (OpenRouter) recibe el texto que escribes aquí. No pongas datos personales.</p></details>
+      <details class="info" id="aiNotice" hidden><summary class="tag" aria-label="Privacidad: qué recibe la IA">ⓘ IA externa</summary><p class="demo">Una IA (OpenRouter) recibe lo que escribes. Sin datos personales.</p></details>
       <button type="button" id="agbtn">Agregar</button>
       <div id="agentStatus" class="mut" role="status" aria-live="polite"></div>
       <div class="menu" id="menu" aria-label="Menú"></div>
-      <details class="info" id="micNotice" hidden><summary aria-label="Privacidad: cómo se procesa la voz">ⓘ</summary><p class="demo">Tu navegador procesa la voz (Chrome usa un servicio de Google) y solo escucha mientras ves «Escuchando».</p></details>
+      <details class="info" id="micNotice" hidden><summary class="tag" aria-label="Privacidad: cómo se procesa la voz">ⓘ Voz en Chrome</summary><p class="demo">Chrome procesa tu voz con un servicio de Google. Solo escucha con «Escuchando».</p></details>
       <p class="demo" id="micState" role="status" hidden></p>
       <div id="agres" class="mut" role="status" aria-live="polite"></div>
     </section>
@@ -257,17 +257,17 @@ header button:focus-visible, header a:focus-visible { outline:3px solid #fff; ou
     <p id="catalogOpenNotice" class="mut" style="font-size:1rem;margin:0 0 8px" hidden></p>
     <fieldset id="catalogFields" aria-label="Edición de productos" style="border:0;margin:0;padding:0;min-width:0;">
     <button type="button" id="micCatalogo" class="p" hidden style="margin-bottom:6px">🎙 Dictar cambios</button>
-    <details id="ayudaVoz" class="voice-help info" hidden><summary aria-label="Cómo dictar">ⓘ</summary><p class="demo">Di, por ejemplo: «sube el café a 28 agrega té a 20 quita el jugo». Tu navegador procesa la voz y solo escucha mientras ves «Escuchando». Si la frase no es directa, la interpreta una IA (OpenRouter recibe lo dictado y tus precios).</p></details>
+    <details id="ayudaVoz" class="voice-help info" hidden><summary aria-label="Cómo dictar">ⓘ</summary><p class="demo">Di: «sube el café a 28, agrega té a 20». Si no es directo, una IA (OpenRouter) recibe lo dictado y tus precios.</p></details>
     <input type="file" id="foto" accept="image/*" capture="environment" hidden>
     <button type="button" id="fotoBtn" hidden style="width:100%;margin-bottom:6px">📷 Foto del menú</button>
-    <details class="info" id="fotoAviso" hidden><summary aria-label="Privacidad: qué recibe la IA">ⓘ</summary><p class="demo">Un servicio de IA (OpenRouter) recibe la foto. Que no salgan personas ni datos personales.</p></details>
+    <details class="info" id="fotoAviso" hidden><summary class="tag" aria-label="Privacidad: qué recibe la IA">ⓘ IA externa</summary><p class="demo">Una IA (OpenRouter) recibe la foto. Evita personas y datos personales.</p></details>
     <img id="fotoVista" alt="Tu foto del menú" hidden style="display:block;max-width:100%;max-height:40vh;margin:0 auto 6px">
     <div id="resumenCambios" class="mut" role="status" aria-live="polite"></div>
     <div id="filasCatalogo"></div>
     <button type="button" id="agregarProducto" style="width:100%;margin-bottom:6px">＋ Producto</button>
     </fieldset>
     <button type="button" id="guardarCatalogo" class="p">Guardar productos</button>
-    <details class="info"><summary aria-label="Cómo se guardan los cambios">ⓘ</summary><p class="demo">Nada cambia hasta guardar: con «Guardar productos», o por voz diciendo «guarda los cambios» después de escucharlos. Termina o vacía la cuenta abierta antes de guardar precios.</p></details>
+    <details class="info"><summary aria-label="Cómo se guardan los cambios">ⓘ</summary><p class="demo">Nada cambia hasta guardar, con el botón o diciendo «guarda los cambios». Antes, cierra o vacía la cuenta.</p></details>
     <div id="estadoCatalogo" class="mut" role="status" aria-live="polite"></div>
   </section>
 
@@ -566,11 +566,11 @@ const ESTADO = {
   Esperando: ['e-info', 'Esperando el pago', 'Cuando el banco confirme, aparecerá aquí. Una captura de pantalla no cuenta como pago.'],
   Pagado: ['e-ok', 'Ya cayó el pago', 'Pago confirmado por el servidor. Listo para la siguiente venta.'],
   Entregado: ['e-ok', 'Ya cayó el pago', 'Venta cerrada. Pago confirmado por el servidor.'],
-  'Entregado + duplicado': ['e-warn', 'Posible pago duplicado', 'Hubo un segundo pago de la misma cuenta. La venta ya está confirmada: no entregues dos veces. Devolución: registro manual.'],
+  'Entregado + duplicado': ['e-warn', 'Posible pago duplicado', 'Segundo pago de la misma cuenta. Ya está confirmada: no entregues dos veces. Devolución: registro manual.'],
   'En caja': ['e-warn', 'Registrado en caja · no verificado', 'El servidor no confirma el efectivo ni la transferencia. El QR ya no vale.'],
   'Pago extra': ['e-warn', 'Pago extra · devolver a mano', 'Ya se había cobrado en caja. Devolución: registro manual.'],
   'Monto no coincide': ['e-bad', 'Monto no coincide · no está pagado', 'Llegó un pago por otro monto y no pudimos confirmar esta venta. No entregues hasta ver la confirmación. Devolución: registro manual.'],
-  Vencido: ['e-bad', 'QR vencido', 'Crea un cobro nuevo. Seguimos revisando 30 min por si alguien pagó justo antes. No entregues si no ves «Pagado».'],
+  Vencido: ['e-bad', 'QR vencido', 'Crea un cobro nuevo. Seguimos revisando 30 min por si alguien pagó. No entregues si no ves «Pagado».'],
   'Pago tardío': ['e-warn', 'Pago tardío · sin entrega automática', 'Llegó tras el vencimiento y no pudimos confirmar la venta a tiempo. No entregues hasta decidirlo a mano; devolución = registro manual.'],
 };
 ESTADO['Pagado · revisar'] = ['e-warn', 'Pago confirmado · revisa este cobro', 'Hay un pago por revisar. No pidas otro pago; revisa los pagos de este mismo cobro.'];
@@ -674,7 +674,7 @@ if (saleMessage && saleMessage.version !== ver) {
 function creationError(e) {
     if (e.code === 'catalog_changed') return 'Cambiaron los productos o precios. Revisa la cuenta antes de volver a cobrar.';
     if (e.code === 'has_qr') return 'Esta venta ya tiene un cobro. Revisa ese mismo cobro; no pidas otro pago.';
-    else return 'No pudimos confirmar la creación de esta venta. Si ya pagaron, no pidas otro pago. Revisa los cobros recientes antes de reintentar.';
+    else return 'No pudimos confirmar la venta. Si ya pagaron, no pidas otro pago; revisa los cobros recientes.';
 }
 
 let inboxSignature = '';
@@ -686,7 +686,7 @@ function paintPaymentInbox() {
     if (signature === inboxSignature) return;
     inboxSignature = signature;
     const attention = candidates.filter(o => o.checking || paymentIssues(o).length > 0).length;
-    $('inboxSummary').textContent = `Pagos e incidencias · ${candidates.length}` + (attention ? ` · ${attention} por revisar` : '');
+    $('inboxSummary').textContent = `Pagos · ${candidates.length}` + (attention ? ` · ${attention} por revisar` : '');
     if (attention) $('inboxBox').open = true; // an incident is never hidden behind a closed summary
     $('paymentInboxItems').innerHTML = '';
     candidates.forEach(o => {
@@ -1700,6 +1700,9 @@ try { if (!token) sessionStorage.removeItem('cart'); const c = JSON.parse(sessio
 try { $('loginerr').textContent = sessionStorage.getItem('notice') ?? ''; sessionStorage.removeItem('notice'); } catch {}
 finishSignIn().catch(failSignIn);
 show(); keepAwake(); refresh(); setInterval(refresh, 3000); setInterval(paintDetail, 1000);
+// ⓘ: Escape or a tap outside closes any open one
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.querySelectorAll('details.info[open]').forEach((d) => { d.open = false; d.querySelector('summary').focus(); }); });
+document.addEventListener('click', (e) => document.querySelectorAll('details.info[open]').forEach((d) => { if (!d.contains(e.target)) d.open = false; }));
 </script>
 </body>
 </html>
