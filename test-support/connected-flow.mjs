@@ -53,6 +53,7 @@ await go('/'); await sleep(1500); await ev(`document.getElementById('t-reports')
 out.push(['caja · pagado', await ev(`({inbox:'recientes', items:document.getElementById('filas').textContent})`)]); await shot('4-caja-pagado');
 // «Pagos» sheet and paging (docs/changes/2026-12-15-payments-placement-paged-lists): 24 charges, 10 to review, 18 products.
 await fetch(base + '/__many'); await go('/'); await sleep(1500);
+const logStart = (await (await fetch(base + '/__log')).json()).length; // writes before this point are legitimate
 const txt = (sel) => ev(`document.querySelector(${JSON.stringify(sel)}).textContent`);
 const shownCount = (sel) => ev(`[...document.querySelector(${JSON.stringify(sel)}).children].filter(e => !e.hidden).length`);
 const sheetOpen = () => ev(`document.getElementById('paymentsSheet').open`);
@@ -64,7 +65,7 @@ for (const tab of ['t-checkout', 't-reports', 't-products']) {
   await ev(`document.getElementById('${tab}').click()`); await sleep(400);
   await ev(`document.getElementById('t-payments').click()`); await sleep(200);
   if (!(await sheetOpen())) vfails.push(`«Pagos» desde ${tab}: no abre`);
-  if ((await shownCount('#sheetItems')) !== 8) vfails.push(`«Pagos» desde ${tab}: no muestra 8 de 10`);
+  if ((await shownCount('#sheetItems')) !== 5) vfails.push(`«Pagos» desde ${tab}: no muestra 5 de 10`);
   await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await sleep(200);
   if (await sheetOpen()) vfails.push(`«Pagos» desde ${tab}: Escape no cierra`);
   if (!(await ev(`document.activeElement === document.getElementById('t-payments')`))) vfails.push(`«Pagos» desde ${tab}: el foco no vuelve al botón`);
@@ -72,6 +73,9 @@ for (const tab of ['t-checkout', 't-reports', 't-products']) {
 await ev(`document.getElementById('t-payments').click()`); await sleep(200);
 await ev(`document.getElementById('sheetMore').click()`); await sleep(200);
 if ((await shownCount('#sheetItems')) !== 10) vfails.push('«Pagos»: «Mostrar más» no revela los 10');
+const fit = await ev(`(() => { const d = document.getElementById('paymentsSheet'), b = document.getElementById('sheetClose').getBoundingClientRect(); return { fits: d.scrollHeight <= d.clientHeight + 1, closeIn: b.top >= 0 && b.bottom <= innerHeight, count: document.getElementById('sheetCount').textContent }; })()`);
+if (!fit.fits) vfails.push('«Pagos»: la hoja necesita scroll interno al zoom normal ' + JSON.stringify(fit));
+if (!fit.closeIn || !/10 de 10/.test(fit.count)) vfails.push('«Pagos»: «Cerrar» o el contador fuera de vista ' + JSON.stringify(fit));
 await ev(`document.querySelector('#sheetItems [data-id="10"]').click()`); await sleep(1200);
 if (await sheetOpen()) vfails.push('«Pagos»: abrir un cobro no cierra la hoja');
 if (!/Café 10\b/.test(await txt('#resumen2'))) vfails.push('«Pagos»: abrió otro folio, no el #10');
@@ -80,11 +84,15 @@ await ev(`document.getElementById('t-reports').click()`); await sleep(400);
 if ((await shownCount('#filas')) !== 10) vfails.push('recientes: se esperaban 10 visibles (8 + las 2 por revisar de más; la 9.ª y la 10.ª siempre visibles)');
 await ev(`document.getElementById('filasMore').click()`); await sleep(200);
 if ((await shownCount('#filas')) < 16) vfails.push('recientes: «Mostrar más» no suma otro bloque');
+await go('/'); // a charge on screen takes the sale form's place on a narrow screen
+await ev(`document.getElementById('t-checkout').click()`); await sleep(500);
+for (let i = 0; i < 2; i++) await ev(`(() => { const m = document.getElementById('menuMore'); m.focus(); m.click(); })()`);
+if (!(await ev(`!!document.activeElement.closest('#menu')`))) vfails.push('menú: al revelar el último bloque el foco se perdió');
 await ev(`document.getElementById('t-products').click()`); await sleep(1500);
 if ((await shownCount('#filasCatalogo')) !== 8) vfails.push('editor: no muestra 8 de 18');
 if ((await ev(`document.getElementById('filasCatalogo').children.length`)) !== 18) vfails.push('editor: faltan filas en el DOM (deben ser 18, ocultas no quitadas)');
 const reqs = await (await fetch(base + '/__log')).json();
-if (reqs.some((l) => /^(PUT|POST) \/api\/(catalog|orders)/.test(l) && false)) vfails.push('escrituras inesperadas');
+if (reqs.slice(logStart).some((l) => /^(PUT|POST) /.test(l))) vfails.push('escrituras inesperadas al abrir, expandir o cerrar: ' + reqs.slice(logStart).filter((l) => /^(PUT|POST) /.test(l)).join(', '));
 for (const [k, v] of out) console.log(k, JSON.stringify(v));
 // Gate: the same amount and holder on both sides, and the states in order. Exits 1 on any mismatch.
 const num = (t) => String(t).replace(/[^0-9.]/g, ''), [c1, p1, p2, c2] = out.map((x) => x[1]);

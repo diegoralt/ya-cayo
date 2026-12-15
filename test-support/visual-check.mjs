@@ -38,6 +38,7 @@ const dedupe = (arr) => [...new Map(arr.map((x) => [x.k + x.s, x])).values()];
 const go = async (path) => { await call('Page.navigate', { url: base + path }); await sleep(3000); await sleep(300); };
 // Zoom N is browser zoom: the CSS viewport shrinks to 1/N, like Chrome at 200 %.
 if (zoom !== 1) { const w = await ev('innerWidth'), h = await ev('innerHeight'); await call('Emulation.setDeviceMetricsOverride', { width: Math.round(w / zoom), height: Math.round(h / zoom), deviceScaleFactor: zoom * (await ev('devicePixelRatio')), mobile: true }); }
+const width = +arg('width', '0'); if (width && zoom === 1) await call('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 2, mobile: true });
 const report = {};
 const states = ['waiting', 'closing', 'expired', 'paid', 'duplicate', 'late', 'invalid', 'counter', 'counterExtra', 'notFound', 'long'];
 for (const s of states) { await go('/pay/' + s); report['pay/' + s] = dedupe(await ev(PROBE)); }
@@ -49,6 +50,8 @@ await go('/'); await ev(`(()=>{const b=[...document.querySelectorAll('#app butto
 await fetch(base + '/__many'); await go('/');
 await ev(`document.getElementById('t-payments').click()`); await sleep(400); report['cashier/payments-sheet'] = dedupe(await ev(PROBE));
 await ev(`document.getElementById('sheetMore').click()`); await sleep(400); report['cashier/payments-sheet-expanded'] = dedupe(await ev(PROBE));
+const fit = await ev(`(() => { const d = document.getElementById('paymentsSheet'), b = document.getElementById('sheetClose').getBoundingClientRect(); return { fits: d.scrollHeight <= d.clientHeight + 1, closeIn: b.top >= 0 && b.bottom <= innerHeight }; })()`);
+if (zoom === 1 && !(fit.fits && fit.closeIn)) report['cashier/payments-sheet-expanded'].push({ k: 'sheet-overflow', s: '#paymentsSheet', d: JSON.stringify(fit) }); // vertical: the sheet fits at normal zoom with every control in view
 await ev(`document.getElementById('sheetClose').click()`); await sleep(300);
 await ev(`[...document.querySelectorAll('nav button')].find(b=>b.textContent==='Reportes').click()`); await sleep(1200); report['cashier/reports-paged'] = dedupe(await ev(PROBE));
 await ev(`[...document.querySelectorAll('nav button')].find(b=>b.textContent==='Productos').click()`); await sleep(1500); report['cashier/products-paged'] = dedupe(await ev(PROBE));

@@ -36,3 +36,4 @@ Archivos: `public/cashier.html`, `test/cashier-certainty.test.js`, `test/cashier
 
 ## Calendario (hoy 15-dic, CDMX)
 H1 12:15 · H2–H3 13:15 · H4 13:45 · revisión previa 14:15 · **corte 14:30: candidato concreto (SHA) con H4 verde y revisión previa sin P0/P1; si no, no se despliega** · PR + revisión de Codex + checks + merge 15:00 (aprobación de Diego) · `cdk diff`, `cdk deploy`, humo 15:30; nada después de las 16:00 verificado. Reversa si falla el humo: redesplegar `26990ef` (estado actual de producción). `pr-close ASK` no es evidencia de despliegue.
+- 2026-12-15: la hoja «Pagos» pagina de 5 en 5 (no de 8), con «Cerrar» y el contador en la cabecera y filas compactas, para caber en 390 × 844 con 10 filas sin scroll interno (hallazgo P2 de la revisión previa). Las demás listas siguen en bloques de 8.

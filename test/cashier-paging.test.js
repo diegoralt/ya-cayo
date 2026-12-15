@@ -11,19 +11,21 @@ const review = [
 const many = () => [...review.map((c, i) => orderFixture(i + 1, c)), ...[11, 12, 13].map((id) => orderFixture(id, { status: 'paid' }))];
 const sheetIds = (view) => view.$('sheetItems').children.map((li) => li.children[0].dataset.id);
 
-test('the sheet pages by eights: 10 to review, the 9th and 10th appear with «Mostrar más» and open their exact folio', async () => {
+test('the sheet pages by fives: 10 to review, the 6th to 10th appear with «Mostrar más» and open their exact folio', async () => {
   const view = await cashierPage({ orders: many() });
   assert.equal(view.$('payCount').textContent, ' · 10');
   view.$('t-payments').onclick();
-  assert.equal(sheetIds(view).length, 8);
+  assert.equal(sheetIds(view).length, 5);
   assert.equal(view.$('sheetMore').hidden, false);
-  assert.match(view.$('sheetMore').textContent, /8 de 10/); // the counter shows what is visible out of what is loaded
+  assert.match(view.$('sheetCount').textContent, /5 de 10 por revisar/); // the counter is always visible
+  assert.match(view.$('sheetMore').textContent, /5 de 10/); // the counter shows what is visible out of what is loaded
   view.$('sheetMore').onclick();
   const ids = sheetIds(view);
   assert.equal(ids.length, 10);
   assert.equal(new Set(ids).size, 10); // each row once
   assert.equal(view.$('sheetMore').hidden, true);
-  for (const id of ['9', '10']) {
+  assert.match(view.$('sheetCount').textContent, /10 de 10 por revisar/);
+  for (const id of ['6', '9', '10']) {
     const button = view.$('sheetItems').children.map((li) => li.children[0]).find((b) => b.dataset.id === id);
     assert.match(button.textContent, new RegExp('#' + id + ' '));
     await button.onclick();

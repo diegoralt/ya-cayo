@@ -117,7 +117,7 @@
 .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
 #paymentsSheet { position:fixed; inset:auto 0 0 0; margin:0; width:100%; max-width:none; box-sizing:border-box; border:0; border-top:3px solid var(--ac); border-radius:16px 16px 0 0; padding:14px 16px calc(14px + env(safe-area-inset-bottom)); background:#fff; color:var(--fg); }
 #paymentsSheet::backdrop { background:rgba(30,27,75,.4); } #paymentsSheet h2 { margin:0 0 4px; } #paymentsSheet h2:focus { outline:none; }
-#paymentsSheet .lista { margin:8px 0; } #paymentsSheet .fila { min-height:48px; } #paymentsSheet .sec { margin-top:8px; grid-template-columns:repeat(auto-fit,minmax(8rem,1fr)); }
+#paymentsSheet .lista { margin:8px 0; } #paymentsSheet .lista { gap:4px; } #paymentsSheet .fila { min-height:44px; padding:4px 10px; font-size:.9rem; line-height:1.25; } .sheethead { display:flex; justify-content:space-between; align-items:center; gap:8px; } #paymentsSheet #sheetMore { width:100%; }
 
 #action-bar {
     display: flex;
@@ -297,11 +297,11 @@ header button:focus-visible, header a:focus-visible { outline:3px solid #fff; ou
 </nav>
 <span id="payLive" class="sr" role="status" aria-live="polite"></span>
 <dialog id="paymentsSheet" aria-labelledby="sheetTitle">
-  <h2 id="sheetTitle" tabindex="-1">Pagos por revisar</h2>
-  <p class="mut">Últimos cobros cargados. El historial por folio está en Reportes.</p>
+  <div class="sheethead"><h2 id="sheetTitle" tabindex="-1">Pagos por revisar</h2><button type="button" id="sheetClose">Cerrar</button></div>
+  <p class="mut"><span id="sheetCount"></span> Últimos cobros cargados; el historial por folio está en Reportes.</p>
   <p id="sheetEmpty">Sin pagos por revisar.</p>
   <ul class="lista" id="sheetItems"></ul>
-  <div class="sec"><button type="button" id="sheetMore" hidden>Mostrar más</button><button type="button" id="sheetClose">Cerrar</button></div>
+  <button type="button" id="sheetMore" hidden>Mostrar más</button>
 </dialog>
 <script type="module">
 import { parseIntent, splitEdits, spokenTotal, parseCatalogCommand, CAT_PREFIX, catalogStep, catalogLines } from '/voice.js';
@@ -686,14 +686,14 @@ function creationError(e) {
 
 // Paging: a list shows its first PAGE rows plus every id already revealed by «Mostrar más» plus rows that must never hide.
 // The revealed ids survive repaints, so a new row at the top never hides what the cashier already opened. Rows are hidden, never removed.
-const PAGE = 8, shownIds = {};
-function pageIds(list, ids, keep = () => false) {
+const PAGE = 8, SHEET_PAGE = 5, shownIds = {}; // the sheet shows fewer rows so it fits a phone without scrolling
+function pageIds(list, ids, keep = () => false, size = PAGE) {
     const shown = (shownIds[list] ??= new Set());
     for (const id of [...shown]) if (!ids.includes(id)) shown.delete(id); // the row is no longer loaded
-    for (const id of ids.slice(0, PAGE)) shown.add(id); // what was ever on screen stays: a new row at the top pushes nothing out
+    for (const id of ids.slice(0, size)) shown.add(id); // what was ever on screen stays: a new row at the top pushes nothing out
     const vis = new Set(shown);
     for (const id of ids) if (keep(id)) vis.add(id);
-    return { vis, hidden: ids.length - vis.size, more() { ids.filter(id => !vis.has(id)).slice(0, PAGE).forEach(id => shown.add(id)); } };
+    return { vis, hidden: ids.length - vis.size, more() { ids.filter(id => !vis.has(id)).slice(0, size).forEach(id => shown.add(id)); } };
 }
 
 // Same rule on a DOM list: rows are hidden, never removed (saving and totals read every row). `more` is its «Mostrar más», outside the list.
@@ -707,7 +707,7 @@ function pageDom(list, box, more, keyOf, keep = () => false) {
     rows.forEach(r => { r.hidden = !page.vis.has(keyOf(r)); });
     more.hidden = page.hidden === 0; setMore(more, page.vis.size, keys.length);
     more.onclick = () => { const before = new Set(page.vis); page.more(); pageDom(list, box, more, keyOf, keep);
-        const first = rows.find(r => !before.has(keyOf(r)) && !r.hidden); (first?.querySelector?.('button, input') ?? more).focus?.(); };
+        const first = rows.find(r => !before.has(keyOf(r)) && !r.hidden); ((first && /^(BUTTON|INPUT)$/.test(first.tagName) ? first : first?.querySelector?.('button, input')) ?? more).focus?.(); };
 }
 const focusedKey = () => document.activeElement?.dataset?.id;
 
@@ -726,7 +726,7 @@ function paintPaymentInbox() {
     const signature = JSON.stringify(items.map(o => [o.id, o.concept, o.amount_cents, o.status, o.checking, ...paymentIssues(o)]));
     if (signature === inboxSignature) return;
     inboxSignature = signature;
-    const ids = items.map(o => String(o.id)), page = pageIds('sheet', ids), focused = document.activeElement?.dataset?.id;
+    const ids = items.map(o => String(o.id)), page = pageIds('sheet', ids, () => false, SHEET_PAGE), focused = document.activeElement?.dataset?.id;
     $('sheetItems').innerHTML = ''; let refocus;
     for (const o of items) {
         if (!page.vis.has(String(o.id))) continue;
@@ -738,7 +738,7 @@ function paintPaymentInbox() {
         li.append(button); $('sheetItems').append(li);
     }
     refocus?.focus();
-    $('sheetEmpty').hidden = n > 0;
+    $('sheetEmpty').hidden = n > 0; $('sheetCount').textContent = n ? `${page.vis.size} de ${n} por revisar` : '';
     $('sheetMore').hidden = page.hidden === 0;
     setMore($('sheetMore'), page.vis.size, n);
     $('sheetMore').onclick = () => { const before = new Set(page.vis); page.more(); inboxSignature = ''; paintPaymentInbox();
