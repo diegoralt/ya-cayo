@@ -40,6 +40,13 @@ const payer = await ev(`({holder:document.getElementById('titular').textContent,
 out.push(['pagador · pendiente', payer]);
 if (!(await seen('#estado small')) || !/captura de pantalla no cuenta como pago/.test(payer.status)) vfails.push('pagador en espera: aviso de captura no visible');
 if (!(await seen('#ayudaMas > summary'))) vfails.push('pagador: ⓘ de ayuda no visible'); await shot('2-pagador-pendiente');
+// ⓘ close behaviour (Codex P2): Escape closes and returns focus to the summary; a tap outside closes; a tap inside keeps it open.
+await go('/');
+const info = await ev(`(() => { const d = document.querySelector('details.info'); d.hidden = false; for (let p = d.parentElement; p; p = p.parentElement) p.hidden = false; const s = d.querySelector('summary'); d.open = true; document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); const esc = { closed: !d.open, focus: document.activeElement === s };
+  d.open = true; d.querySelector('p').click(); const inside = d.open; document.body.click(); return { esc, inside, outside: !d.open }; })()`);
+if (!(info.esc.closed && info.esc.focus)) vfails.push('ⓘ: Escape no cierra o no devuelve el foco ' + JSON.stringify(info.esc));
+if (!info.inside) vfails.push('ⓘ: un toque dentro lo cerró');
+if (!info.outside) vfails.push('ⓘ: un toque fuera no lo cerró');
 await fetch(`${base}/__pay?id=${mine.id}&status=paid`); await go('/pay/' + mine.token);
 out.push(['pagador · pagado', await ev(`({holder:document.getElementById('titular').textContent, amount:document.getElementById('monto').textContent, status:document.getElementById('estado').textContent})`)]); await shot('3-pagador-pagado');
 await go('/'); await sleep(1500);
