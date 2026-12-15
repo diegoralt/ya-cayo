@@ -39,7 +39,7 @@ export function createFixture() {
     if (u.pathname === '/__pay') { const o = st.orders.find((x) => x.id === +u.searchParams.get('id')); if (o) o.status = u.searchParams.get('status') || 'paid'; return send(res, 200, { ok: !!o }); } // what the webhook would do
     if (u.pathname === '/__many') { // 24 charges (10 to review: 4 incidents, «Consultando» alone and with each) and 18 products, for the paging checks
       const flags = [{ invalid: true }, { late: true }, { duplicate: true }, { extra: true }, { checking: true }, { checking: true, invalid: true }, { checking: true, late: true }, { checking: true, duplicate: true }, { checking: true, extra: true }, { late: true, extra: true }];
-      st.orders = [...flags.map((f, i) => mkOrder(i + 1, { status: 'paid', ...f })), ...Array.from({ length: 14 }, (_, i) => mkOrder(i + 11, { status: 'paid', concept: 'Venta ' + (i + 11) }))]; st.many = true; return send(res, 200, { orders: st.orders.length });
+      st.orders = [...flags.map((f, i) => mkOrder(i + 1, { status: 'paid', concept: '1 Torta de jamón y queso, 1 Agua de jamaica, 1 Café americano, 1 Pan dulce, 1 Ensalada de pollo ' + (i + 1), ...f })), ...Array.from({ length: 14 }, (_, i) => mkOrder(i + 11, { status: 'paid', concept: 'Venta ' + (i + 11) }))]; st.many = true; return send(res, 200, { orders: st.orders.length });
     }
     if (u.pathname === '/__log') return send(res, 200, st.log);
     const banner = '<div style="background:#fff1d0;color:#5a3a00;font:14px sans-serif;padding:4px 8px">PRUEBA LOCAL · datos ficticios · sin pago real</div>';

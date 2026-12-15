@@ -22,7 +22,7 @@ export async function cashierPage(options = {}) {
     addEventListener(name, handler) { this['on' + name] = handler; },
     get firstChild() { return this.children[0]; }, get lastChild() { return this.children.at(-1); },
     remove() { if (this.parentNode) this.parentNode.children = this.parentNode.children.filter(child => child !== this); },
-    scrollIntoView(value) { scrolls.push({ id: this.id, value }); }, focus() {},
+    scrollIntoView(value) { scrolls.push({ id: this.id, value }); }, focus() { if (!this.hidden) doc.activeElement = this; },
   });
   const $ = id => (els[id] ??= Object.assign(el(), { id }));
   for (const match of html.matchAll(/<[^>]+\bid="([^"]+)"[^>]*>/g)) $(match[1]).hidden = /\bhidden\b/.test(match[0]);
@@ -40,11 +40,12 @@ export async function cashierPage(options = {}) {
     return { ok: response.code >= 200 && response.code < 300, status: response.code,
       json: async () => JSON.parse(JSON.stringify(response.body)) };
   };
+  const doc = { getElementById: $, createElement: el, addEventListener() {}, body: { classList: { toggle() {} } }, activeElement: null };
   const ctx = vm.createContext({
     ...voice, fetch, crypto, Date, URLSearchParams, location: { search: '', origin: 'https://example.test' },
     navigator: options.navigator ?? {}, window: {}, AbortController, setTimeout, clearTimeout, confirm: () => true,
     setInterval(fn, ms) { intervals.push({ fn, ms }); },
-    document: { getElementById: $, createElement: el, addEventListener() {}, body: { classList: { toggle() {} } } },
+    document: doc,
     sessionStorage: { getItem: key => storage[key] ?? null, setItem: (key, value) => { storage[key] = value; },
       removeItem: key => { delete storage[key]; } },
   });

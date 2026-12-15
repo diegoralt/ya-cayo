@@ -78,7 +78,7 @@ if (!fit.fits) vfails.push('«Pagos»: la hoja necesita scroll interno al zoom n
 if (!fit.closeIn || !/10 de 10/.test(fit.count)) vfails.push('«Pagos»: «Cerrar» o el contador fuera de vista ' + JSON.stringify(fit));
 await ev(`document.querySelector('#sheetItems [data-id="10"]').click()`); await sleep(1200);
 if (await sheetOpen()) vfails.push('«Pagos»: abrir un cobro no cierra la hoja');
-if (!/Café 10\b/.test(await txt('#resumen2'))) vfails.push('«Pagos»: abrió otro folio, no el #10');
+if (!/#10\b/.test(await txt('#resumen2'))) vfails.push('«Pagos»: abrió otro folio, no el #10');
 if (!(await ev(`document.activeElement === document.getElementById('detalle')`))) vfails.push('«Pagos»: el foco no pasa al detalle');
 await ev(`document.getElementById('t-reports').click()`); await sleep(400);
 if ((await shownCount('#filas')) !== 10) vfails.push('recientes: se esperaban 10 visibles (8 + las 2 por revisar de más; la 9.ª y la 10.ª siempre visibles)');

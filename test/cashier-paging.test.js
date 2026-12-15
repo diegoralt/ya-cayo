@@ -136,3 +136,23 @@ test('each incident shows its money phrase in the detail of its own charge', asy
     for (const re of phrases) assert.match(text, re, JSON.stringify(flags));
   }
 });
+
+test('recents: the row with focus stays visible after it stops needing review', async () => {
+  const options = { orders: listOf(20).map((o) => (o.id === 18 ? orderFixture(18, { checking: true }) : o)) }, view = await cashierPage(options);
+  assert.ok(visibleIds(view, 'filas').includes('18')); // «Consultando» keeps it visible
+  view.$('filas').children[17].children[0].focus();
+  options.orders = listOf(20); // #18 now plain paid: no longer «por revisar»
+  await view.refresh();
+  assert.ok(visibleIds(view, 'filas').includes('18'));
+  assert.equal(view.run('document.activeElement.dataset.id'), '18'); // and it still has the focus
+});
+
+test('editor: deleting or adding a product updates the visible counter at once', async () => {
+  const view = await cashierPage({ catalog: products });
+  await view.run('editCatalog()');
+  assert.match(view.$('catalogMore').textContent, /8 de 18/);
+  view.$('filasCatalogo').children[0].children[2].onclick(); // ✕ on the first product
+  assert.match(view.$('catalogMore').textContent, /\b8 de 17/); // the next row takes its place
+  view.$('agregarProducto').onclick(); // a new row is always visible
+  assert.match(view.$('catalogMore').textContent, /\b9 de 18/);
+});

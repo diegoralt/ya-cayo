@@ -117,7 +117,7 @@
 .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
 #paymentsSheet { position:fixed; inset:auto 0 0 0; margin:0; width:100%; max-width:none; box-sizing:border-box; border:0; border-top:3px solid var(--ac); border-radius:16px 16px 0 0; padding:14px 16px calc(14px + env(safe-area-inset-bottom)); background:#fff; color:var(--fg); }
 #paymentsSheet::backdrop { background:rgba(30,27,75,.4); } #paymentsSheet h2 { margin:0 0 4px; } #paymentsSheet h2:focus { outline:none; }
-#paymentsSheet .lista { margin:8px 0; } #paymentsSheet .lista { gap:4px; } #paymentsSheet .fila { min-height:44px; padding:4px 10px; font-size:.9rem; line-height:1.25; } .sheethead { display:flex; justify-content:space-between; align-items:center; gap:8px; } #paymentsSheet #sheetMore { width:100%; }
+#paymentsSheet .lista { margin:8px 0; } #paymentsSheet .lista { gap:4px; } #paymentsSheet .fila .c { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } #paymentsSheet .fila .s { flex:none; white-space:nowrap; } /* a long concept never pushes the amount or the state out */ #paymentsSheet .fila { min-height:44px; padding:4px 10px; font-size:.9rem; line-height:1.25; } .sheethead { display:flex; justify-content:space-between; align-items:center; gap:8px; } #paymentsSheet #sheetMore { width:100%; }
 
 #action-bar {
     display: flex;
@@ -732,7 +732,8 @@ function paintPaymentInbox() {
         if (!page.vis.has(String(o.id))) continue;
         const li = document.createElement('li'), button = document.createElement('button');
         button.className = 'fila'; button.type = 'button'; button.dataset.id = String(o.id);
-        button.textContent = `Ver cobro #${o.id} · ${o.concept} · ${pesos(o.amount_cents)} · ${label(o)}`;
+        const c = document.createElement('span'), st = document.createElement('b'); c.className = 'c'; st.className = 's';
+        c.textContent = `Ver cobro #${o.id} · ${o.concept}`; st.textContent = `${pesos(o.amount_cents)} · ${label(o)}`; button.title = `${c.textContent} · ${st.textContent}`; button.append(c, st);
         button.onclick = () => { closeSheet(false); Promise.resolve(openOrder(o.id)).then(() => $('detalle').focus?.()); };
         if (String(o.id) === focused) refocus = button;
         li.append(button); $('sheetItems').append(li);
@@ -818,7 +819,7 @@ function paintList() {
     li.append(bt); $('filas').append(li);
   }
   const needsReview = new Set(reviewItems().map(o => String(o.id)));
-  pageDom('recent', $('filas'), $('filasMore'), li => li.children[0].dataset.id, li => li.children[0].dataset.id === String(selId) || needsReview.has(li.children[0].dataset.id));
+  pageDom('recent', $('filas'), $('filasMore'), li => li.children[0].dataset.id, li => li.children[0].dataset.id === String(selId) || li.children[0].dataset.id === focused || needsReview.has(li.children[0].dataset.id));
   refocus?.focus?.();
 }
 function paintDetail() {
@@ -1352,7 +1353,7 @@ function addRow(p = { name: '', priceCents: null }) {
   const name = Object.assign(document.createElement('input'), { value: p.name, maxLength: 30, placeholder: 'Producto…' }); name.setAttribute('aria-label', 'Nombre del producto');
   const label = () => { const n = name.value.trim() || 'producto nuevo'; price.setAttribute('aria-label', 'Precio de ' + n); remove.setAttribute('aria-label', 'Borrar ' + n); }; // the row is named for a screen reader
   const price = Object.assign(document.createElement('input'), { value: p.priceCents == null ? '' : p.priceCents / 100, inputMode: 'decimal', placeholder: '$' }); price.setAttribute('aria-label', 'Precio en pesos');
-  const remove = Object.assign(document.createElement('button'), { type: 'button', textContent: '✕' }); remove.setAttribute('aria-label', 'Borrar producto'); remove.onclick = () => { if (catSaving || catStale) return; editorRevision++; catalogFeedback(''); if (row.dataset.removed) delete row.dataset.removed; else row.remove(); dirty = true; };
+  const remove = Object.assign(document.createElement('button'), { type: 'button', textContent: '✕' }); remove.setAttribute('aria-label', 'Borrar producto'); remove.onclick = () => { if (catSaving || catStale) return; editorRevision++; catalogFeedback(''); if (row.dataset.removed) delete row.dataset.removed; else row.remove(); dirty = true; paintCatalogEditor(); };
   name.addEventListener('input', label); label(); row.append(name, price, remove); $('filasCatalogo').append(row);
 }
 async function editCatalog(force = false) {
@@ -1515,7 +1516,7 @@ $('foto').onchange = async () => {
     photoReading = false; paintCatalogEditor();
   }
 };
-$('agregarProducto').onclick = () => { if (catSaving || catStale) return; dirty = true; editorRevision++; catalogFeedback(''); addRow(); $('filasCatalogo').lastChild.firstChild.focus(); };
+$('agregarProducto').onclick = () => { if (catSaving || catStale) return; dirty = true; editorRevision++; catalogFeedback(''); addRow(); paintCatalogEditor(); $('filasCatalogo').lastChild.firstChild.focus(); };
 async function saveCatalog() {
     // Check conditions to return false immediately if creating, saving, or has ticket lines
     if (creating || catSaving || ticketLines().length > 0) {
