@@ -33,8 +33,8 @@ test('cashier.html: with an empty sale the command button is big; with lines it 
 });
 test('cashier.html: the empty report offers «Hacer el primer cobro», which only opens Cobrar', () => {
   const c = pages['cashier.html'];
-  assert.match(c, /id="vacio"><p[^>]*>Aún no hay cobros[^<]*<\/p><button[^>]*id="vacioCta"[^>]*>Hacer el primer cobro<\/button>/);
-  assert.match(c, /\$\('vacioCta'\)\.onclick = \(\) => setTab\('checkout'\);/);
+  assert.match(c, /id="emptyReport"><p[^>]*>Aún no hay cobros[^<]*<\/p><button[^>]*id="emptyReportCta"[^>]*>Hacer el primer cobro<\/button>/);
+  assert.match(c, /\$\('emptyReportCta'\)\.onclick = \(\) => setTab\('checkout'\);/);
 });
 test('pay.html: a slow query keeps its explanation and shows the skeleton', () => {
   const p = pages['pay.html'];

@@ -277,7 +277,7 @@ header button:focus-visible, header a:focus-visible { outline:3px solid #fff; ou
     <button type="button" id="actualizarCorte" style="width:100%;margin-top:8px">Actualizar</button>
     <h2 style="margin-top:18px">Cobros CoDi recientes</h2>
     <p class="mut" id="listaNota" hidden>Totales de la cuenta. En modo de prueba CoDi cobra $0.01 por venta.</p>
-    <div id="vacio"><p class="mut">Aún no hay cobros. Cuando cobres, aparecerán aquí.</p><button type="button" id="vacioCta" class="p">Hacer el primer cobro</button></div>
+    <div id="emptyReport"><p class="mut">Aún no hay cobros. Cuando cobres, aparecerán aquí.</p><button type="button" id="emptyReportCta" class="p">Hacer el primer cobro</button></div>
     <ul class="lista" id="filas"></ul>
   </section>
 </main>
@@ -380,7 +380,7 @@ function setTab(t) {
   if (t === 'products' && !dirty) { $('estadoCatalogo').textContent = ''; editCatalog().catch((e) => { $('estadoCatalogo').textContent = e.message; }); }
 }
 for (const t of Object.keys(TABS)) $('t-' + t).onclick = () => setTab(t);
-$('vacioCta').onclick = () => setTab('checkout'); // only switches tab: no charge is created
+$('emptyReportCta').onclick = () => setTab('checkout'); // only switches tab: no charge is created
 // Sign-in: Cognito hosted page, authorization code + PKCE. Leaving and returning reloads the page.
 const base64url = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const random = () => base64url(crypto.getRandomValues(new Uint8Array(32)));
@@ -742,7 +742,7 @@ function speak(txt) { if (voiceOn && typeof flowOn !== 'undefined' && flowOn) { 
 let listSig = '';
 function paintList() {
   paintPaymentInbox();
-  $('vacio').hidden = orders.length > 0;
+  $('emptyReport').hidden = orders.length > 0;
   $('listaNota').hidden = !orders.some((o) => o.list_cents && o.list_cents !== o.amount_cents);
   const sig = JSON.stringify([selId, orders.map((o) => [o.id, o.concept, o.amount_cents, o.list_cents, label(o)])]);
   if (sig === listSig) return; // no reconstruir si nada cambió: conserva el foco del teclado

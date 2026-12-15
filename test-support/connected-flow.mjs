@@ -26,6 +26,14 @@ await ev(`document.getElementById('cobrar').click()`); await sleep(2500);
 const cashier = await ev(`({amount:document.getElementById('resumen').textContent, concept:document.getElementById('resumen2').textContent, holder:document.getElementById('businessName').textContent, status:document.getElementById('estado').textContent, detailVisible:!document.getElementById('detalle').hidden})`);
 out.push(['caja · cobro creado', cashier]);
 if (!(await seen('#estado small')) || !/captura de pantalla no cuenta como pago/.test(await ev(`document.getElementById('estado').textContent`))) vfails.push('caja en espera: aviso de captura no visible'); await shot('1-caja-cobro');
+// T8 motion (Codex P2): real computed styles under both preferences, and a repaint without a state change must not restart the fade.
+const anim = () => ev(`getComputedStyle(document.querySelector('#estado > *')).animationName`);
+if ((await anim()) !== 't8fade') vfails.push('movimiento normal: el fundido de estado no está activo');
+await call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+if ((await anim()) !== 'none') vfails.push('movimiento reducido: el fundido sigue activo');
+await call('Emulation.setEmulatedMedia', { features: [] });
+await ev(`document.querySelector('#estado > *').dataset.keep = '1'`); await sleep(4000);
+if (!(await ev(`!!document.querySelector('#estado > [data-keep]')`))) vfails.push('un repintado sin cambio de estado reconstruyó el estado (reinicia el fundido)');
 const o = await (await fetch(base + '/api/orders')).json(); const mine = o[0];
 await go('/pay/' + mine.token);
 const payer = await ev(`({holder:document.getElementById('titular').textContent, amount:document.getElementById('monto').textContent, status:document.getElementById('estado').textContent})`);
