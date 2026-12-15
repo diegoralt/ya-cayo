@@ -148,7 +148,7 @@ check(yacayo_complete(123, $p, 'T1') === true && FakeOrder::$completions === $be
 // Regression (issue #23): yacayo_sync and the thank-you page report «paid» only if the stored order shows it.
 // A fake backend answer that matches the order; the stubs below stand in for WordPress' HTTP and option functions.
 $API_BASE = 'https://x.test'; $CALLS = 0;
-function get_option($k, $d = null) { global $API_BASE; return array('api_base' => $API_BASE, 'secret' => 'whsec_' . base64_encode('k')); }
+function get_option($k, $d = null) { global $API_BASE; return array('api_base' => $API_BASE, 'secret' => 'whsec_' . base64_encode('k'), 'enabled' => $GLOBALS['ENABLED'] ?? 'no'); }
 function wp_json_encode($v) { return json_encode($v); }
 function wp_generate_uuid4() { return 'u'; }
 function is_wp_error($r) { return false; }
@@ -343,4 +343,9 @@ foreach (array('CAN', 'NONCE') as $flag) {
 $CAN = true; $NONCE = true; $CALLS = 0; WC_Product_Simple::$all = array();
 remote(array('version' => 1, 'items' => array($good)));
 check($run() === 'redirect' && $CALLS === 1 && count(WC_Product_Simple::$all) === 1 && strpos($NOTICE, '1 nuevos') !== false, 'authorized sync handler runs the sync');
+// The app's look only on the checkout and only with the gateway enabled.
+$CHECKOUT = false; function is_checkout() { return $GLOBALS['CHECKOUT']; }
+foreach (array(array(true, 'yes', true), array(true, 'no', false), array(false, 'yes', false)) as list($CHECKOUT, $ENABLED, $want)) {
+	check(yacayo_styled_page() === $want, 'styled page: checkout=' . (int) $CHECKOUT . " enabled=$ENABLED");
+}
 echo "php plugin: ok\n";

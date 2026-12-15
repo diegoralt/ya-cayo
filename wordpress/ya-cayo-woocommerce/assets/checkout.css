@@ -1,0 +1,31 @@
+/* Look and feel of the Ya Cayó app (public/pay.html tokens), only on the classic checkout and «pedido recibido».
+   Everything is scoped to body.yacayo-checkout; the store's theme is not changed. */
+body.yacayo-checkout { --yc-ink:#1e1b4b; --yc-mut:#545a7a; --yc-bg:#f4f5fb; --yc-line:#dcdff0; --yc-ac:#4538d6; --yc-acd:#3328a8; --yc-ok:#0b7a52; --yc-okbg:#e0f5ec;
+	background:var(--yc-bg); color:var(--yc-ink); font-family:system-ui,-apple-system,sans-serif; }
+.yacayo-checkout :is(h1, h2, h3, .wp-block-post-title) { font-family:system-ui,-apple-system,sans-serif; color:var(--yc-ink); letter-spacing:-.02em; font-weight:800; }
+.yacayo-checkout .woocommerce :is(.col2-set, #order_review, .woocommerce-order-overview, .woocommerce-order-details, .woocommerce-customer-details) {
+	background:#fff; border:1px solid var(--yc-line); border-radius:16px; box-shadow:0 1px 2px rgba(30,27,75,.06); padding:20px; box-sizing:border-box; margin-bottom:16px; }
+.yacayo-checkout .woocommerce :is(input.input-text, select, textarea, .select2-selection) {
+	border:1.5px solid var(--yc-line); border-radius:10px; min-height:44px; padding:8px 12px; background:#fff; color:var(--yc-ink); box-sizing:border-box; }
+.yacayo-checkout .woocommerce :is(input, select, textarea, button, a):focus-visible { outline:3px solid var(--yc-ac); outline-offset:2px; }
+.yacayo-checkout .woocommerce label { font-weight:600; font-size:.9rem; color:var(--yc-mut); }
+.yacayo-checkout .woocommerce table.shop_table { border:0; border-collapse:collapse; width:100%; }
+.yacayo-checkout .woocommerce table.shop_table :is(th, td) { border:0; border-bottom:1px solid var(--yc-line); padding:12px 4px; }
+.yacayo-checkout .woocommerce table.shop_table .order-total .amount { font-size:1.8rem; font-weight:800; letter-spacing:-.03em; font-variant-numeric:tabular-nums; }
+.yacayo-checkout .woocommerce #payment { background:transparent; border-radius:0; }
+.yacayo-checkout .woocommerce #payment ul.payment_methods { border:0; padding:0; }
+.yacayo-checkout .woocommerce #payment .payment_box { background:var(--yc-bg); border-radius:10px; }
+.yacayo-checkout .woocommerce #payment .payment_box::before { display:none; }
+/* Not inside .woocommerce: the block theme renders «pedido recibido» (and «Pagar con CoDi») without that wrapper. */
+.yacayo-checkout :is(#place_order, a.button, button.button):not(.woocommerce-message a, .wc-block-components-notice-banner a) {
+	background:var(--yc-ac); border:1.5px solid var(--yc-ac); color:#fff; border-radius:10px; min-height:48px; padding:12px 24px; font-weight:700; text-decoration:none; display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; }
+.yacayo-checkout #place_order { width:100%; float:none; }
+.yacayo-checkout :is(#place_order, a.button, button.button):not(.woocommerce-message a, .wc-block-components-notice-banner a):hover { background:var(--yc-acd); border-color:var(--yc-acd); color:#fff; }
+.yacayo-checkout .woocommerce #payment ul.payment_methods li { list-style:none; background:#fff; border:1.5px solid var(--yc-ac); border-radius:12px; padding:14px 16px; font-weight:700; }
+.yacayo-checkout .wc-block-order-confirmation-status { background:var(--yc-okbg); border-radius:12px; padding:4px 16px; }
+.yacayo-checkout :is(.wc-block-order-confirmation-summary, .wc-block-order-confirmation-totals table, .wc-block-order-confirmation-billing-address .wc-block-order-confirmation-address-wrapper, .wc-block-order-confirmation-billing-address .woocommerce-customer-details) {
+	background:#fff; border:1px solid var(--yc-line); border-radius:16px; box-shadow:0 1px 2px rgba(30,27,75,.06); }
+.yacayo-checkout .wc-block-order-confirmation-summary { padding:16px 20px; }
+.yacayo-checkout .woocommerce .woocommerce-thankyou-order-received { background:var(--yc-okbg); color:var(--yc-ok); border-radius:12px; padding:12px 16px; font-weight:700; }
+.yacayo-checkout .woocommerce ul.woocommerce-order-overview { list-style:none; display:flex; flex-wrap:wrap; gap:16px; }
+.yacayo-checkout .woocommerce ul.woocommerce-order-overview li { border:0; margin:0; padding:0; }
