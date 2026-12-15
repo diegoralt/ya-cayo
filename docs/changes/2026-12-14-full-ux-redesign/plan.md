@@ -3,7 +3,7 @@
 - **Intent:** [intent.md](intent.md)
 - **Aprobado:** 2026-12-14 por Diego (plan mode); ajustado tras el P1 y los dos P2 de `review-plan-codex.md` (cierre verificado en `verification-p1-codex.md` (P1-01 y P2-01 cerrados; P2-02 cerrado con el requisito de teclado agregado))
 - **Revisado por:** Codex · `review-plan-codex.md` · hash revisado `a276ea73ca4b2fbc08c869ac94c04c79a67046cc`
-- **Presupuesto:** Codex ≤ 25 % semanal · Claude ≤ 6 M de peso, contados desde el intent (propuesta; Diego puede ajustarla)
+- **Presupuesto:** Codex ≤ 25 % semanal · Claude ≤ 6 M de peso, contados desde el intent (confirmado por Diego el 2026-12-14)
 
 Carpeta: `docs/changes/2026-12-14-full-ux-redesign/` (intent corregido tras la fase 1; `synthesis.md` lista los acuerdos).
 
@@ -43,15 +43,16 @@ Cada tanda lleva `matriz-<tanda>.md` vinculada al SHA revisado y al desplegado, 
 Rama → pruebas → revisión previa de Codex (tope 3 rondas) → PR en español → revisión de Codex → **aprobación de Diego para merge** → `cdk diff` → **aprobación de Diego para `cdk deploy`** → `sh scripts/py-test.sh --smoke https://pey.drkingsia.com` → capturas en emulador de los estados de dinero de la tanda → **prueba manual de Diego en su celular** → siguiente tanda. El humo solo comprueba rutas; no cuenta como prueba del flujo de dinero.
 - **Versión recuperable:** al cierre de cada tanda se anota aquí su SHA; la reversa es redesplegar el SHA anterior (`cdk deploy` con aprobación). Hoy: `1c17887`.
 - **Disparadores de reversa:** un estado de dinero mal mostrado, «no pidas otro pago» ausente, acceso roto, humo en rojo o un defecto de cobro que Diego encuentre. La comprobación posterior repite humo y los estados de dinero; los cobros ya emitidos se conservan (la reversa solo cambia el código de la Lambda).
-- **Congelación:** Diego decide cuándo se congela el código antes del 15-dic 23:59. Propuesta: sin despliegues después del 15-dic 18:00, con el último despliegue verificado antes de las 16:00, y demo, video e instrucciones grabados sobre esa versión.
+- **Congelación (confirmada por Diego, 2026-12-14):** sin despliegues después del 15-dic 18:00, con el último despliegue verificado antes de las 16:00, y demo, video e instrucciones grabados sobre esa versión.
 
 ## Verificación
 `verification:` del repo (`node --test && sh scripts/py-test.sh`, vía `sh ~/.claude/bin/verify`) por tanda; pruebas nuevas por cada texto o estado tocado; evidencia en emulador Android a 390 px con el fixture (no sustituye al celular de Diego); `sh scripts/secrets-sweep.sh` antes de cada push; sin credenciales ni datos reales en capturas. NO VERIFICADO por naturaleza: Cognito real, voz con micrófono, lectores de pantalla, pago real, tema WooCommerce.
 
 ## Presupuesto
-Propuesta (a confirmar por Diego): Codex ≤ 25 % semanal · Claude ≤ 6 M de peso, contados desde el intent; se mide al cierre de cada fase con `model-usage.sh`.
+Confirmado por Diego (2026-12-14): Codex ≤ 25 % semanal · Claude ≤ 6 M de peso, contados desde el intent; se mide al cierre de cada fase con `model-usage.sh`.
 
 ## Riesgos y decisiones abiertas
+- **Paleta (decidido 2026-12-14):** referencia de negocio neutra/genérica; alternativas sobrias (azul pizarra, verde profundo) que sirvan a cualquier comercio.
 - Desplegar antes de la entrega puede dañar la versión del jurado: acotado por tandas, reversa y congelación; la decisión es de Diego.
 - Dos alternativas visuales (H2) las elige Diego; la auditoría usa también sus observaciones manuales (H1).
 - Las skills de auditoría se prueban en H1 sobre HTML de un solo archivo; si dan poco, el informe se apoya más en capturas y en el backlog existente.
