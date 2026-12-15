@@ -585,3 +585,42 @@ test('payment inbox opens by itself when a payment needs review, and counts what
   assert.equal(view.$('inboxSummary').textContent, 'Pagos e incidencias · 3 · 2 por revisar');
   assert.equal(view.$('inboxBox').open, true); // an incident is never left behind a closed summary
 });
+
+// T5 (AU-15): registering cash or a transfer asks with its own sheet, not the native confirm(); only «Registrar» sends the request.
+test('manual registration asks in its own sheet: cancelling sends nothing, confirming sends one request', async () => {
+  const view = await cashierPage({ orders: [orderFixture(10)], send: (url) => (url.endsWith('/orders/10/manual') ? { code: 200, body: { recorded: true, method: 'cash' } } : null) });
+  await view.refresh();
+  await view.$('waiting-charges').children[0].onclick();
+  const dialog = view.$('askDialog');
+  dialog.showModal = () => { dialog.open = true; };
+  dialog.close = (value) => { dialog.returnValue = value; dialog.open = false; dialog.onclose(); };
+  const manual = () => view.requests.filter((r) => r.method === 'POST' && r.url.endsWith('/manual'));
+
+  const cancelled = view.$('cajaEfectivo').onclick();
+  assert.equal(dialog.open, true);
+  assert.match(view.$('askText').textContent, /¿Registrar \$30\.00 en .*\? El QR deja de valer\./);
+  view.$('askNo').onclick(); await cancelled;
+  assert.equal(manual().length, 0);
+
+  const confirmed = view.$('cajaEfectivo').onclick();
+  view.$('askYes').onclick(); await confirmed;
+  assert.equal(manual().length, 1);
+  assert.deepEqual(manual()[0].body, { method: 'cash' });
+});
+
+// T5 review: the sheet does not freeze the page, so the charge can change while it is open: «Registrar» then sends nothing.
+for (const [name, change] of [['paid', (orders) => { orders[0] = orderFixture(10, { status: 'paid' }); }], ['gone', (orders) => { orders.length = 0; }]]) {
+  test(`manual registration sends nothing if the charge is ${name} while the sheet is open`, async () => {
+    const orders = [orderFixture(10)];
+    const view = await cashierPage({ orders, send: (url) => (url.endsWith('/orders/10/manual') ? { code: 200, body: { recorded: true, method: 'cash' } } : null) });
+    await view.refresh();
+    await view.$('waiting-charges').children[0].onclick();
+    const dialog = view.$('askDialog');
+    dialog.showModal = () => { dialog.open = true; };
+    dialog.close = (value) => { dialog.returnValue = value; dialog.open = false; dialog.onclose(); };
+    const pending = view.$('cajaEfectivo').onclick();
+    change(orders); await view.refresh();
+    view.$('askYes').onclick(); await pending;
+    assert.equal(view.requests.filter((r) => r.method === 'POST' && r.url.endsWith('/manual')).length, 0);
+  });
+}
