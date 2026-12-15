@@ -1,0 +1,19 @@
+# Matriz T2 · caja: Cobrar y «En espera» (parcial)
+
+- **SHA del código bajo prueba:** el commit de esta rama que contiene este archivo (`feat/ux-t2-cashier-payer`). Producción: `d6478fb` (T1 desplegado y con humo en verde).
+- **Alcance hecho:** AU-01 (tarjeta de producto: nombre ≤ 2 líneas sin partir palabras, precio abajo), AU-02 (bandeja «Pagos e incidencias» en una fila con contador; se abre sola si algo requiere revisión), AU-03 (aviso de privacidad de voz después del menú), AU-04 («En espera»: concepto en una línea con elipsis y `title` completo), AU-05 (aviso de recuperación del QR entre el importe y el QR). AU-06 y AU-16 ya tenían etiqueta (`aria-label` «Avisos con sonido», «Quitar un …»): sin cambio.
+- **No tocado:** textos y estados de dinero, backend, API. **Fuera de esta entrega, sigue abierto:** fixture que enlace un cobro creado con su página de pago y prueba de titular en la caja (P2-2/P2-3 de T1), barra fija e importes.
+- **Entorno:** emulador Pixel_9_Pro, fixture local. NO VERIFICADO: celular de Diego, producción, teclado (T5), lectores de pantalla, voz real.
+
+| # | Verificación | Esperado | Observado | Estado |
+|---|---|---|---|---|
+| 1 | Pruebas (`sh ~/.claude/bin/verify`) | verde | 136 pruebas de Node y py-test en verde; `test/cashier.test.js` actualizado al nuevo contrato de la tarjeta | OK |
+| 2 | Bandeja con incidencia | no se oculta | La bandeja se abre sola si hay cobros por revisar (`attention`); las pruebas de certeza (`cashier-certainty`) pasan | OK en pruebas; recorrido manual pendiente |
+| 3 | Render 390 px (`visual-check.mjs`) | sin hallazgos nuevos | 2 previos (AU-12, pagador) | Sin nuevos |
+| 4 | Captura Cobrar con cuenta armada | tarjetas apiladas, bandeja compacta | Verificado en emulador | OK |
+| 5 | Estados de dinero | iguales | No se tocó su texto ni lógica; `money-copy` y pruebas de estados en verde | OK |
+| 6 | Zoom 200 % | — | No repetido en esta tanda | Pendiente |
+| 7 | `cdk diff` | solo código de la Lambda | Aún no corrido. En T1 apareció además un cambio de plantilla de Cognito (solo codificación de acentos) que ya quedó desplegado | Pendiente |
+
+**Prueba manual de Diego (pendiente):** en Cobrar, con nombre largo («Torta de chilaquiles con queso Oaxaca»), comprobar que la tarjeta se lee y que «Pagos e incidencias» se abre sola ante un cobro por revisar.
+**Reversa:** redesplegar `d6478fb`.

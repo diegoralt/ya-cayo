@@ -530,8 +530,10 @@ test('cashier.html: the report shows its update time after a successful read', (
   assert.ok(day.indexOf('Actualizado a las') < day.indexOf('} catch'), 'only on success, never on the error path');
 });
 
-// Plan visual-design-review H5 (390 px): a long product name wraps in its own column and never runs under the price.
-test('cashier.html: a long product name wraps inside its column', () => {
+// UX T2 (AU-01): the product tile stacks the name (two lines at most, never split mid-word) above its price, so the name cannot run under the price.
+test('cashier.html: a long product name clamps to two lines above its price', () => {
   const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
-  assert.match(html, /\.menu button span \{[^}]*min-width:0;[^}]*overflow-wrap:anywhere/);
+  assert.match(html, /\.menu button \{[^}]*grid-template-columns:minmax\(0,1fr\);/);
+  assert.match(html, /\.menu button span \{[^}]*min-width:0;[^}]*overflow-wrap:break-word;[^}]*-webkit-line-clamp:2/);
+  assert.doesNotMatch(html, /\.menu button span \{[^}]*overflow-wrap:anywhere/);
 });
