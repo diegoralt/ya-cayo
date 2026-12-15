@@ -2,7 +2,7 @@
 // node test-support/visual-check.mjs --cdp 9222 --base http://localhost:8099 [--zoom 2] [--out report.json]
 // Wrap = a one-line label (no children, <= 30 chars) that breaks; card-style buttons are multi-line on purpose. Disabled controls are exempt from contrast.
 // For each payer state and cashier tab it reports: horizontal overflow, buttons that wrap to 2+ lines, touch targets < 44 px,
-// text contrast < 4.5:1 (computed against the nearest opaque ancestor background) and clipped text. Findings carry a selector.
+// text contrast < 4.5:1 (computed against the nearest opaque ancestor background) and clipped text. Findings carry a selector. An ellipsis with the full text in `title` is deliberate, not a clip.
 import { writeFileSync } from 'node:fs';
 const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i > 0 ? process.argv[i + 1] : d; };
 const cdp = arg('cdp', '9222'), base = arg('base', 'http://localhost:8099'), zoom = +arg('zoom', '1'), out = arg('out');
@@ -30,7 +30,7 @@ const PROBE = `(() => {
     const s = getComputedStyle(e), fg = parse(s.color); if (!fg || e.closest(':disabled')) continue; const bg = bgOf(e); const L1 = lum(fg.c), L2 = lum(bg); const ratio = (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05);
     const size = parseFloat(s.fontSize), bold = parseInt(s.fontWeight) >= 700, big = size >= 24 || (size >= 18.66 && bold);
     if (ratio < (big ? 3 : 4.5) * 0.999 && getComputedStyle(e).opacity !== '0') f.push({ k: 'contrast', s: sel(e), d: ratio.toFixed(2) + ':1 (' + size + 'px)' });
-    if (e.scrollWidth > e.clientWidth + 1 && ['hidden', 'clip'].includes(s.overflowX) ) f.push({ k: 'clipped', s: sel(e), d: e.scrollWidth + ' > ' + e.clientWidth });
+    if (e.scrollWidth > e.clientWidth + 1 && ['hidden', 'clip'].includes(s.overflowX) && !(s.textOverflow === 'ellipsis' && e.title)) f.push({ k: 'clipped', s: sel(e), d: e.scrollWidth + ' > ' + e.clientWidth });
   }
   return f;
 })()`;

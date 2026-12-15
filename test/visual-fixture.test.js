@@ -35,3 +35,18 @@ test('visual fixture: one sale per attempt, and a lost or slow POST still leaves
     assert.equal((await get(s, '/api/orders')).json.some((o) => o.attempt === 'att-2'), false);
   } finally { s.close(); }
 });
+
+test('visual fixture: a charge made by the cashier opens in the payer page with the same holder and amount, and follows its status', async () => {
+  const s = await start();
+  try {
+    const made = (await get(s, '/api/orders', { method: 'POST', body: JSON.stringify({ attempt: 'att-9', lines: [{ id: 'cafe', qty: 2 }] }) })).json;
+    assert.equal(made.amount_cents, 6000); // 2 × $30.00, not the fixed total
+    assert.match(made.concept, /2× Café/);
+    const seen = (await get(s, '/api/payment/' + made.token)).json;
+    assert.equal(seen.amountCents, 6000); assert.equal(seen.holder, 'Cafetería La Prueba'); assert.equal(seen.status, 'pending');
+    assert.equal((await get(s, '/api/catalog')).json.holder, seen.holder);
+    await get(s, `/__pay?id=${made.id}&status=paid`);
+    assert.equal((await get(s, '/api/payment/' + made.token)).json.status, 'paid');
+    assert.equal((await get(s, '/api/orders')).json.find((o) => o.id === made.id).status, 'paid');
+  } finally { s.close(); }
+});
