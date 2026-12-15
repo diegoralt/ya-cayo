@@ -31,3 +31,16 @@ test('cashier.html: with an empty sale the command button is big; with lines it 
   assert.match(css, /#action-bar:has\(#cobrar\[hidden\]\) #mic \{ min-height:64px/);
   assert.match(css, /#action-bar:has\(#cobrar:not\(\[hidden\]\)\) #mic \{[^}]*background:#fff/);
 });
+test('cashier.html: the empty report offers «Hacer el primer cobro», which only opens Cobrar', () => {
+  const c = pages['cashier.html'];
+  assert.match(c, /id="vacio"><p[^>]*>Aún no hay cobros[^<]*<\/p><button[^>]*id="vacioCta"[^>]*>Hacer el primer cobro<\/button>/);
+  assert.match(c, /\$\('vacioCta'\)\.onclick = \(\) => setTab\('checkout'\);/);
+});
+test('pay.html: a slow query keeps its explanation and shows the skeleton', () => {
+  const p = pages['pay.html'];
+  assert.match(p, /if \(k === 'slow'\) \$\('estado'\)\.dataset\.loading = '1'/);
+  assert.match(p, /#estado\[data-loading\]::after/);
+});
+test('cashier.html: at 200 % zoom the bar flows only when it holds the charge buttons; the empty-sale mic stays fixed', () => {
+  assert.match(pages['cashier.html'], /@media \(max-width:340px\) \{ #action-bar:not\(:has\(#cobrar\[hidden\]\)\) \{ position:static; \}/);
+});

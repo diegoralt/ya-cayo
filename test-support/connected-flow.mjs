@@ -19,6 +19,7 @@ const vfails = [];
 await fetch(base + '/__reset');
 await go('/');
 const mic0 = await ev(`(()=>{const r=document.getElementById('mic').getBoundingClientRect();return {h:Math.round(r.height),w:Math.round(r.width),vw:innerWidth}})()`);
+const micIn = await ev(`document.getElementById('mic').getBoundingClientRect().bottom <= innerHeight`); if (!micIn) vfails.push('cuenta vacía: «Hablar» fuera de la pantalla');
 if (!(mic0.h >= 60 && mic0.w >= mic0.vw * 0.8)) vfails.push('cuenta vacía: «Hablar» no es grande ' + JSON.stringify(mic0));
 await ev(`(()=>{const b=[...document.querySelectorAll('#menu button')].find(x=>/Café/.test(x.getAttribute('aria-label')));b.click();b.click();})()`); await sleep(500);
 await ev(`document.getElementById('cobrar').click()`); await sleep(2500);

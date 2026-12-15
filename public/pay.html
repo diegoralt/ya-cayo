@@ -60,6 +60,7 @@
   @keyframes t8fade { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:none; } } @keyframes t8shim { 0%,100% { opacity:.45; } 50% { opacity:1; } }
   .estado > * { animation:t8fade .2s ease-out; }
   @media (prefers-reduced-motion:reduce) { .estado > *, #estado:not([data-k])::after { animation:none !important; } button:active:not(:disabled) { transform:none; } }
+  #estado[data-loading]::after { content:""; display:block; height:10px; width:60%; margin-top:10px; border-radius:5px; background:currentColor; opacity:.35; animation:t8shim 1.2s ease-in-out infinite; } @media (prefers-reduced-motion:reduce) { #estado[data-loading]::after { animation:none; } }
   #estado:not([data-k]) { position:relative; color:transparent; min-height:64px; } #estado:not([data-k])::after { content:""; position:absolute; left:14px; right:30%; top:16px; height:14px; border-radius:7px; background:var(--line); box-shadow:0 24px 0 -2px var(--line); animation:t8shim 1.2s ease-in-out infinite; }
 
 </style>
@@ -120,7 +121,7 @@ let v = null, failed = false, notFound = false, qrFailed = false;
 function setStatus(k, sub) {
   const [cls, t, s] = STATES[k], texto = sub ?? s, key = cls + t + texto;
   if ($('estado').dataset.k === key) return;
-  $('estado').dataset.k = key; $('estado').className = 'estado ' + cls; $('estado').innerHTML = '';
+  $('estado').dataset.k = key; if (k === 'slow') $('estado').dataset.loading = '1'; else delete $('estado').dataset.loading; $('estado').className = 'estado ' + cls; $('estado').innerHTML = '';
   const b = document.createElement('div'); b.textContent = t; const sm = document.createElement('small'); sm.textContent = texto; $('estado').append(b, sm);
   document.title = t + ' · Ya Cayó';
 }

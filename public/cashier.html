@@ -105,7 +105,7 @@
   #action-bar { position:fixed; left:0; right:0; bottom:calc(56px + env(safe-area-inset-bottom)); z-index:5; display:flex; gap:8px; padding:8px 12px; background:#fff; border-top:1px solid var(--line); box-shadow:0 -4px 12px rgba(27,39,51,.08); }
   #action-bar button { margin:0; width:auto; flex:0 0 auto; } #action-bar:has(#cobrar[hidden]) #mic { flex:1; }
   #payMethods { flex:1 0 100%; display:grid; grid-template-columns:repeat(auto-fit,minmax(6rem,1fr)); gap:8px; } #payMethods:has(#cobrar[hidden]) { display:none; } #payMethods button { width:100%; min-height:48px; line-height:1.2; padding:8px 6px; } #payMethods p { grid-column:1 / -1; margin:0; font-size:.8rem; }
-  @media (max-width:340px) { #action-bar { position:static; } body.has-action-bar { padding-bottom:calc(64px + env(safe-area-inset-bottom)); } html:has(body.has-action-bar) { scroll-padding-bottom:calc(72px + env(safe-area-inset-bottom)); } } /* 200 % zoom: the bar would cover half the screen, so it flows with the page */
+  @media (max-width:340px) { #action-bar:not(:has(#cobrar[hidden])) { position:static; } body.has-action-bar { padding-bottom:calc(64px + env(safe-area-inset-bottom)); } html:has(body.has-action-bar) { scroll-padding-bottom:calc(72px + env(safe-area-inset-bottom)); } } /* 200 % zoom: the bar would cover half the screen, so it flows with the page */
   @media (max-width:859px) { #app[data-viewing="1"] { display:none; } } /* one surface at a time: a charge on screen takes the place of the sale form */
   #mic[data-state] { box-shadow:0 0 0 3px #fff, 0 0 0 6px var(--info); } #mic[data-state="thinking"] { box-shadow:0 0 0 3px #fff, 0 0 0 6px var(--mut); } #mic[data-state="speaking"] { box-shadow:0 0 0 3px #fff, 0 0 0 6px var(--tinta); }
   .empty-state { margin:8px 0; text-align:center; }
@@ -277,7 +277,7 @@ header button:focus-visible, header a:focus-visible { outline:3px solid #fff; ou
     <button type="button" id="actualizarCorte" style="width:100%;margin-top:8px">Actualizar</button>
     <h2 style="margin-top:18px">Cobros CoDi recientes</h2>
     <p class="mut" id="listaNota" hidden>Totales de la cuenta. En modo de prueba CoDi cobra $0.01 por venta.</p>
-    <p class="mut" id="vacio">Aún no hay cobros. Cuando cobres, aparecerán aquí.</p>
+    <div id="vacio"><p class="mut">Aún no hay cobros. Cuando cobres, aparecerán aquí.</p><button type="button" id="vacioCta" class="p">Hacer el primer cobro</button></div>
     <ul class="lista" id="filas"></ul>
   </section>
 </main>
@@ -380,6 +380,7 @@ function setTab(t) {
   if (t === 'products' && !dirty) { $('estadoCatalogo').textContent = ''; editCatalog().catch((e) => { $('estadoCatalogo').textContent = e.message; }); }
 }
 for (const t of Object.keys(TABS)) $('t-' + t).onclick = () => setTab(t);
+$('vacioCta').onclick = () => setTab('checkout'); // only switches tab: no charge is created
 // Sign-in: Cognito hosted page, authorization code + PKCE. Leaving and returning reloads the page.
 const base64url = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const random = () => base64url(crypto.getRandomValues(new Uint8Array(32)));
