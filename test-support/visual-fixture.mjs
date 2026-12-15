@@ -1,6 +1,6 @@
 // Local fixture for visual checks: the real public/*.html served over a fictitious API with the real contract.
 // Node: node test-support/visual-fixture.mjs --port 8099   (Ctrl-C to stop). Never talks to a bank, Cognito or production.
-// Control (all GET): /__set?getDelay=<ms>&post=ok|lost|created-slow&postDelay=<ms>  ·  /__log  ·  /__reset
+// Control (all GET): /__set?getDelay=<ms>&post=ok|lost|created-slow&postDelay=<ms>  ·  /__pay?id=<n>&status=paid|delivered  ·  /__log  ·  /__reset
 import http from 'node:http';
 import zlib from 'node:zlib';
 import { readFileSync } from 'node:fs';
@@ -15,7 +15,7 @@ export const PNG = (() => { const w = 120, raw = Buffer.alloc((w * 3 + 1) * w); 
 const now = () => Math.floor(Date.now() / 1000);
 const mkOrder = (id, o = {}) => ({ id, concept: 'Café ' + id, amount_cents: 3000, list_cents: 3000, status: 'pending', expires_at: now() + 300, attempt: 'sale-' + id, token: 'token-' + id, qr_image: PNG, ver: 1, ...o });
 const LONG = 'Torta de chilaquiles con queso Oaxaca extra y frijoles refritos del día para la mesa 12';
-const catalog = { version: 1, chargeMode: 'live', agent: { ai: false }, items: [{ id: 'cafe', name: 'Café', plural: 'Cafés', priceCents: 3000 }, { id: 'torta', name: 'Torta de chilaquiles con queso Oaxaca', plural: 'Tortas', priceCents: 8500 }] };
+const catalog = { holder: 'Cafetería La Prueba', version: 1, chargeMode: 'live', agent: { ai: false }, items: [{ id: 'cafe', name: 'Café', plural: 'Cafés', priceCents: 3000 }, { id: 'torta', name: 'Torta de chilaquiles con queso Oaxaca', plural: 'Tortas', priceCents: 8500 }] };
 // The payer states by token: /pay/<key> (the keys are the page's own states).
 const base = { holder: 'Cafetería La Prueba', concept: 'Cuenta de prueba', amountCents: 11500, expiresAt: now() + 300, status: 'pending', expired: false, late: false, qrImage: PNG, qrString: 'x', paidAtCounter: false, invalid: false, duplicate: false, extra: false };
 const PAYER = {
@@ -36,6 +36,7 @@ export function createFixture() {
     const u = new URL(req.url, 'http://x'); let body = ''; for await (const c of req) body += c;
     if (u.pathname === '/__reset') { st = fresh(); return send(res, 200, {}); }
     if (u.pathname === '/__set') { for (const [k, v] of u.searchParams) st[k] = /^\d+$/.test(v) ? +v : v; return send(res, 200, { ...st, log: undefined, orders: undefined }); }
+    if (u.pathname === '/__pay') { const o = st.orders.find((x) => x.id === +u.searchParams.get('id')); if (o) o.status = u.searchParams.get('status') || 'paid'; return send(res, 200, { ok: !!o }); } // what the webhook would do
     if (u.pathname === '/__log') return send(res, 200, st.log);
     const banner = '<div style="background:#fff1d0;color:#5a3a00;font:14px sans-serif;padding:4px 8px">PRUEBA LOCAL · datos ficticios · sin pago real</div>';
     if (u.pathname === '/') { // the real cashier, with a fixture session instead of Cognito
@@ -48,6 +49,8 @@ export function createFixture() {
     if (u.pathname.startsWith('/api/payment/')) {
       const key = decodeURIComponent(u.pathname.split('/').pop());
       if (st.getDelay) await sleep(st.getDelay);
+      const own = st.orders.find((o) => o.token === key); // a charge made through the cashier: the payer sees the same holder and amount
+      if (own) return send(res, 200, { ...base, concept: own.concept, amountCents: own.amount_cents, status: own.status === 'delivered' ? 'delivered' : own.status === 'paid' ? 'paid' : 'pending', expiresAt: own.expires_at, qrImage: own.qr_image });
       if (key === 'notFound' || !(key in PAYER)) return send(res, 404, { error: 'not found' });
       return send(res, 200, { ...base, ...PAYER[key], expiresAt: PAYER[key].expiresAt ?? now() + 300 });
     }
@@ -57,7 +60,10 @@ export function createFixture() {
       const b = JSON.parse(body || '{}');
       if (st.post === 'lost') { await sleep(st.postDelay); return send(res, 200, {}); }
       const dup = st.orders.find((o) => o.attempt === b.attempt); // one sale per attempt, like the server
-      const o = dup ?? mkOrder(++st.seq, { attempt: b.attempt, concept: 'Cuenta de prueba', amount_cents: 11500 });
+      const items = new Map(catalog.items.map((i) => [i.id, i])), lines = Array.isArray(b.lines) ? b.lines.filter((l) => items.has(l.id)) : [];
+      const cents = lines.length ? lines.reduce((n, l) => n + items.get(l.id).priceCents * l.qty, 0) : 11500; // the account's own total, not a fixed one
+      const concept = lines.length ? lines.map((l) => `${l.qty}× ${items.get(l.id).name}`).join(', ') : 'Cuenta de prueba';
+      const o = dup ?? mkOrder(++st.seq, { attempt: b.attempt, concept, amount_cents: cents, list_cents: cents });
       if (!dup) st.orders.unshift(o);
       if (st.post === 'created-slow') await sleep(st.postDelay);
       return send(res, 200, o);
