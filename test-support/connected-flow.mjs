@@ -57,7 +57,7 @@ const logStart = (await (await fetch(base + '/__log')).json()).length; // writes
 const txt = (sel) => ev(`document.querySelector(${JSON.stringify(sel)}).textContent`);
 const shownCount = (sel) => ev(`[...document.querySelector(${JSON.stringify(sel)}).children].filter(e => !e.hidden).length`);
 const sheetOpen = () => ev(`document.getElementById('paymentsSheet').open`);
-if (!/10/.test(await txt('#payCount'))) vfails.push('«Pagos»: el contador no dice 10');
+if (!/20/.test(await txt('#payCount'))) vfails.push('«Pagos»: el contador no dice 20');
 if (await sheetOpen()) vfails.push('«Pagos»: la hoja se abrió sola');
 const pagosBox = await ev(`(() => { const r = document.getElementById('t-payments').getBoundingClientRect(); return { h: r.height, w: r.width, inView: r.bottom <= innerHeight && r.top >= 0 }; })()`);
 if (!(pagosBox.h >= 44 && pagosBox.inView)) vfails.push('«Pagos»: botón fuera de pantalla o menor de 44 px ' + JSON.stringify(pagosBox));
@@ -65,25 +65,25 @@ for (const tab of ['t-checkout', 't-reports', 't-products']) {
   await ev(`document.getElementById('${tab}').click()`); await sleep(400);
   await ev(`document.getElementById('t-payments').click()`); await sleep(200);
   if (!(await sheetOpen())) vfails.push(`«Pagos» desde ${tab}: no abre`);
-  if ((await shownCount('#sheetItems')) !== 5) vfails.push(`«Pagos» desde ${tab}: no muestra 5 de 10`);
+  if ((await shownCount('#sheetItems')) !== 5) vfails.push(`«Pagos» desde ${tab}: no muestra 5 filas`);
   await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await sleep(200);
   if (await sheetOpen()) vfails.push(`«Pagos» desde ${tab}: Escape no cierra`);
   if (!(await ev(`document.activeElement === document.getElementById('t-payments')`))) vfails.push(`«Pagos» desde ${tab}: el foco no vuelve al botón`);
 }
 await ev(`document.getElementById('t-payments').click()`); await sleep(200);
-await ev(`document.getElementById('sheetMore').click()`); await sleep(200);
-if ((await shownCount('#sheetItems')) !== 10) vfails.push('«Pagos»: «Mostrar más» no revela los 10');
-const fit = await ev(`(() => { const d = document.getElementById('paymentsSheet'), b = document.getElementById('sheetClose').getBoundingClientRect(); return { fits: d.scrollHeight <= d.clientHeight + 1, closeIn: b.top >= 0 && b.bottom <= innerHeight, count: document.getElementById('sheetCount').textContent }; })()`);
-if (!fit.fits) vfails.push('«Pagos»: la hoja necesita scroll interno al zoom normal ' + JSON.stringify(fit));
-if (!fit.closeIn || !/10 de 10/.test(fit.count)) vfails.push('«Pagos»: «Cerrar» o el contador fuera de vista ' + JSON.stringify(fit));
+const fits = async (label) => { const fit = await ev(`(() => { const d = document.getElementById('paymentsSheet'), b = document.getElementById('sheetClose').getBoundingClientRect(), r = document.querySelector('#sheetItems .s').getBoundingClientRect(); return { fitsV: d.scrollHeight <= d.clientHeight + 1, fitsH: d.scrollWidth <= d.clientWidth + 1, closeIn: b.top >= 0 && b.bottom <= innerHeight, stateIn: r.right <= innerWidth && r.left >= 0, count: document.getElementById('sheetCount').textContent }; })()`);
+  if (!(fit.fitsV && fit.fitsH && fit.closeIn && fit.stateIn && /de 20/.test(fit.count))) vfails.push(`«Pagos» ${label}: la hoja se desplaza, se ensancha o oculta monto/estado/«Cerrar» ` + JSON.stringify(fit)); };
+for (let page = 1; page <= 4; page++) { await fits('página ' + page); if (page < 4) { await ev(`document.getElementById('sheetNext').click()`); await sleep(150); } }
+if (!(await ev(`document.getElementById('sheetNext').disabled`))) vfails.push('«Pagos»: la última página debería deshabilitar «Siguiente»');
+for (let i = 0; i < 4; i++) { if (await ev(`!!document.querySelector('#sheetItems [data-id="10"]')`)) break; await ev(`document.getElementById('sheetPrev').click()`); await sleep(150); }
 await ev(`document.querySelector('#sheetItems [data-id="10"]').click()`); await sleep(1200);
 if (await sheetOpen()) vfails.push('«Pagos»: abrir un cobro no cierra la hoja');
 if (!/#10\b/.test(await txt('#resumen2'))) vfails.push('«Pagos»: abrió otro folio, no el #10');
 if (!(await ev(`document.activeElement === document.getElementById('detalle')`))) vfails.push('«Pagos»: el foco no pasa al detalle');
 await ev(`document.getElementById('t-reports').click()`); await sleep(400);
-if ((await shownCount('#filas')) !== 10) vfails.push('recientes: se esperaban 10 visibles (8 + las 2 por revisar de más; la 9.ª y la 10.ª siempre visibles)');
+if ((await shownCount('#filas')) !== 20) vfails.push('recientes: se esperaban 20 visibles (todas las por revisar, aunque pasen del primer bloque)');
 await ev(`document.getElementById('filasMore').click()`); await sleep(200);
-if ((await shownCount('#filas')) < 16) vfails.push('recientes: «Mostrar más» no suma otro bloque');
+if ((await shownCount('#filas')) !== 24) vfails.push('recientes: «Mostrar más» no revela las 4 ventas normales restantes');
 await go('/'); // a charge on screen takes the sale form's place on a narrow screen
 await ev(`document.getElementById('t-checkout').click()`); await sleep(500);
 for (let i = 0; i < 2; i++) await ev(`(() => { const m = document.getElementById('menuMore'); m.focus(); m.click(); })()`);

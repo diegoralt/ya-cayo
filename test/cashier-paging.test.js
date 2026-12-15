@@ -11,47 +11,62 @@ const review = [
 const many = () => [...review.map((c, i) => orderFixture(i + 1, c)), ...[11, 12, 13].map((id) => orderFixture(id, { status: 'paid' }))];
 const sheetIds = (view) => view.$('sheetItems').children.map((li) => li.children[0].dataset.id);
 
-test('the sheet pages by fives: 10 to review, the 6th to 10th appear with «Mostrar más» and open their exact folio', async () => {
+test('the sheet pages by fives: 10 to review in two explicit pages, each folio opens exactly', async () => {
   const view = await cashierPage({ orders: many() });
   assert.equal(view.$('payCount').textContent, ' · 10');
   view.$('t-payments').onclick();
   assert.equal(sheetIds(view).length, 5);
-  assert.equal(view.$('sheetMore').hidden, false);
-  assert.match(view.$('sheetCount').textContent, /5 de 10 por revisar/); // the counter is always visible
-  assert.match(view.$('sheetMore').textContent, /5 de 10/); // the counter shows what is visible out of what is loaded
-  view.$('sheetMore').onclick();
-  const ids = sheetIds(view);
-  assert.equal(ids.length, 10);
-  assert.equal(new Set(ids).size, 10); // each row once
-  assert.equal(view.$('sheetMore').hidden, true);
-  assert.match(view.$('sheetCount').textContent, /10 de 10 por revisar/);
-  for (const id of ['6', '9', '10']) {
+  assert.equal(view.$('sheetPager').hidden, false);
+  assert.equal(view.$('sheetPrev').disabled, true);
+  assert.match(view.$('sheetCount').textContent, /1–5 de 10 por revisar/); // the counter is always visible
+  const first = sheetIds(view);
+  view.$('sheetNext').onclick();
+  const second = sheetIds(view);
+  assert.match(view.$('sheetCount').textContent, /6–10 de 10 por revisar/);
+  assert.equal(view.$('sheetNext').disabled, true);
+  assert.equal(new Set([...first, ...second]).size, 10); // every charge on exactly one page
+  for (const id of second.slice(-2)) {
     const button = view.$('sheetItems').children.map((li) => li.children[0]).find((b) => b.dataset.id === id);
-    assert.match(button.textContent, new RegExp('#' + id + ' '));
+    assert.match(button.children[0].textContent, new RegExp('#' + id + ' '));
     await button.onclick();
     assert.equal(view.$('paymentsSheet').open, false); // opening a charge closes the sheet
-    assert.match(view.$('resumen2').textContent, new RegExp('Café ' + id + '\\b')); // the exact folio, not a neighbour
-    view.$('t-payments').onclick();
+    assert.match(view.$('resumen2').textContent, new RegExp('#' + id + '\\b')); // the exact folio, not a neighbour
+    view.$('t-payments').onclick(); view.$('sheetNext').onclick();
   }
+});
+
+test('with 20 to review the sheet keeps five rows per page and reaches every charge', async () => {
+  const orders = Array.from({ length: 20 }, (_, i) => orderFixture(i + 1, review[i % 10]));
+  const view = await cashierPage({ orders });
+  view.$('t-payments').onclick();
+  const seen = new Set();
+  for (let page = 0; page < 4; page++) {
+    assert.equal(sheetIds(view).length, 5);
+    sheetIds(view).forEach((id) => seen.add(id));
+    if (page < 3) view.$('sheetNext').onclick();
+  }
+  assert.equal(seen.size, 20);
+  assert.equal(view.$('sheetNext').disabled, true);
 });
 
 test('opening, expanding and closing the sheet writes nothing and never opens by itself', async () => {
   const view = await cashierPage({ orders: many() });
   assert.notEqual(view.$('paymentsSheet').open, true);
-  view.$('t-payments').onclick(); view.$('sheetMore').onclick(); view.$('sheetClose').onclick();
+  view.$('t-payments').onclick(); view.$('sheetNext').onclick(); view.$('sheetClose').onclick();
   assert.equal(view.requests.filter((r) => r.method !== 'GET').length, 0);
 });
 
-test('a sheet that is open keeps everything already revealed when a new incident arrives at the top', async () => {
+test('a new incident arriving with the sheet open loses nothing: the counter grows and every charge stays reachable', async () => {
   const options = { orders: many() }, view = await cashierPage(options);
-  view.$('t-payments').onclick(); view.$('sheetMore').onclick();
-  const before = sheetIds(view);
+  view.$('t-payments').onclick(); view.$('sheetNext').onclick();
   options.orders = [orderFixture(20, { invalid: true }), ...options.orders];
   await view.refresh();
-  const after = sheetIds(view);
-  assert.equal(after.length, 11); // the new one on top, nothing already shown is hidden
-  assert.deepEqual(after.slice(1).sort(), before.slice().sort());
   assert.match(view.$('payCount').textContent, /11/);
+  assert.match(view.$('sheetCount').textContent, /de 11 por revisar/);
+  while (!view.$('sheetPrev').disabled) view.$('sheetPrev').onclick();
+  const seen = new Set();
+  for (let page = 0; page < 3; page++) { sheetIds(view).forEach((id) => seen.add(id)); if (!view.$('sheetNext').disabled) view.$('sheetNext').onclick(); }
+  assert.equal(seen.size, 11);
 });
 
 test('the sheet has an empty state and a plain paid sale is not an item', async () => {

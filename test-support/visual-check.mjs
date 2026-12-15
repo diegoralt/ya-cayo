@@ -49,9 +49,10 @@ await go('/'); await ev(`(()=>{const b=[...document.querySelectorAll('#app butto
 // «Pagos» sheet open and expanded, and the paged lists, with 24 charges (10 to review) and 18 products.
 await fetch(base + '/__many'); await go('/');
 await ev(`document.getElementById('t-payments').click()`); await sleep(400); report['cashier/payments-sheet'] = dedupe(await ev(PROBE));
-await ev(`document.getElementById('sheetMore').click()`); await sleep(400); report['cashier/payments-sheet-expanded'] = dedupe(await ev(PROBE));
-const fit = await ev(`(() => { const d = document.getElementById('paymentsSheet'), b = document.getElementById('sheetClose').getBoundingClientRect(); return { fits: d.scrollHeight <= d.clientHeight + 1, closeIn: b.top >= 0 && b.bottom <= innerHeight }; })()`);
-if (zoom === 1 && !(fit.fits && fit.closeIn)) report['cashier/payments-sheet-expanded'].push({ k: 'sheet-overflow', s: '#paymentsSheet', d: JSON.stringify(fit) }); // vertical: the sheet fits at normal zoom with every control in view
+await ev(`document.getElementById('sheetNext').click()`); await sleep(400); report['cashier/payments-sheet-expanded'] = dedupe(await ev(PROBE));
+const fit = await ev(`(() => { const d = document.getElementById('paymentsSheet'), b = document.getElementById('sheetClose').getBoundingClientRect(), r = document.querySelector('#sheetItems .s').getBoundingClientRect(); return { fitsV: d.scrollHeight <= d.clientHeight + 1, fitsH: d.scrollWidth <= d.clientWidth + 1, closeIn: b.top >= 0 && b.bottom <= innerHeight, stateIn: r.right <= innerWidth && r.left >= 0 }; })()`);
+if (zoom === 1 && !(fit.fitsV && fit.fitsH && fit.closeIn && fit.stateIn)) report['cashier/payments-sheet-expanded'].push({ k: 'sheet-overflow', s: '#paymentsSheet', d: JSON.stringify(fit) }); // the sheet fits both ways at normal zoom, with the state, «Cerrar» and the counter in view
+if (zoom !== 1 && !(fit.fitsH && fit.stateIn)) report['cashier/payments-sheet-expanded'].push({ k: 'sheet-overflow', s: '#paymentsSheet', d: JSON.stringify(fit) }); // at 200 % only vertical scroll is allowed (reflow)
 await ev(`document.getElementById('sheetClose').click()`); await sleep(300);
 await ev(`[...document.querySelectorAll('nav button')].find(b=>b.textContent==='Reportes').click()`); await sleep(1200); report['cashier/reports-paged'] = dedupe(await ev(PROBE));
 await ev(`[...document.querySelectorAll('nav button')].find(b=>b.textContent==='Productos').click()`); await sleep(1500); report['cashier/products-paged'] = dedupe(await ev(PROBE));
