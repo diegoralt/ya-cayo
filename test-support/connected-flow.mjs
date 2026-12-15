@@ -35,6 +35,6 @@ if (num(p1.amount) !== num(p2.amount)) fails.push(`importe pagador cambió ${p1.
 if (c1.holder !== p1.holder || p1.holder !== p2.holder) fails.push('titular distinto');
 if (!/Esperando/.test(p1.status)) fails.push('pagador pendiente sin «Esperando»');
 if (!/Ya cayó tu pago/.test(p2.status)) fails.push('pagador pagado sin «Ya cayó tu pago»');
-if (!/Pagado/.test(c2.items)) fails.push('caja sin «Pagado» en la bandeja');
+if (!new RegExp(`#${mine.id}[^#]*Pagado`).test(c2.items)) fails.push('el cobro #'+mine.id+' no figura «Pagado» en la bandeja');
 if (fails.length) { console.error('FALLA: ' + fails.join(' · ')); process.exit(1); }
 process.exit(0);
