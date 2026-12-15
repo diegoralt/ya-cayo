@@ -41,10 +41,10 @@ if (zoom !== 1) { const w = await ev('innerWidth'), h = await ev('innerHeight');
 const report = {};
 const states = ['waiting', 'closing', 'expired', 'paid', 'duplicate', 'late', 'invalid', 'counter', 'counterExtra', 'notFound', 'long'];
 for (const s of states) { await go('/pay/' + s); report['pay/' + s] = dedupe(await ev(PROBE)); }
-await go('/'); report['caja/cobrar'] = dedupe(await ev(PROBE));
-await ev(`[...document.querySelectorAll('nav button')].find(b=>b.textContent==='Reportes').click()`); await sleep(1500); report['caja/reportes'] = dedupe(await ev(PROBE));
-await ev(`[...document.querySelectorAll('nav button')].find(b=>b.textContent==='Productos').click()`); await sleep(1500); report['caja/productos'] = dedupe(await ev(PROBE));
-await go('/'); await ev(`(()=>{const b=[...document.querySelectorAll('#app button')].find(x=>/^\\s*Café/.test(x.textContent));b?.click();b?.click();})()`); await sleep(800); report['caja/cuenta-armada'] = dedupe(await ev(PROBE));
+await go('/'); report['cashier/charge'] = dedupe(await ev(PROBE));
+await ev(`[...document.querySelectorAll('nav button')].find(b=>b.textContent==='Reportes').click()`); await sleep(1500); report['cashier/reports'] = dedupe(await ev(PROBE));
+await ev(`[...document.querySelectorAll('nav button')].find(b=>b.textContent==='Productos').click()`); await sleep(1500); report['cashier/products'] = dedupe(await ev(PROBE));
+await go('/'); await ev(`(()=>{const b=[...document.querySelectorAll('#app button')].find(x=>/^\\s*Café/.test(x.textContent));b?.click();b?.click();})()`); await sleep(800); report['cashier/open-sale'] = dedupe(await ev(PROBE));
 let bad = 0; for (const [screen, f] of Object.entries(report)) { for (const x of f) { bad++; console.log(`${screen}\t${x.k}\t${x.s}\t${x.d}`); } }
 console.log(`viewport ${await ev('innerWidth')}px · zoom ${zoom} · ${bad} hallazgos`);
 if (out) writeFileSync(out, JSON.stringify(report, null, 1));

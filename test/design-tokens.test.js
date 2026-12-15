@@ -20,3 +20,11 @@ test('text pairs reach 4.5:1 and the accent control 3:1', () => {
   for (const [f, b] of text) assert.ok(ratio(t[f], t[b]) >= 4.5, `${f} on ${b}: ${ratio(t[f], t[b]).toFixed(2)}`);
   for (const [f, b] of [['papel', 'ac'], ['ac', 'bg'], ['infoln', 'infobg'], ['okln', 'okbg'], ['warnln', 'warnbg'], ['badln', 'badbg'], ['ctl', 'papel']]) assert.ok(ratio(t[f], t[b]) >= 3, `${f} on ${b}: ${ratio(t[f], t[b]).toFixed(2)}`);
 });
+
+test('state, input and disabled rules consume the border tokens (no leftover hex)', () => {
+  for (const f of ['cashier.html', 'pay.html']) {
+    const html = read(f);
+    for (const [cls, tok] of [['e-info', 'infoln'], ['e-ok', 'okln'], ['e-warn', 'warnln'], ['e-bad', 'badln']]) assert.match(html, new RegExp(`\\.${cls} \\{[^}]*border-color:var\\(--${tok}\\)`), `${f} .${cls}`);
+    assert.doesNotMatch(html.replace(/:root\s*\{[^}]*\}/, ''), /border[a-z-]*:[^;}]*#(7fcfae|e6c36b|e49a9d|b8b3ee|8c86a6)/, f);
+  }
+});
