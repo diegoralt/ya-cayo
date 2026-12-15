@@ -535,7 +535,7 @@ test('cashier.html: a call still waiting after 8 s raises the slow notice and cl
 test('cashier.html: the report shows its update time after a successful read', () => {
   const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
   const day = html.slice(html.indexOf('async function paintDay'), html.indexOf("$('actualizarCorte')"));
-  assert.match(day, /box\.append\(el\('div', 'Actualizado a las ' \+ new Date\(\)\.toLocaleTimeString\('es-MX'/);
+  assert.match(day, /\$\('reportUpdatedAt'\)\.textContent = 'Actualizado a las ' \+ new Date\(\)\.toLocaleTimeString\('es-MX'/); // next to the «Hoy» title (AU-07)
   assert.ok(day.indexOf('Actualizado a las') < day.indexOf('} catch'), 'only on success, never on the error path');
 });
 

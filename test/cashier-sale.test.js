@@ -451,7 +451,8 @@ test('cashier.html H5: «Confirmado hoy» is CoDi confirmed, and unverified mone
   const el = (tag) => ({ tag, children: [], dataset: {}, style: {}, attrs: {}, textContent: '', className: '', set innerHTML(_) { this.children = []; }, append(...c) { this.children.push(...c); }, setAttribute() {}, addEventListener() {}, scrollIntoView() {}, focus() {} });
   const els = {}, $ = (id) => (els[id] ??= el());
   const day = { codi: { cents: 3000, listCents: 3000, count: 1 }, cash: { cents: 2000, count: 1 }, transfer: { cents: 500, count: 1 }, top: [], exceptions: [] };
-  const fetch = async (url) => ({ ok: true, status: 200, json: async () => (url === '/api/day' ? day : url === '/api/catalog' ? { version: 0, chargeMode: 'live', items: [] } : url === '/api/orders' ? [] : {}) });
+  let failDay = false;
+  const fetch = async (url) => (failDay && url === '/api/day' ? { ok: false, status: 500, json: async () => ({}) } : { ok: true, status: 200, json: async () => (url === '/api/day' ? day : url === '/api/catalog' ? { version: 0, chargeMode: 'live', items: [] } : url === '/api/orders' ? [] : {}) });
   const ctx = vm.createContext({ AbortController, setTimeout, clearTimeout,
     ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window: {}, setTimeout, setInterval() {}, document: { getElementById: $, createElement: el, addEventListener() {} },
     sessionStorage: { getItem: (k) => (k === 'token' ? '1' : null), setItem() {}, removeItem() {} },
@@ -470,6 +471,11 @@ test('cashier.html H5: «Confirmado hoy» is CoDi confirmed, and unverified mone
   const [, big, line] = $('corteDatos').children;
   assert.equal(big.textContent, '$0.01');
   assert.match(line.textContent, /cobraron \$0\.01.*total de lista \$30\.00/);
+  // A failed refresh replaces the data, so the hour of the data it replaced goes too (AU-07).
+  assert.match($('reportUpdatedAt').textContent, /^Actualizado a las /);
+  failDay = true;
+  await vm.runInContext("tab = 'reports'; paintDay()", ctx);
+  assert.equal($('reportUpdatedAt').textContent, '');
 });
 
 for (const button of ["cobrar", "efectivo", "transferencia"]) {

@@ -69,10 +69,14 @@
   .doubts { border:1px solid var(--warnln); background:var(--warnbg); color:var(--warn); border-radius:8px; padding:8px; margin:6px 0; }
   .menu b { font-family:var(--mono); }
   #agtxt { margin-bottom:6px; } #agres { margin:8px 0; font-size:.92rem; } #agres ul { margin:4px 0; padding-left:18px; }
+  .voice-help summary { min-height:44px; display:flex; align-items:center; cursor:pointer; font-weight:600; }
+  #agregarProducto { white-space:normal; }
   .fp { display:grid; grid-template-columns:minmax(0,1fr) 6.5rem 44px; gap:6px; margin-bottom:6px; }
+  @media (max-width:320px) { #filasCatalogo .fp { grid-template-columns:minmax(0,1fr) 48px; } #filasCatalogo .fp > :first-child { grid-column:1 / -1; } } /* AU-09: name on its own line when the width is tight (200 % zoom) */
   .demo { display:flex; gap:8px; align-items:flex-start; font-size:.85rem; margin:6px 0 0; } .demo input { width:auto; margin-top:3px; }
   #red { margin:0; } #loginerr { margin-top:0; margin-bottom:10px; }
   body { padding-bottom:calc(64px + env(safe-area-inset-bottom)); } body.has-action-bar { padding-bottom:calc(132px + env(safe-area-inset-bottom)); }
+  html { scroll-padding-bottom:calc(72px + env(safe-area-inset-bottom)); } /* a focused field scrolls clear of the fixed tabs */
   #tabs { position:fixed; left:0; right:0; bottom:0; z-index:5; display:grid; grid-template-columns:repeat(3,1fr); background:#fff; border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom); }
   #tabs button { border:0; border-radius:0; min-height:56px; background:transparent; color:var(--mut); font-size:.95rem; }
   #tabs button[aria-current="page"] { color:var(--ac); box-shadow:inset 0 3px 0 var(--ac); }
@@ -225,25 +229,25 @@ header button:focus-visible, header a:focus-visible { outline:3px solid #fff; ou
 
   <section id="products" class="card ancho" hidden>
     <h2>Mis productos y precios</h2>
+    <p id="catalogOpenNotice" class="mut" style="font-size:1rem;margin:0 0 8px" hidden></p>
     <fieldset id="catalogFields" aria-label="Edición de productos" style="border:0;margin:0;padding:0;min-width:0;">
     <button type="button" id="micCatalogo" class="p" hidden style="margin-bottom:6px">🎙 Dictar cambios</button>
-    <p class="demo" id="ayudaVoz" hidden>Di, por ejemplo: «sube el café a 28 agrega té a 20 quita el jugo». Tu navegador procesa la voz y solo escucha mientras ves «Escuchando». Si la frase no es directa, la interpreta una IA (OpenRouter recibe lo dictado y tus precios).</p>
+    <details id="ayudaVoz" class="voice-help" hidden><summary>¿Cómo dictar?</summary><p class="demo">Di, por ejemplo: «sube el café a 28 agrega té a 20 quita el jugo». Tu navegador procesa la voz y solo escucha mientras ves «Escuchando». Si la frase no es directa, la interpreta una IA (OpenRouter recibe lo dictado y tus precios).</p></details>
     <input type="file" id="foto" accept="image/*" capture="environment" hidden>
     <button type="button" id="fotoBtn" hidden style="width:100%;margin-bottom:6px">📷 Foto del menú</button>
     <p class="demo" id="fotoAviso" hidden style="margin-bottom:6px">OpenRouter recibe la foto. Que no salgan personas ni datos personales.</p>
     <img id="fotoVista" alt="Tu foto del menú" hidden style="display:block;max-width:100%;max-height:40vh;margin:0 auto 6px">
     <div id="resumenCambios" class="mut" role="status" aria-live="polite"></div>
     <div id="filasCatalogo"></div>
-    <button type="button" id="agregarProducto" style="width:100%;margin-bottom:6px">＋ Agregar producto</button>
+    <button type="button" id="agregarProducto" style="width:100%;margin-bottom:6px">＋ Producto</button>
     </fieldset>
-    <p id="catalogOpenNotice" class="mut" style="font-size:1rem" hidden></p>
     <button type="button" id="guardarCatalogo" class="p">Guardar</button>
     <p class="demo">Nada cambia hasta guardar: con el botón, o por voz diciendo «guarda los cambios» después de escucharlos. Termina o vacía la cuenta abierta antes de guardar precios.</p>
     <div id="estadoCatalogo" class="mut" role="status" aria-live="polite"></div>
   </section>
 
   <section id="reports" class="card ancho" hidden>
-    <h2>Hoy</h2>
+    <h2>Hoy <span id="reportUpdatedAt" class="mut" style="font-weight:400;font-size:.85rem"></span></h2>
     <div id="corteDatos"></div>
     <button type="button" id="actualizarCorte" style="width:100%;margin-top:8px">Actualizar</button>
     <h2 style="margin-top:18px">Cobros CoDi recientes</h2>
@@ -1010,6 +1014,7 @@ async function paintDay() {
     const d = await api('/day');
     if (mine !== reportVersion || tab !== 'reports') return;
     box.innerHTML = '';
+    $('reportUpdatedAt').textContent = 'Actualizado a las ' + new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }); // A12/B04: a stale report is told apart from a fresh one; AU-07: next to the title
     const rows = [[d.codi.cents === d.codi.listCents ? 'CoDi · cobros confirmados' : 'CoDi · cobros confirmados (total de lista)', d.codi.listCents, false, d.codi.count], ['Efectivo · no verificado', d.cash.cents, true, d.cash.count], ['Transferencia · no verificada', d.transfer.cents, true, d.transfer.count]];
     const sum = rows.reduce((a, r) => a + r[1], 0), sure = d.codi.listCents;
     // In test mode the server confirmed one cent per sale, never the list total: say which is which.
@@ -1023,11 +1028,11 @@ async function paintDay() {
     if (d.top.length) {
       box.append(el('h2', 'Más vendidos'));
       const ul = el('ul'); for (const x of d.top) ul.append(el('li', `${x.qty} × ${catalog.find((i) => i.id === x.id)?.name ?? 'Producto retirado'}`)); box.append(ul);
-    } else box.append(el('h2', 'Más vendidos'), el('div', 'Aún no hay ventas con productos hoy.', 'mut')); // B14
+    }
     appendReportExceptions(box, d.exceptions);
-    if (!d.exceptions?.length) box.append(el('div', 'Sin incidencias de pago registradas.', 'mut')); // B15
-    box.append(el('div', 'Actualizado a las ' + new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }), 'mut')); // A12/B04: a stale report is told apart from a fresh one
-  } catch (e) { if (mine === reportVersion && tab === 'reports') box.textContent = e.message; }
+    const none = [!d.top.length && 'Aún no hay ventas con productos hoy.', !d.exceptions?.length && 'Sin incidencias de pago registradas.'].filter(Boolean); // B14/B15, AU-07: one block
+    if (none.length) box.append(el('div', none.join(' '), 'mut'));
+  } catch (e) { if (mine === reportVersion && tab === 'reports') { box.textContent = e.message; $('reportUpdatedAt').textContent = ''; } } // the hour goes with the data it described
 }
 $('actualizarCorte').onclick = paintDay;
 $('chargeManual').onclick = byHand(() => create('codi', true));
