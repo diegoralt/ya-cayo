@@ -132,6 +132,14 @@ class SignIn(unittest.TestCase):
         invite = pool["AdminCreateUserConfig"]["InviteMessageTemplate"]["EmailMessage"]
         self.assertIn("{username}", invite)
         self.assertIn("{####}", invite)
+        verification = pool["VerificationMessageTemplate"]["EmailMessage"]  # also the password recovery code: no {username} there
+        self.assertEqual(invite.count("{username}"), 1)
+        self.assertEqual(invite.count("{####}"), 1)
+        self.assertEqual(verification.count("{####}"), 1)
+        self.assertNotIn("{username}", verification)
+        for body in (invite, verification):
+            self.assertIn("#4538d6", body)  # direction B, inline styles only
+            self.assertNotIn("<style", body)
         self.t.has_resource_properties("AWS::Cognito::UserPoolDomain", {"ManagedLoginVersion": 2})
         self.t.has_resource_properties("AWS::Cognito::ManagedLoginBranding", {"ClientId": Match.any_value()})
 

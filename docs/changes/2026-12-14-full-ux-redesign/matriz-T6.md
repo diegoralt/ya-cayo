@@ -15,7 +15,7 @@
 | 5 | Render 426 px y 200 % (`visual-check.mjs`) | sin desbordes ni objetivos < 44 px | Sin desbordes ni objetivos pequeños. Quedan avisos de «wrap» que son deliberados: la etiqueta «Cobrar $60.00 con CoDi» ocupa dos líneas en una columna de 129 px, y «Efectivo»/«Transferencia» se estiran a la misma altura para pesar igual. Al 200 %: 2 avisos de «wrap» de CoDi | OK con esa declaración |
 | 6 | Recorrido conectado (`connected-flow.mjs`) | mismo titular y monto, pendiente y luego pagado | Igual que en `matriz-T4.md`: «$120.00», «Cafetería La Prueba», «Ya cayó tu pago» | OK en fixture |
 | 7 | Estados de dinero y doble toque | iguales | No se tocó su texto ni lógica; `cashier-sale`, `cashier-certainty` y `money-copy` en verde | OK |
-| 8 | `cdk diff` | solo código de la Lambda; el diff de plantillas de Cognito es ruido recurrente aprobado por Diego en T2–T5 | Pendiente | Pendiente |
+| 8 | `cdk diff` | solo código de la Lambda; el diff de plantillas de Cognito es ruido recurrente aprobado por Diego en T2–T5 | Desplegado; humo en verde | OK |
 
 **Prueba manual de Diego (pendiente):** con una cuenta armada, comprobar que los tres botones se ven iguales y que «Efectivo» y «Transferencia» siguen abriendo la hoja de confirmación solo si hay un QR vivo.
 **Reversa:** redesplegar `c89bbb1`.

@@ -13,6 +13,7 @@
 | T3 · Reportes y Productos | `753b22a` | `bc6a806` |
 | T4 · pagador | `45f64c2` | `753b22a` |
 | T5 · acceso, hoja de confirmación, textos | `c89bbb1` | `45f64c2` |
+| T6 · OB-06, tres métodos con el mismo peso | `ce974f1` | `c89bbb1` |
 
 ## Matriz esperado / observado por ID
 Estados: **Corregido** (con evidencia en la matriz citada), **Parcial**, **Aplazado** (con motivo), **Sin cambio** (nada que corregir) y **Sin evidencia** (no consta en ninguna matriz).
@@ -39,7 +40,7 @@ Estados: **Corregido** (con evidencia en la matriz citada), **Parcial**, **Aplaz
 | OB-02 | Pantalla alojada de Cognito más cercana al resto | Es infraestructura y exige aprobación de Diego | Aplazado | T5 |
 | OB-04 | Una acción principal por pestaña | Se atendió pestaña por pestaña (AU-02, AU-03, AU-07, AU-08). No hay una pasada que la compruebe como conjunto | Parcial | T2, T3 |
 | OB-05 | Textos sin jerga | Avisos de IA reescritos («Un servicio de IA (OpenRouter) recibe…»); el resto del microcopy no se revisó completo | Parcial | T5 |
-| OB-06 | CoDi, efectivo y transferencia con el mismo peso visual | Los tres en un grupo de la barra fija, mismo estilo y tamaño (129×57 px en el emulador); teclado, render y recorrido conectado comprobados; revisión previa y de Codex sin hallazgos. Falta `cdk diff`, deploy y tu prueba en el celular | Corregido en T6 (PR #63; `matriz-T6.md`), pendiente de merge y deploy | T6 |
+| OB-06 | CoDi, efectivo y transferencia con el mismo peso visual | Los tres en un grupo de la barra fija, mismo estilo y tamaño (129×57 px en el emulador); teclado, render y recorrido conectado comprobados; revisión previa y de Codex sin hallazgos. Falta tu prueba en el celular | Corregido en T6 (PR #63; `matriz-T6.md`); en producción (humo en verde) | T6 |
 | OB-08 | Paleta acorde a cualquier negocio | Paleta A «pizarra» elegida el 14-dic; `design-tokens.test.js` en verde | Corregido | T1 |
 | OB-09 | Estados de carga y transiciones | No se hicieron | Aplazado | T5 |
 | BL-xx | Backlog del 11-dic | Desglosado por ID debajo de esta tabla | Ver abajo | — |
@@ -76,4 +77,4 @@ Locales, ignoradas por git (`.git/info/exclude`) y no subidas, como exige el rep
 - **Congelación:** sin despliegues después del 15-dic 18:00; último despliegue verificado antes de las 16:00.
 
 ## Aceptación de Diego
-Pendiente: la resolución de los IDs del backlog sin reevaluar (H6 sigue abierto hasta entonces), su prueba manual en el celular (T1–T5) y su visto bueno sobre los estados «Parcial», «Aplazado» y «Sin evidencia» de arriba, y la tanda T6.
+Pendiente: la resolución de los IDs del backlog sin reevaluar (H6 sigue abierto hasta entonces), su prueba manual en el celular (T1–T5) y su visto bueno sobre los estados «Parcial», «Aplazado» y «Sin evidencia» de arriba, y la tanda T6 (ya desplegada) y la T7 de dirección visual B (`../2026-12-14-visual-b-fintech/`).

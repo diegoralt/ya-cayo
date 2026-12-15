@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="theme-color" content="#1b2733">
+<meta name="theme-color" content="#1e1b4b">
 <title>Ya Cayó · caja</title>
-<style>:root { --tinta:#1b2733; --fg:#1b2733; --mut:#51606e; --bg:#eaeef2; --line:#cfd8e0; --papel:#fff; --ac:#2b5f8e; --acd:#1f4468; --ok:#0b7a52; --okbg:#e0f5ec; --warn:#8a5a00; --warnbg:#fff1d0; --bad:#a1262b; --badbg:#fde8e8; --info:#2b5f8e; --infobg:#e3edf6; --mono:ui-monospace,'SF Mono',Menlo,Consolas,monospace; --red:ui-rounded,'SF Pro Rounded',system-ui,-apple-system,sans-serif; --acbg:#eef3f8; --ctl:#6b7885; --infoln:#5f87ab; --okln:#3e9877; --warnln:#a88136; --badln:#c26c6f; }
+<style>:root { --tinta:#1e1b4b; --fg:#1e1b4b; --mut:#545a7a; --bg:#f4f5fb; --line:#dcdff0; --papel:#fff; --ac:#4538d6; --acd:#3328a8; --ok:#0b7a52; --okbg:#e0f5ec; --warn:#8a5a00; --warnbg:#fff1d0; --bad:#a1262b; --badbg:#fde8e8; --info:#3b30c4; --infobg:#ecebfb; --mono:ui-monospace,'SF Mono',Menlo,Consolas,monospace; --red:Manrope,ui-rounded,'SF Pro Rounded',system-ui,-apple-system,sans-serif; --acbg:#f0effc; --ctl:#6b6f8f; --infoln:#6f66e0; --okln:#3e9877; --warnln:#a88136; --badln:#c26c6f; }
   * { box-sizing:border-box; }
   [hidden] { display:none !important; }
   body { margin:0; font:16px/1.45 system-ui,-apple-system,sans-serif; color:var(--fg); background:var(--bg); }
@@ -144,6 +144,17 @@ header button:focus-visible, header a:focus-visible { outline:3px solid #fff; ou
 .ticket-line { display:grid; grid-template-columns:minmax(0,1fr) 48px; gap:8px; align-items:center; margin-bottom:8px; } .ticket-line button { width:48px; height:48px; padding:0; } /* R03: ticket subtract buttons, 48x48 on their own rows */
 #agres ul { list-style:none; padding-left:0; }
 #action-bar:has(#cobrar:not([hidden])) #mic { flex:1 0 100%; background:#fff; color:var(--tinta); border:1.5px solid var(--tinta); box-shadow:none; width:auto; flex:0 0 auto; } /* R04: Hablar is secondary while Cobrar is available */
+
+  /* T7 · direction B (fintech): indigo hero card for the total, rounder cards. No new font file (CSP): Manrope if installed, else the system rounded face. */
+  body { font-family:var(--red); } .card { border-radius:16px; border-color:var(--line); box-shadow:0 1px 2px rgba(30,27,75,.06); }
+  .total, .cab { background:var(--ac); color:#fff; border-radius:16px; padding:14px 16px; } .total { margin:8px 0; }
+  .ticket::after { display:none; }
+  .cab { margin:-2px -2px 12px; } .cab .mut { color:#e6e4fb; } .cab button { background:transparent; color:#fff; border-color:#ffffff99; }
+  /* T7 · tiles: same size, an icon over the label. The icon is a ::before mask, so paintAction()'s textContent never removes it. */
+  #payMethods button { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; min-height:64px; border-radius:14px; border-color:var(--line); background:var(--acbg); }
+  #payMethods button::before { content:""; width:24px; height:24px; background:var(--ac); -webkit-mask:var(--ic) center/contain no-repeat; mask:var(--ic) center/contain no-repeat; }
+  #payMethods button:disabled::before { background:var(--ctl); }
+  #cobrar { --ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='3' width='7' height='7'/%3E%3Crect x='14' y='3' width='7' height='7'/%3E%3Crect x='3' y='14' width='7' height='7'/%3E%3Cpath d='M14 14h3v3m4 0v4h-4m-3-1v-3'/%3E%3C/svg%3E"); } #efectivo { --ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2' y='6' width='20' height='12' rx='2'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E"); } #transferencia { --ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8h14m-4-4 4 4-4 4M20 16H6m4-4-4 4 4 4'/%3E%3C/svg%3E"); }
 </style>
 </head>
 <body>
