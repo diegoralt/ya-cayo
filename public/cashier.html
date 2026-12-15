@@ -69,6 +69,7 @@
   .doubts { border:1px solid var(--warnln); background:var(--warnbg); color:var(--warn); border-radius:8px; padding:8px; margin:6px 0; }
   .menu b { font-family:var(--mono); }
   #agtxt { margin-bottom:6px; } #agres { margin:8px 0; font-size:.92rem; } #agres ul { margin:4px 0; padding-left:18px; }
+  html:has(#products:not([hidden])) { scroll-padding-bottom:12rem; } /* focus scrolls clear of the sticky Guardar bar and the tabs */
   #guardarBox { position:sticky; bottom:calc(56px + env(safe-area-inset-bottom)); z-index:4; background:#fff; padding:8px 0; border-top:1px solid var(--line); } /* AU-08: Guardar and the reason it is blocked stay in view over a long list */
   .otra-ayuda summary { min-height:44px; display:flex; align-items:center; cursor:pointer; font-weight:600; }
   #agregarProducto { white-space:normal; }
@@ -1034,7 +1035,7 @@ async function paintDay() {
     appendReportExceptions(box, d.exceptions);
     const none = [!d.top.length && 'Aún no hay ventas con productos hoy.', !d.exceptions?.length && 'Sin incidencias de pago registradas.'].filter(Boolean); // B14/B15, AU-07: one block
     if (none.length) box.append(el('div', none.join(' '), 'mut'));
-  } catch (e) { if (mine === reportVersion && tab === 'reports') box.textContent = e.message; }
+  } catch (e) { if (mine === reportVersion && tab === 'reports') { box.textContent = e.message; $('corteHora').textContent = ''; } } // the hour goes with the data it described
 }
 $('actualizarCorte').onclick = paintDay;
 $('chargeManual').onclick = byHand(() => create('codi', true));

@@ -12,6 +12,7 @@
 | 3 | Render 390 px (`visual-check.mjs`) | sin hallazgos nuevos | Solo AU-12 (pagador, T4) | Sin nuevos |
 | 4 | Zoom 200 % | AU-09 cerrado | Ya no aparecen el `input` de 23×48 ni «＋ Agregar producto» partido; queda solo AU-12 | OK |
 | 5 | Estados de dinero | iguales | No se tocó su texto ni su lógica | OK |
+| 5b | Revisión previa de Codex (P2×2) | foco no queda bajo «Guardar»; la hora no sobrevive a un error | Se agregó `scroll-padding-bottom` mientras Productos está abierto: con 15 filas (51 controles) y `focus()` en el emulador, 0 quedan cubiertos por la barra. La hora se borra cuando un error sustituye los datos (prueba de éxito seguido de error en `cashier-sale.test.js`) | OK; Tab real con teclado físico queda en T5 |
 | 6 | `cdk diff` | solo código de la Lambda | Pendiente | Pendiente |
 
 **Prueba manual de Diego (pendiente):** en Productos, con varios productos, comprobar que «Guardar» queda a la vista, que con una cuenta abierta se ve el motivo junto al botón y que «¿Cómo dictar?» se abre; en Reportes, que la hora aparece junto a «Hoy».
