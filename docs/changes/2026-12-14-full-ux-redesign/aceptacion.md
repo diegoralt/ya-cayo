@@ -52,7 +52,8 @@ Fuente: sección B («después de la entrega o solo si sobra tiempo», prioridad
 | A08 / B22 (estados de carga) | Aplazado | Es OB-09; no se hizo. Riesgo: transiciones secas, sin cambiar cuándo se habilita cada acción |
 | A12 / B04 (hora del reporte) | Corregido | Hora de actualización en el reporte (H3b) y junto a «Hoy» (T3, AU-07) |
 | A15, A16, A17 (foco), B17 / UX V07 (foco y nombre accesible) | Parcial | AU-11 y la pasada de teclado de T5 cubren el foco visible y la alcanzabilidad; no se comprobó cada ID ni los nombres accesibles con lector de pantalla |
-| B02, B03, B08, B16, B18, B19, B20, A21, A23, A24, UX V05 | Sin reevaluar | Sin evidencia en las matrices T1–T5. Antes de cerrar H6, Diego decide: aplazar con el riesgo de la síntesis (MEDIO) o abrir una tanda pequeña |
+| B02, B03, B08, B16, B18, B19, B20, A04, A05, A07, A21, A23, A24, UX V05, UX V09 / VIS V09, UX V10, VIS V08 | Sin reevaluar | Sin evidencia en las matrices T1–T5. Antes de cerrar H6, Diego decide: aplazar con el riesgo de la síntesis (MEDIO) o abrir una tanda pequeña |
+| C07, C14, C15, C17, C18, C19 (tienda y 404 con página) | Sin reevaluar | WooCommerce y su tema no se verificaron (la síntesis del 11-dic los marca «no verificado»); riesgo solo si se muestra esa vía en el video |
 
 ## Verificaciones transversales
 - **Pruebas:** `sh ~/.claude/bin/verify` en verde en cada tanda.
@@ -65,7 +66,7 @@ Fuente: sección B («después de la entrega o solo si sobra tiempo», prioridad
 Locales, ignoradas por git (`.git/info/exclude`) y no subidas, como exige el repo público.
 - **Antes (`capturas/antes/`):** 45 imágenes a 360/390/430 px sobre `1c17887`; lista con SHA en `capturas/antes/MANIFEST.txt`.
 - **Recorrido conectado (`capturas/flow/`, en la raíz del repo; la escribe `test-support/connected-flow.mjs`):** cuatro imágenes locales con SHA-256 (12 primeros caracteres): `1-caja-cobro.png` 570b07beac7f, `2-pagador-pendiente.png` 4fdd659a5030, `3-pagador-pagado.png` cb4543d46603, `4-caja-pagado.png` c7255027e07a. Acreditan el recorrido caja → pagador pendiente → pagado → caja en el fixture (`matriz-T4.md` fila 5). Su fecha de archivo es el 14-dic 20:47, la hora de la corrida de T4 (la matriz T4 se editó a las 20:50), **antes de T5**: no se ligan al SHA entregado (`c89bbb1`) y no cubren la hoja de confirmación ni el acceso.
-- **Pendiente:** capturas «después» del resto de superficies y estados (Cobrar con cuenta armada, Reportes, Productos, pagador en cada estado, hoja de confirmación, acceso). Si Diego las quiere como evidencia gráfica, se regeneran con `node test-support/visual-check.mjs` y `node test-support/connected-flow.mjs`. Se mantienen locales.
+- **Pendiente:** capturas «después» del resto de superficies y estados (Cobrar con cuenta armada, Reportes, Productos, pagador en cada estado, hoja de confirmación, acceso). Requisito de H6 (`intent.md`: antes y después). **El procedimiento aún no existe:** `visual-check.mjs` solo imprime mediciones y `connected-flow.mjs` guarda únicamente las cuatro imágenes del recorrido. Falta un guion de captura por superficie y estado, con su manifiesto SHA; hasta entonces H6 sigue abierto en este punto. Se mantienen locales.
 
 ## Riesgo residual
 - **Diff de Cognito recurrente:** `cdk diff` muestra en cada corrida las plantillas de correo del pool con «?» frente a acentos. El pool vivo no cambia (modificado por última vez el 11-dic) y CloudFormation conserva el «?». Diego lo aprobó en T2, T3, T4 y T5. Efecto posible: los correos de invitación o de código pueden llegar con «?» donde van acentos. No se ha enviado ninguno para comprobarlo. Si en una tanda futura el diff muestra otra cosa en Cognito, se detiene y se consulta.
