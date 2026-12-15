@@ -12,7 +12,7 @@ for (const [name, html] of Object.entries(pages)) {
   test(`${name}: ⓘ blocks exist, are labelled and hold no money or simulation notice`, () => {
     assert.ok(blocks.length > 0);
     for (const b of blocks) {
-      assert.match(b, /<summary aria-label="[^"]+">ⓘ<\/summary>/, 'icon-only summary needs aria-label');
+      assert.match(b, /<summary (class="tag" )?aria-label="[^"]+">ⓘ[^<]*<\/summary>/, 'ⓘ summary needs aria-label');
       assert.doesNotMatch(b, MONEY, b.slice(0, 80));
     }
   });

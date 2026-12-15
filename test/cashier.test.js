@@ -29,7 +29,7 @@ test('cashier.html: no menu, prices or amount math in the browser; it sends line
 test('cashier.html: label from the server notice, OpenRouter warning, version token, text-only rendering', () => {
   const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
   assert.match(html, /notice = p\.notice/);
-  assert.match(html, /OpenRouter\) recibe el texto/);
+  assert.match(html, /Una IA \(OpenRouter\) recibe lo que escribes/);
   assert.match(html, /mine !== ver/);
   assert.match(html, /edit\(\); qty\[i\.id\]/); // editing a line invalidates the pending proposal
   assert.doesNotMatch(html, /innerHTML\s*=\s*[^'\s]|insertAdjacentHTML|outerHTML/); // only `innerHTML = ''` (clearing) is allowed

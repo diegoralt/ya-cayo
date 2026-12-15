@@ -579,10 +579,10 @@ test('QR retry resumes after an uncertain polling response', async () => {
 
 test('payment inbox opens by itself when a payment needs review, and counts what is pending', async () => {
   const quiet = await cashierPage({ orders: [orderFixture(1, { status: 'paid' })] });
-  assert.equal(quiet.$('inboxSummary').textContent, 'Pagos e incidencias · 1'); // nothing to review: no «por revisar», and it is not forced open
+  assert.equal(quiet.$('inboxSummary').textContent, 'Pagos · 1'); // nothing to review: no «por revisar», and it is not forced open
   assert.notEqual(quiet.$('inboxBox').open, true);
   const view = await cashierPage({ orders: [orderFixture(1, { status: 'paid' }), orderFixture(2, { invalid: true }), orderFixture(3, { status: 'paid', duplicate: true })] });
-  assert.equal(view.$('inboxSummary').textContent, 'Pagos e incidencias · 3 · 2 por revisar');
+  assert.equal(view.$('inboxSummary').textContent, 'Pagos · 3 · 2 por revisar');
   assert.equal(view.$('inboxBox').open, true); // an incident is never left behind a closed summary
 });
 
