@@ -42,7 +42,17 @@ Estados: **Corregido** (con evidencia en la matriz citada), **Parcial**, **Aplaz
 | OB-06 | CoDi, efectivo y transferencia con el mismo peso visual | **Ninguna matriz lo registra.** «Cobrar con CoDi» sigue siendo el botón de acento (`class="p"`, `public/cashier.html:271`) | Sin evidencia | — |
 | OB-08 | Paleta acorde a cualquier negocio | Paleta A «pizarra» elegida el 14-dic; `design-tokens.test.js` en verde | Corregido | T1 |
 | OB-09 | Estados de carga y transiciones | No se hicieron | Aplazado | T5 |
-| BL-xx | Reevaluar el backlog del 11-dic en cada tanda | No hay reevaluación por ID en las matrices | Sin evidencia | — |
+| BL-xx | Backlog del 11-dic | Desglosado por ID debajo de esta tabla | Ver abajo | — |
+
+### Backlog del 11-dic por ID
+Fuente: sección B («después de la entrega o solo si sobra tiempo», prioridad MEDIO) de `docs/changes/2026-12-11-visual-design-review/synthesis.md`. Ninguna tanda del rediseño reevaluó estos IDs uno por uno; el estado dice solo lo que consta en las matrices. Todos esperan decisión de Diego.
+
+| ID | Estado | Motivo y riesgo residual |
+|---|---|---|
+| A08 / B22 (estados de carga) | Aplazado | Es OB-09; no se hizo. Riesgo: transiciones secas, sin cambiar cuándo se habilita cada acción |
+| A12 / B04 (hora del reporte) | Corregido | Hora de actualización en el reporte (H3b) y junto a «Hoy» (T3, AU-07) |
+| A15, A16, A17 (foco), B17 / UX V07 (foco y nombre accesible) | Parcial | AU-11 y la pasada de teclado de T5 cubren el foco visible y la alcanzabilidad; no se comprobó cada ID ni los nombres accesibles con lector de pantalla |
+| B02, B03, B08, B16, B18, B19, B20, A21, A23, A24, UX V05 | Sin reevaluar | Sin evidencia en las matrices T1–T5. Antes de cerrar H6, Diego decide: aplazar con el riesgo de la síntesis (MEDIO) o abrir una tanda pequeña |
 
 ## Verificaciones transversales
 - **Pruebas:** `sh ~/.claude/bin/verify` en verde en cada tanda.
@@ -54,7 +64,8 @@ Estados: **Corregido** (con evidencia en la matriz citada), **Parcial**, **Aplaz
 ## Manifiesto de capturas
 Locales, ignoradas por git (`.git/info/exclude`) y no subidas, como exige el repo público.
 - **Antes (`capturas/antes/`):** 45 imágenes a 360/390/430 px sobre `1c17887`; lista con SHA en `capturas/antes/MANIFEST.txt`.
-- **Después:** **no se conservan.** Las matrices T2 y T4 citan `capturas/flow/`, pero esa carpeta no existe. Lo observado «después» consta en el texto de las matrices, no en imágenes. Antes de la entrega, si se quiere evidencia gráfica, hay que regenerarla con `node test-support/visual-check.mjs` y `node test-support/connected-flow.mjs`.
+- **Recorrido conectado (`capturas/flow/`, en la raíz del repo; la escribe `test-support/connected-flow.mjs`):** cuatro imágenes locales con SHA-256 (12 primeros caracteres): `1-caja-cobro.png` 570b07beac7f, `2-pagador-pendiente.png` 4fdd659a5030, `3-pagador-pagado.png` cb4543d46603, `4-caja-pagado.png` c7255027e07a. Acreditan el recorrido caja → pagador pendiente → pagado → caja en el fixture (`matriz-T4.md` fila 5). Su fecha de archivo es el 14-dic 20:47, la hora de la corrida de T4 (la matriz T4 se editó a las 20:50), **antes de T5**: no se ligan al SHA entregado (`c89bbb1`) y no cubren la hoja de confirmación ni el acceso.
+- **Pendiente:** capturas «después» del resto de superficies y estados (Cobrar con cuenta armada, Reportes, Productos, pagador en cada estado, hoja de confirmación, acceso). Si Diego las quiere como evidencia gráfica, se regeneran con `node test-support/visual-check.mjs` y `node test-support/connected-flow.mjs`. Se mantienen locales.
 
 ## Riesgo residual
 - **Diff de Cognito recurrente:** `cdk diff` muestra en cada corrida las plantillas de correo del pool con «?» frente a acentos. El pool vivo no cambia (modificado por última vez el 11-dic) y CloudFormation conserva el «?». Diego lo aprobó en T2, T3, T4 y T5. Efecto posible: los correos de invitación o de código pueden llegar con «?» donde van acentos. No se ha enviado ninguno para comprobarlo. Si en una tanda futura el diff muestra otra cosa en Cognito, se detiene y se consulta.
@@ -64,4 +75,4 @@ Locales, ignoradas por git (`.git/info/exclude`) y no subidas, como exige el rep
 - **Congelación:** sin despliegues después del 15-dic 18:00; último despliegue verificado antes de las 16:00.
 
 ## Aceptación de Diego
-Pendiente: su prueba manual en el celular (T1–T5) y su visto bueno sobre los estados «Parcial», «Aplazado» y «Sin evidencia» de arriba.
+Pendiente: la resolución de los IDs del backlog sin reevaluar (H6 sigue abierto hasta entonces), su prueba manual en el celular (T1–T5) y su visto bueno sobre los estados «Parcial», «Aplazado» y «Sin evidencia» de arriba.
