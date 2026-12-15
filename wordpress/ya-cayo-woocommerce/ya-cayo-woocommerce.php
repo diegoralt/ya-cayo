@@ -289,6 +289,22 @@ add_action('admin_post_yacayo_sync', function () {
 	exit;
 });
 
+// Checkout and «pedido recibido» with the app's look (assets/checkout.css), only while this gateway is enabled.
+function yacayo_styled_page() {
+	return function_exists('is_checkout') && is_checkout() && (yacayo_settings()['enabled'] ?? '') === 'yes';
+}
+add_filter('body_class', function ($classes) {
+	if (yacayo_styled_page()) {
+		$classes[] = 'yacayo-checkout';
+	}
+	return $classes;
+});
+add_action('wp_enqueue_scripts', function () {
+	if (yacayo_styled_page()) {
+		wp_enqueue_style('yacayo-checkout', plugins_url('assets/checkout.css', __FILE__), array(), (string) filemtime(__DIR__ . '/assets/checkout.css'));
+	}
+}, 100);
+
 // Thank-you page: confirms server-side on every load; while pending, links the QR page and refreshes itself.
 add_action('woocommerce_thankyou_yacayo', 'yacayo_thankyou');
 function yacayo_thankyou($order_id) {

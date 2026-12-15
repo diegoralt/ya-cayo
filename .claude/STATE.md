@@ -3,7 +3,9 @@
 > Punto de retomada corto; se sobrescribe, no se acumula. El historial vive en `docs/changes/` y en git.
 
 ## Siguiente acción
-**Siguiente: cerrar H4–H5 de `docs/changes/2026-12-15-store-orders-and-catalog-sync/`** (pedidos de la tienda en la caja y sincronización del catálogo). Merge, `cdk diff` y `cdk deploy` solo con aprobación de Diego; ningún deploy después de las 18:00 del 15-dic. Sin candidato limpio a tiempo, producción se queda como está. Falta probar «Sincronizar productos» en un WordPress real (solo tiene stubs).
+**Siguiente: que Diego vea las capturas de los estilos del checkout** (rama `feat/checkout-look-and-feel`, solo plugin, sin deploy) y decida si se abre el PR con revisión de Codex. Ningún deploy después de las 18:00 del 15-dic. Para el video: la tienda no cobra más de $50 (`CAP_CENTS`) y el checkout debe ser el clásico.
+
+**Decisión abierta:** mensaje claro en la tienda cuando el pedido pasa de $50 (hoy sale un error genérico; es cambio de `backend/` con deploy).
 
 **Entrega: 15-dic-2026 23:59** (portal pey.build). Pendiente de Diego, a mano: voz real con micrófono, VoiceOver/TalkBack, pago real de $0.01 desde el celular del pagador, crear el usuario del jurado (`scripts/merchant.py`; correo y contraseña, no PIN, en `docs/entrega/*.local.md`), revisar `descripcion.md` e `instrucciones.md` y pasarlos a los `*.local.md`, video (13–14 dic, rotular lo simulado) y entrega.
 
