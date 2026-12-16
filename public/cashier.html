@@ -276,7 +276,7 @@ header button:focus-visible, header a:focus-visible { outline:3px solid #fff; ou
     </div>
   </section>
 
-  <details class="info" id="aiNotice" hidden><summary class="tag" aria-label="Privacidad: cómo se procesa lo que escribes, dictas y fotografías">ⓘ Privacidad</summary><p class="demo">Un servicio externo de inteligencia artificial recibe lo que escribes, lo que dictas y las fotos del menú; tu navegador convierte la voz en texto con otro servicio externo. No pongas datos personales.</p></details>
+  <details class="info" id="aiNotice" hidden><summary class="tag" aria-label="Privacidad: cómo se procesan tus datos">ⓘ Privacidad</summary><p class="demo"><span id="aiText" hidden>Un servicio externo de inteligencia artificial recibe lo que escribes, lo que dictas y las fotos del menú. </span><span id="voiceText" hidden>Tu navegador convierte la voz en texto con un servicio externo. </span>No pongas datos personales.</p></details>
 </main>
 <div id="action-bar" hidden>
   <div id="saleNotice" role="status" aria-live="polite" hidden></div>
@@ -1225,7 +1225,7 @@ async function loadCatalog() {
   if (catalogVersion !== null && c.version !== catalogVersion && Object.values(qty).some((n) => n > 0)) { blocked = true; doubts = ['Cambiaron los productos o precios: revisa el total.']; }
   catalog = c.items; catalogVersion = c.version; chargeMode = c.chargeMode; agentInfo = c.agent ?? { ai: false };
   $('businessName').textContent = typeof c.holder === 'string' ? c.holder : ''; $('businessName').hidden = !$('businessName').textContent; // A07: whose box this is, as the payer sees it
-  $('fotoBtn').hidden = !agentInfo.ai; if (agentInfo.ai) $('aiNotice').hidden = false;
+  $('fotoBtn').hidden = $('aiText').hidden = !agentInfo.ai; if (agentInfo.ai) $('aiNotice').hidden = false;
   paintAgent();
 }
 const ticketLines = () => catalog.filter((i) => qty[i.id] > 0).map((i) => ({ id: i.id, qty: qty[i.id] }));
@@ -1770,7 +1770,7 @@ async function voiceFlow() {
   const ready=await create(cm); if(cancelled)return; await end(creationAnnouncement(ready,cm));
 }
 if (SR && 'speechSynthesis' in window) {
-  $('mic').hidden = false; $('aiNotice').hidden = false; paintAction();
+  $('mic').hidden = false; $('aiNotice').hidden = $('voiceText').hidden = false; paintAction();
   $('mic').onclick = async () => {
     if (flowOn) return stopVoice(); if (catSaving || catStale) return;
     flowOn = true; cancelled = false; $('mic').setAttribute('aria-pressed', 'true'); $('mic').textContent = '⏹ Detener';
