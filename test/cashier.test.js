@@ -165,7 +165,7 @@ test('cashier.html: a phrase that takes out and adds applies every part or none 
   };
   const ctx = vm.createContext({ AbortController, setTimeout, clearTimeout, creating: false, $, api, parseIntent, splitEdits, catalogLoaded: true, catalog: [{ id: 'cafe', name: 'Café' }, { id: 'pan', name: 'Pan' }], paintAgent() {} });
   const run = (src) => vm.runInContext(src, ctx);
-  run('let qty, ver = 0, proposed = false, notice;' + cut('let doubts = [], blocked', 'function paintAgent') + cut('async function proposeText', "$('agbtn').onclick"));
+  run('let qty, ver = 0, proposed = false, notice;' + cut('let doubts = [], blocked', 'function paintAgent') + cut('async function proposeText', 'const submitText'));
   const say = async (answer) => { second = answer; await run('qty = { cafe: 2, pan: 1 }; pending = null; proposeText("quita un café y agrega un pan")'); run('gate()'); return run('JSON.stringify(qty)'); };
   assert.equal(await say('ok'), '{"cafe":1,"pan":2}');
   assert.equal($('cobrar').disabled, false);

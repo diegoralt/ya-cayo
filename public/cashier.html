@@ -101,7 +101,6 @@
   .otra .sec { margin-top:8px; }
   .waiting-charges { display:flex; gap:8px; overflow-x:auto; margin:-4px 0 12px; padding-bottom:2px; } .waiting-charges b { font-family:var(--mono); font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .waiting-charges button { flex:0 0 auto; max-width:min(78vw,18rem); display:grid; grid-template-columns:minmax(0,1fr); text-align:left; line-height:1.2; border-color:var(--info); background:var(--infobg); } .waiting-charges button[aria-pressed="true"] { box-shadow:inset 0 0 0 2px var(--info); } .waiting-charges small { color:var(--mut); font-weight:600; }
-  #agbtn { width:100%; margin-top:6px; }
   #action-bar { position:fixed; left:0; right:0; bottom:calc(56px + env(safe-area-inset-bottom)); z-index:5; display:flex; gap:8px; padding:8px 12px; background:#fff; border-top:1px solid var(--line); box-shadow:0 -4px 12px rgba(27,39,51,.08); }
   #action-bar button { margin:0; width:auto; flex:0 0 auto; } #action-bar:has(#cobrar[hidden]) #mic { flex:1; }
   #payMethods { flex:1 0 100%; display:grid; grid-template-columns:repeat(auto-fit,minmax(6rem,1fr)); gap:8px; } #payMethods:has(#cobrar[hidden]) { display:none; } #payMethods button { width:100%; min-height:48px; line-height:1.2; padding:8px 6px; } #payMethods p { grid-column:1 / -1; margin:0; font-size:.8rem; }
@@ -227,9 +226,8 @@ header button:focus-visible, header a:focus-visible { outline:3px solid #fff; ou
     <fieldset id="saleFields" aria-label="Cuenta de la venta" style="border:0;margin:0;padding:0;min-width:0;">
     <section class="ag" id="agente">
       <div class="aghead">¿Qué vas a cobrar? <span class="rotulo" id="agrot" hidden>Editado</span></div>
-      <input id="agtxt" autocomplete="off" placeholder="O escribe: dos cafés y un pan…" aria-label="Qué hay que cobrar">
+      <input id="agtxt" enterkeyhint="send" autocomplete="off" placeholder="O escribe: dos cafés y un pan…" aria-label="Qué hay que cobrar">
       <details class="info" id="aiNotice" hidden><summary class="tag" aria-label="Privacidad: cómo se procesa lo que escribes">ⓘ Privacidad</summary><p class="demo">Un servicio externo de inteligencia artificial recibe lo que escribes. No pongas datos personales.</p></details>
-      <button type="button" id="agbtn">Agregar</button>
       <div id="agentStatus" class="mut" role="status" aria-live="polite"></div>
       <div class="menu" id="menu" aria-label="Menú"></div>
       <button type="button" id="menuMore" hidden>Mostrar más</button>
@@ -1623,9 +1621,9 @@ $('guardarCatalogo').onclick = () => {
 async function proposeText(text) {
   if (creating) return;
   if (catSaving || catStale) return null; // the catalog is being saved, or its new list not read yet: no order meanwhile
-  const b = $('agbtn'), mine = ++ver; // any later edit bumps ver: this response then no longer applies
+  const b = $('agtxt'), mine = ++ver; // any later edit bumps ver: this response then no longer applies
   const parts = splitEdits(text);
-  b.disabled = true; $('err').textContent = ''; $('agentStatus').textContent = 'Pensando…';
+  b.readOnly = true; $('err').textContent = ''; $('agentStatus').textContent = 'Pensando…';
   try {
     const nameOf = (id, n) => { const i = catalog.find((x) => x.id === id); return i ? ((n > 1 && i.plural) || i.name).toLowerCase() : 'producto'; };
     let p = { lines: [] }, m = { next: qty };
@@ -1639,13 +1637,14 @@ async function proposeText(text) {
     }
     pending = m.pending ?? null; if (m.next) { qty = m.next; proposed = true; $('agtxt').value = ''; } // added once: the phrase must not be added again
     $('agentStatus').textContent = ''; paintAgent(); return p;
-  } catch (e) { $('agentStatus').textContent = ''; $('err').textContent = e.message; return null; } finally { b.disabled = false; }
+  } catch (e) { $('agentStatus').textContent = ''; $('err').textContent = e.message; return null; } finally { b.readOnly = false; }
 }
-$('agbtn').onclick = async () => {
-  if (!$('agtxt').value.trim()) { $('agentStatus').textContent = 'Escribe lo que vendes, por ejemplo: dos cafés y un pan.'; $('agtxt').focus(); return; } // B21: an empty Agregar answers
+const submitText = async () => {
+  if ($('agtxt').readOnly) return; // Enter pressed again while it thinks: one order, added once
+  if (!$('agtxt').value.trim()) { $('agentStatus').textContent = 'Escribe lo que vendes, por ejemplo: dos cafés y un pan.'; $('agtxt').focus(); return; } // B21: an empty Enter answers
   await proposeText($('agtxt').value);
 };
-$('agtxt').onkeydown = (e) => { if (e.key === 'Enter') $('agbtn').click(); };
+$('agtxt').onkeydown = (e) => (e.key === 'Enter' ? submitText() : undefined);
 // Voice capture and charge (H7). Text only reaches the server; audio never does. The cashier confirms the charge by speaking, only right
 // after the voice read the list total, within 15 s, with an explicit phrase; editing the ticket (ver) or any other phrase cancels.
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;

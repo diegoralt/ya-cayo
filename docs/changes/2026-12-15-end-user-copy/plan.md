@@ -28,3 +28,5 @@ Actualizar `test/cashier-h2.test.js:21-24`, `test/cashier.test.js:32`, `test/mon
 ## Entrega
 Revisión previa de Codex → PR → merge con aprobación → `cdk diff` / `cdk deploy` con aprobación →
 `sh scripts/py-test.sh --smoke https://pey.drkingsia.com`. Reversa: redesplegar el commit anterior.
+
+- 2026-12-15: Diego pidió además quitar el botón «Agregar» de Cobrar; el texto escrito se envía con Enter.

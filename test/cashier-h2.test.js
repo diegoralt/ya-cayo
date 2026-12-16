@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as voice from '../public/voice.js';
 
-// Plan visual-design-review H2: test-mode amounts, tab titles and an empty «Agregar», over the page's whole script.
+// Plan visual-design-review H2: test-mode amounts, tab titles and an empty Enter, over the page's whole script.
 const boot = async (chargeMode, orders = []) => {
   const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
   const code = html.split('<script type="module">')[1].split('</script>')[0].replace(/^import .*$/m, '');
@@ -35,12 +35,12 @@ test('cashier.html H2: in live mode the CTA and the total keep the list amount',
   assert.equal($('agres').children.find((c) => c.className === 'total').textContent, '$60.00');
 });
 
-test('cashier.html H2: each tab sets its own title, and an empty «Agregar» answers and focuses the box', async () => {
+test('cashier.html H2: each tab sets its own title, and an empty Enter answers and focuses the box', async () => {
   const { $, doc } = await boot('live');
   $('t-reports').onclick(); assert.equal(doc.title, 'Ya Cayó · Reportes');
   $('t-products').onclick(); assert.equal(doc.title, 'Ya Cayó · Productos');
   $('t-checkout').onclick(); assert.equal(doc.title, 'Ya Cayó · Cobrar');
-  $('agtxt').value = '  '; await $('agbtn').onclick();
+  $('agtxt').value = '  '; await $('agtxt').onkeydown({ key: 'Enter' });
   assert.match($('agentStatus').textContent, /Escribe lo que vendes/);
   assert.equal($('agtxt').focused, true);
 });
