@@ -27,6 +27,7 @@ Barrido antes de cada push: `sh scripts/secrets-sweep.sh`.
 - Nombre: no sugerir oficialidad de pey ni Banxico; evitar «CoDi»/«pey» como marca.
 - Idioma: regla global (sistema en inglés; textos de la persona usuaria y docs en español). La URL del pagador es `/pay/:token`; no hay alias en español (la solución aún no es productiva: no hay enlaces que preservar).
 - Cambio mediano (dinero/producción): `docs/changes/AAAA-MM-DD-slug/` con la skill `medium-change` antes de código.
+- **Revisión local de Codex antes del push** (el repo no declara `pre-push-review: yes`): solo en alto riesgo, es decir dinero, auth/permisos, migraciones o despliegue (en general `backend/`, `infra/`, `wordpress/`); textos de la interfaz, estilos y docs no la llevan. Siempre `medium`; `--effort high` solo con la ambigüedad escrita antes en una línea (en el `plan.md` o el PR). Tope de 3 rondas por cambio. `@codex review` en el PR no cambia.
 - Producción (AWS): nada sin aprobación de Diego.
 - **Despliegue manual** (AWS, perfil `yacayo`): un merge a `main` no publica. Publicar es `cdk diff` y luego `cdk deploy`, con aprobación de Diego, y `sh scripts/py-test.sh --smoke https://pey.drkingsia.com` (`infra/README.md`).
 

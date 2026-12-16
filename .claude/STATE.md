@@ -13,7 +13,7 @@ El WordPress local quedó apuntando a producción (sin los ajustes de prueba).
 **Decisión abierta:** mensaje claro en la tienda cuando el pedido pasa de $50 (hoy sale un error genérico; se puede resolver solo en el plugin).
 
 ## Reglas vivas de la caja
-- Antes de cada push se requiere la revisión previa de Codex (`sh ~/.claude/skills/medium-change/pre-push-review.sh --change <carpeta> --effort high`; cuota alta: una pasada acotada). Cierre con `~/.claude/bin/pr-close <N>`; el merge pide aprobación de Diego (el repo no declara `deploy: tag`).
+- Revisión local de Codex antes del push: la regla está en `CLAUDE.md` («Convenciones que importan»). Cierre con `~/.claude/bin/pr-close <N>`; el merge pide aprobación de Diego (el repo no declara `deploy: tag`).
 - Despliegue manual con aprobación: `cdk diff`, `cdk deploy`, `sh scripts/py-test.sh --smoke https://pey.drkingsia.com` (`infra/README.md`). Reversa: redesplegar el commit anterior.
 - Qwen local (ollama) sirve para ediciones mecánicas y funciones puras; Claude revisa la semántica y verifica.
 
