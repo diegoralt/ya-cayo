@@ -5,6 +5,8 @@
 ## Siguiente acción
 **Entrega: 15-dic-2026 23:59** (pey.build). Diego revisa `~/Desktop/video-ya-cayo/ya-cayo-video-v2.mp4` (mascota, voz y subtítulos; v1 queda de respaldo), lo sube y envía el formulario. No incluye «sí» sin confirmar, orden trampa ni QR vencido (sin grabación). Versión vertical: después; fuentes en `~/Desktop/video-ya-cayo/fuentes-v2/`.
 
+Mergear el PR de documentos (#71) con aprobación de Diego antes de las 23:59.
+
 Pendiente de Diego: copiar la corrección a los `.local.md`, usuario del jurado (`scripts/merchant.py add -`).
 
 El WordPress local quedó apuntando a producción (sin los ajustes de prueba).
