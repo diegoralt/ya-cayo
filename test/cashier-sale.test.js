@@ -211,7 +211,7 @@ test('cashier.html: the bottom bar shows the total to charge, and leaves while a
   }));
   await new Promise((r) => setTimeout(r, 30));
   assert.equal($('cobrar').hidden, true); // nothing to charge yet
-  assert.match($('agres').children[0].textContent, /toca un producto/i); // the empty state says what to do
+  assert.equal($('agres').children.length, 0); // an empty sale adds no text of its own
   $('menu').children[0].onclick(); $('menu').children[0].onclick();
   assert.equal($('cobrar').hidden, false);
   assert.equal($('cobrar').textContent, 'Cobrar $60.00 con CoDi');

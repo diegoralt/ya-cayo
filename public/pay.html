@@ -100,7 +100,7 @@ const money = (c) => { const n = Math.round(Number(c)) || 0, a = Math.abs(n); re
 const pesos = (c) => money(c) + ' MXN';
 const STATES = {
   waiting: ['e-info', 'Esperando tu pago', 'Escanea el QR con tu banco desde otro celular. Una captura de pantalla no cuenta como pago.'],
-  paid: ['e-ok', 'Ya cayó tu pago', 'Confirmado por el servidor. El negocio verifica el pago en su propia pantalla.'],
+  paid: ['e-ok', 'Ya cayó tu pago', 'Gracias.'],
   delivered: ['e-ok', '✔ Pago confirmado', 'Gracias. Ya puedes cerrar esta pantalla.'],
   expired: ['e-bad', '⌛ QR vencido', 'Este enlace ya no sirve para pagar. Si ya pagaste, no vuelvas a pagar: contacta al negocio para revisarlo.'],
   invalid: ['e-bad', 'Recibimos un pago por otro monto', 'No vuelvas a pagar; contacta al negocio para revisarlo.'],

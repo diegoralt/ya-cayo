@@ -227,11 +227,9 @@ header button:focus-visible, header a:focus-visible { outline:3px solid #fff; ou
     <section class="ag" id="agente">
       <div class="aghead">¿Qué vas a cobrar? <span class="rotulo" id="agrot" hidden>Editado</span></div>
       <input id="agtxt" enterkeyhint="send" autocomplete="off" placeholder="O escribe: dos cafés y un pan…" aria-label="Qué hay que cobrar">
-      <details class="info" id="aiNotice" hidden><summary class="tag" aria-label="Privacidad: cómo se procesa lo que escribes">ⓘ Privacidad</summary><p class="demo">Un servicio externo de inteligencia artificial recibe lo que escribes. No pongas datos personales.</p></details>
       <div id="agentStatus" class="mut" role="status" aria-live="polite"></div>
       <div class="menu" id="menu" aria-label="Menú"></div>
       <button type="button" id="menuMore" hidden>Mostrar más</button>
-      <details class="info" id="micNotice" hidden><summary class="tag" aria-label="Privacidad: cómo se procesa la voz">ⓘ Privacidad de la voz</summary><p class="demo">Tu navegador convierte la voz en texto con un servicio externo. Solo escucha mientras ves «Escuchando».</p></details>
       <p class="demo" id="micState" role="status" hidden></p>
       <div id="agres" class="mut" role="status" aria-live="polite"></div>
     </section>
@@ -251,10 +249,9 @@ header button:focus-visible, header a:focus-visible { outline:3px solid #fff; ou
     <p id="catalogOpenNotice" class="mut" style="font-size:1rem;margin:0 0 8px" hidden></p>
     <fieldset id="catalogFields" aria-label="Edición de productos" style="border:0;margin:0;padding:0;min-width:0;">
     <button type="button" id="micCatalogo" class="p" hidden style="margin-bottom:6px">🎙 Dictar cambios</button>
-    <details id="ayudaVoz" class="voice-help info" hidden><summary aria-label="Cómo dictar">ⓘ</summary><p class="demo">Di: «sube el café a 28, agrega té a 20». Si no es directo, un servicio externo de inteligencia artificial recibe lo dictado y tus precios.</p></details>
+    <details id="ayudaVoz" class="voice-help info" hidden><summary aria-label="Cómo dictar">ⓘ</summary><p class="demo">Di: «sube el café a 28, agrega té a 20».</p></details>
     <input type="file" id="foto" accept="image/*" capture="environment" hidden>
     <button type="button" id="fotoBtn" hidden style="width:100%;margin-bottom:6px">📷 Foto del menú</button>
-    <details class="info" id="fotoAviso" hidden><summary class="tag" aria-label="Privacidad: cómo se procesa la foto">ⓘ Privacidad</summary><p class="demo">Un servicio externo de inteligencia artificial recibe la foto. Evita personas y datos personales.</p></details>
     <img id="fotoVista" alt="Tu foto del menú" hidden style="display:block;max-width:100%;max-height:40vh;margin:0 auto 6px">
     <div id="resumenCambios" class="mut" role="status" aria-live="polite"></div>
     <div id="filasCatalogo"></div>
@@ -262,7 +259,6 @@ header button:focus-visible, header a:focus-visible { outline:3px solid #fff; ou
     <button type="button" id="agregarProducto" style="width:100%;margin-bottom:6px">＋ Producto</button>
     </fieldset>
     <button type="button" id="guardarCatalogo" class="p">Guardar productos</button>
-    <details class="info"><summary aria-label="Cómo se guardan los cambios">ⓘ</summary><p class="demo">Nada cambia hasta guardar, con el botón o diciendo «guarda los cambios». Antes, cierra o vacía la cuenta.</p></details>
     <div id="estadoCatalogo" class="mut" role="status" aria-live="polite"></div>
   </section>
 
@@ -276,10 +272,11 @@ header button:focus-visible, header a:focus-visible { outline:3px solid #fff; ou
     <button type="button" id="recentMore" hidden>Mostrar más</button>
     <div id="storeBox" hidden>
       <h2 style="margin-top:18px">Tienda en línea</h2>
-      <p class="mut">Cobros de la tienda WooCommerce. Solo lectura: no entran al total del día ni al corte.</p>
       <ul class="lista" id="storeRows"></ul>
     </div>
   </section>
+
+  <details class="info" id="aiNotice" hidden><summary class="tag" aria-label="Privacidad: cómo se procesa lo que escribes, dictas y fotografías">ⓘ Privacidad</summary><p class="demo">Un servicio externo de inteligencia artificial recibe lo que escribes, lo que dictas y las fotos del menú; tu navegador convierte la voz en texto con otro servicio externo. No pongas datos personales.</p></details>
 </main>
 <div id="action-bar" hidden>
   <div id="saleNotice" role="status" aria-live="polite" hidden></div>
@@ -288,7 +285,6 @@ header button:focus-visible, header a:focus-visible { outline:3px solid #fff; ou
     <button id="cobrar" type="button" hidden>Cobrar con CoDi</button>
     <button id="efectivo" type="button">Efectivo</button>
     <button id="transferencia" type="button">Transferencia</button>
-    <p class="mut">Efectivo y transferencia quedan registrados como no verificados.</p>
   </div>
 </div>
 <nav id="tabs" aria-label="Secciones" hidden>
@@ -572,11 +568,11 @@ function label(o, unavailable = false) {
 }
 
 const ESTADO = {
-  Esperando: ['e-info', 'Esperando el pago', 'Cuando el banco confirme, aparecerá aquí. Una captura de pantalla no cuenta como pago.'],
-  Pagado: ['e-ok', 'Ya cayó el pago', 'Pago confirmado por el servidor. Listo para la siguiente venta.'],
-  Entregado: ['e-ok', 'Ya cayó el pago', 'Venta cerrada. Pago confirmado por el servidor.'],
+  Esperando: ['e-info', 'Esperando el pago', 'Una captura de pantalla no cuenta como pago.'],
+  Pagado: ['e-ok', 'Ya cayó el pago', 'Pago confirmado.'],
+  Entregado: ['e-ok', 'Ya cayó el pago', 'Venta cerrada. Pago confirmado.'],
   'Entregado + duplicado': ['e-warn', 'Posible pago duplicado', 'Segundo pago de la misma cuenta. Ya está confirmada: no entregues dos veces. Devolución: registro manual.'],
-  'En caja': ['e-warn', 'Registrado en caja · no verificado', 'El servidor no confirma el efectivo ni la transferencia. El QR ya no vale.'],
+  'En caja': ['e-warn', 'Registrado en caja · no verificado', 'Sin verificar. El QR ya no vale.'],
   'Pago extra': ['e-warn', 'Pago extra · devolver a mano', 'Ya se había cobrado en caja. Devolución: registro manual.'],
   'Monto no coincide': ['e-bad', 'Monto no coincide · no está pagado', 'Llegó un pago por otro monto y no pudimos confirmar esta venta. No entregues hasta ver la confirmación. Devolución: registro manual.'],
   Vencido: ['e-bad', 'QR vencido', 'Crea un cobro nuevo. Seguimos revisando 30 min por si alguien pagó. No entregues si no ves «Pagado».'],
@@ -1229,7 +1225,7 @@ async function loadCatalog() {
   if (catalogVersion !== null && c.version !== catalogVersion && Object.values(qty).some((n) => n > 0)) { blocked = true; doubts = ['Cambiaron los productos o precios: revisa el total.']; }
   catalog = c.items; catalogVersion = c.version; chargeMode = c.chargeMode; agentInfo = c.agent ?? { ai: false };
   $('businessName').textContent = typeof c.holder === 'string' ? c.holder : ''; $('businessName').hidden = !$('businessName').textContent; // A07: whose box this is, as the payer sees it
-  $('aiNotice').hidden = $('fotoBtn').hidden = $('fotoAviso').hidden = !agentInfo.ai;
+  $('fotoBtn').hidden = !agentInfo.ai; if (agentInfo.ai) $('aiNotice').hidden = false;
   paintAgent();
 }
 const ticketLines = () => catalog.filter((i) => qty[i.id] > 0).map((i) => ({ id: i.id, qty: qty[i.id] }));
@@ -1290,7 +1286,7 @@ function paintAgent() {
     r.append(p,button);
     return;
   }
-  if (!sel.length) { if (!blocked && !pending) r.append(el('p', $('mic').hidden ? 'Toca un producto o escribe lo que vendes.' : 'Di lo que vendes, por ejemplo «dos cafés y un pan», o toca un producto.', 'mut empty-state')); return; }
+  if (!sel.length) return;
   const ul = document.createElement('ul');
   for (const i of sel) {
     const li = document.createElement('li'); li.className = 'ticket-line'; const t = document.createElement('span'); t.textContent = `${qty[i.id]} ${(qty[i.id] > 1 ? i.plural : i.name).toLowerCase()} · ${pesos(qty[i.id] * i.priceCents)} `;
@@ -1774,7 +1770,7 @@ async function voiceFlow() {
   const ready=await create(cm); if(cancelled)return; await end(creationAnnouncement(ready,cm));
 }
 if (SR && 'speechSynthesis' in window) {
-  $('mic').hidden = false; $('micNotice').hidden = false; paintAction();
+  $('mic').hidden = false; $('aiNotice').hidden = false; paintAction();
   $('mic').onclick = async () => {
     if (flowOn) return stopVoice(); if (catSaving || catStale) return;
     flowOn = true; cancelled = false; $('mic').setAttribute('aria-pressed', 'true'); $('mic').textContent = '⏹ Detener';
