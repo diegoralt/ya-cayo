@@ -13,7 +13,7 @@ test('cashier tells not to ask for another payment on incidents', () => assert.m
 test('payer shows holder, amount and the three states', () => {
   for (const re of [/Vas a pagar/, /Vence en/, /pagado|Pago recibido|Ya cayó/i, /venci/i]) assert.match(pay, re);
 });
-test('simulation labels stay', () => {
-  assert.match(cashier, /Por reglas, sin IA/);
-  assert.match(cashier, /Total de la cuenta \(ilustrativo\)/);
+// The $0.01 test charge is labelled in the video and the instructions, not in the UI (15-dic).
+test('no test or provider wording reaches the user', () => {
+  for (const html of [cashier, pay]) assert.doesNotMatch(html, /Probar QR|modo de prueba|OpenRouter|QR de CoDi cobra/i);
 });

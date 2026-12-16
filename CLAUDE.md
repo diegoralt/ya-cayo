@@ -39,4 +39,4 @@ Barrido antes de cada push: `sh scripts/secrets-sweep.sh`.
 - Dar por válido el contrato del webhook: solo `webhook-id` está documentado; probarlo con un pago real de $0.01.
 - Esperar 360 s en el video: preparar el caso vencido y rotularlo.
 - Ensayar solo en local: el webhook necesita URL pública HTTPS, y **una API key solo admite un webhook** (usar un despachador interno si hay varios perfiles).
-- Video y demo: aspecto de producción sin textos de «demo», pero rotular lo simulado (QR vencido preparado, perfiles de caja ficticios, «por reglas, sin IA», total ilustrativo, lo no verificado con pago real).
+- Video y demo: aspecto de producción sin textos de «demo», sin avisos de prueba en la interfaz: se muestran los montos de lista y el cobro real de $0.01 se rotula en el video y en las instrucciones, igual que lo simulado (QR vencido preparado, perfiles de caja ficticios, lo no verificado con pago real).

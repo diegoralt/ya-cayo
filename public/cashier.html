@@ -226,9 +226,9 @@ header button:focus-visible, header a:focus-visible { outline:3px solid #fff; ou
     <h2>Nueva venta</h2>
     <fieldset id="saleFields" aria-label="Cuenta de la venta" style="border:0;margin:0;padding:0;min-width:0;">
     <section class="ag" id="agente">
-      <div class="aghead">¿Qué vas a cobrar? <span class="rotulo" id="agrot">Por reglas, sin IA</span></div>
+      <div class="aghead">¿Qué vas a cobrar? <span class="rotulo" id="agrot" hidden>Editado</span></div>
       <input id="agtxt" autocomplete="off" placeholder="O escribe: dos cafés y un pan…" aria-label="Qué hay que cobrar">
-      <details class="info" id="aiNotice" hidden><summary class="tag" aria-label="Privacidad: qué recibe la IA">ⓘ IA externa</summary><p class="demo">Una IA (OpenRouter) recibe lo que escribes. Sin datos personales.</p></details>
+      <details class="info" id="aiNotice" hidden><summary class="tag" aria-label="Privacidad: cómo se procesa lo que escribes">ⓘ Privacidad</summary><p class="demo">Un servicio externo de inteligencia artificial recibe lo que escribes. No pongas datos personales.</p></details>
       <button type="button" id="agbtn">Agregar</button>
       <div id="agentStatus" class="mut" role="status" aria-live="polite"></div>
       <div class="menu" id="menu" aria-label="Menú"></div>
@@ -240,7 +240,7 @@ header button:focus-visible, header a:focus-visible { outline:3px solid #fff; ou
     <div id="ok" class="mut" role="status" aria-live="polite"></div>
     <div id="err" class="err" role="alert"></div>
     <details class="ag" id="manual">
-      <summary>Otro monto <span class="mut" id="manualNota"></span></summary>
+      <summary>Otro monto</summary>
       <label class="campo"><span>Concepto</span><input id="concepto" autocomplete="off"></label>
       <label class="campo"><span>Monto (MXN)</span><input id="monto" inputmode="decimal" autocomplete="off"></label>
       <button id="chargeManual" type="button" style="width:100%">Cobrar con CoDi</button>
@@ -253,10 +253,10 @@ header button:focus-visible, header a:focus-visible { outline:3px solid #fff; ou
     <p id="catalogOpenNotice" class="mut" style="font-size:1rem;margin:0 0 8px" hidden></p>
     <fieldset id="catalogFields" aria-label="Edición de productos" style="border:0;margin:0;padding:0;min-width:0;">
     <button type="button" id="micCatalogo" class="p" hidden style="margin-bottom:6px">🎙 Dictar cambios</button>
-    <details id="ayudaVoz" class="voice-help info" hidden><summary aria-label="Cómo dictar">ⓘ</summary><p class="demo">Di: «sube el café a 28, agrega té a 20». Si no es directo, una IA (OpenRouter) recibe lo dictado y tus precios.</p></details>
+    <details id="ayudaVoz" class="voice-help info" hidden><summary aria-label="Cómo dictar">ⓘ</summary><p class="demo">Di: «sube el café a 28, agrega té a 20». Si no es directo, un servicio externo de inteligencia artificial recibe lo dictado y tus precios.</p></details>
     <input type="file" id="foto" accept="image/*" capture="environment" hidden>
     <button type="button" id="fotoBtn" hidden style="width:100%;margin-bottom:6px">📷 Foto del menú</button>
-    <details class="info" id="fotoAviso" hidden><summary class="tag" aria-label="Privacidad: qué recibe la IA">ⓘ IA externa</summary><p class="demo">Una IA (OpenRouter) recibe la foto. Evita personas y datos personales.</p></details>
+    <details class="info" id="fotoAviso" hidden><summary class="tag" aria-label="Privacidad: cómo se procesa la foto">ⓘ Privacidad</summary><p class="demo">Un servicio externo de inteligencia artificial recibe la foto. Evita personas y datos personales.</p></details>
     <img id="fotoVista" alt="Tu foto del menú" hidden style="display:block;max-width:100%;max-height:40vh;margin:0 auto 6px">
     <div id="resumenCambios" class="mut" role="status" aria-live="polite"></div>
     <div id="filasCatalogo"></div>
@@ -273,7 +273,6 @@ header button:focus-visible, header a:focus-visible { outline:3px solid #fff; ou
     <div id="corteDatos"></div>
     <button type="button" id="actualizarCorte" style="width:100%;margin-top:8px">Actualizar</button>
     <h2 style="margin-top:18px">Cobros CoDi recientes</h2>
-    <p class="mut" id="listaNota" hidden>Totales de la cuenta. En modo de prueba CoDi cobra $0.01 por venta.</p>
     <div id="emptyReport"><p class="mut">Aún no hay cobros. Cuando cobres, aparecerán aquí.</p><button type="button" id="emptyReportCta" class="p">Hacer el primer cobro</button></div>
     <ul class="lista" id="filas"></ul>
     <button type="button" id="recentMore" hidden>Mostrar más</button>
@@ -739,7 +738,7 @@ function paintPaymentInbox() {
         const li = document.createElement('li'), button = document.createElement('button');
         button.className = 'fila'; button.type = 'button'; button.dataset.id = String(o.id);
         const c = document.createElement('span'), st = document.createElement('b'); c.className = 'c'; st.className = 's';
-        c.textContent = c.title = `Ver cobro #${o.id} · ${o.concept}`; st.textContent = `${pesos(o.amount_cents)} · ${label(o)}`; button.title = `${c.textContent} · ${st.textContent}`; button.append(c, st);
+        c.textContent = c.title = `Ver cobro #${o.id} · ${o.concept}`; st.textContent = `${pesos(o.list_cents ?? o.amount_cents)} · ${label(o)}`; button.title = `${c.textContent} · ${st.textContent}`; button.append(c, st);
         button.onclick = () => { closeSheet(false); Promise.resolve(openOrder(o.id)).then(() => $('detalle').focus?.()); };
         if (String(o.id) === focused) refocus = button;
         li.append(button); $('sheetItems').append(li);
@@ -809,7 +808,6 @@ let listSig = '';
 function paintList() {
   paintPaymentInbox();
   $('emptyReport').hidden = orders.length > 0;
-  $('listaNota').hidden = !orders.some((o) => o.list_cents && o.list_cents !== o.amount_cents);
   const sig = JSON.stringify([selId, orders.map((o) => [o.id, o.concept, o.amount_cents, o.list_cents, label(o)])]);
   if (sig === listSig) return; // no reconstruir si nada cambió: conserva el foco del teclado
   listSig = sig; const focused = focusedKey(); let refocus; $('filas').innerHTML = '';
@@ -842,7 +840,7 @@ function paintDetail() {
   paintAction();
   $('detalle').hidden = !o || !token || tab !== 'checkout' || !viewing; paintWaiting(); if (!o) return;
   const n = label(o, failed), [cls, t] = ESTADO[n], texto = orderDescription(o, failed), key = JSON.stringify([o.id, cls, t, texto]);
-  const recorded = !!o.manual_method, differs = o.list_cents && o.list_cents !== o.amount_cents; $('resumen').textContent = pesos(recorded ? o.list_cents ?? o.amount_cents : o.amount_cents); $('resumen2').textContent = `#${o.id} · ${o.concept}` + (differs && !recorded ? ` · Total de la cuenta (ilustrativo): ${pesos(o.list_cents)}` : ''); // a manual record keeps the whole account; only the CoDi QR leads with the cent // V04: the amount the QR charges is the main one
+  $('resumen').textContent = pesos(o.list_cents ?? o.amount_cents); $('resumen2').textContent = `#${o.id} · ${o.concept}`;
   if ($('estado').dataset.k !== key) { // solo si cambia: evita que el lector de pantalla repita el aviso cada segundo
     $('estado').dataset.k = key; $('estado').className = 'estado ' + cls; $('estado').innerHTML = '';
     const b = document.createElement('div'); b.textContent = t; const sm = document.createElement('small'); sm.textContent = texto; $('estado').append(b, sm);
@@ -896,7 +894,7 @@ function paintAction() {
   $('app').dataset.viewing = viewing ? '1' : '';
   const lines = ticketLines().length, show = !!token && tab === 'checkout' && !viewing;
   $('cobrar').hidden = !lines;
-  $('cobrar').textContent = creating ? 'Creando cobro…' : !lines ? 'Cobrar con CoDi' : chargeMode !== 'live' ? 'Probar QR · $0.01' : `Cobrar ${pesos(listCents())} con CoDi`; // test mode: the real charge is one cent (UX V04)
+  $('cobrar').textContent = creating ? 'Creando cobro…' : !lines ? 'Cobrar con CoDi' : `Cobrar ${pesos(listCents())} con CoDi`;
   const hasNotice = paintSaleMessage();
   $('action-bar').hidden = !show || !!($('mic').hidden && !lines && !hasNotice);
   document.body?.classList.toggle('has-action-bar', !$('action-bar').hidden);
@@ -949,7 +947,7 @@ async function refresh() {
     orders = mergeOrderViews(incoming);
     if(orders.some(order=>order.checking)) orderReadVersion++;
     failed = false;
-    for (const o of orders) { if (previous[o.id] === 'pending' && o.status === 'paid') speak('Ya cayó el pago de ' + pesos(o.amount_cents).replace('$', '') + ' pesos'); previous[o.id] = o.status; }
+    for (const o of orders) { if (previous[o.id] === 'pending' && o.status === 'paid') speak('Ya cayó el pago de ' + pesos(o.list_cents ?? o.amount_cents).replace('$', '') + ' pesos'); previous[o.id] = o.status; }
     if (selId == null && orders[0]) selId = orders[0].id;
     paintList(); paintDetail();
     if (typeof paintStore === "function") paintStore(); // absent only in the extracted test slices
@@ -1145,11 +1143,11 @@ async function paintDay() {
     if (mine !== reportVersion || tab !== 'reports') return;
     box.innerHTML = '';
     $('reportUpdatedAt').textContent = 'Actualizado a las ' + new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }); // A12/B04: a stale report is told apart from a fresh one; AU-07: next to the title
-    const rows = [[d.codi.cents === d.codi.listCents ? 'CoDi · cobros confirmados' : 'CoDi · cobros confirmados (total de lista)', d.codi.listCents, false, d.codi.count], ['Efectivo · no verificado', d.cash.cents, true, d.cash.count], ['Transferencia · no verificada', d.transfer.cents, true, d.transfer.count]];
+    const rows = [['CoDi · cobros confirmados', d.codi.listCents, false, d.codi.count], ['Efectivo · no verificado', d.cash.cents, true, d.cash.count], ['Transferencia · no verificada', d.transfer.cents, true, d.transfer.count]];
     const sum = rows.reduce((a, r) => a + r[1], 0), sure = d.codi.listCents;
-    // In test mode the server confirmed one cent per sale, never the list total: say which is which.
-    const confirmed = d.codi.cents === d.codi.listCents ? `Confirmado por el servidor ${pesos(sure)}` : `${d.codi.count} cobros CoDi confirmados (cobraron ${pesos(d.codi.cents)}) · total de lista ${pesos(sure)}`;
-    box.append(el('div', 'Confirmado hoy (CoDi)', 'mut'), el('div', pesos(d.codi.cents), 'total'), el('div', confirmed, 'mut'), el('div', `Efectivo y transferencia, sin verificar: ${pesos(sum - sure)}`, 'mut'));
+    // The server's claim is only printed when what it confirmed is the amount shown.
+    const exact = d.codi.cents === d.codi.listCents, confirmed = exact ? `Confirmado por el servidor ${pesos(sure)}` : `${d.codi.count} ${d.codi.count === 1 ? 'cobro' : 'cobros'} CoDi`;
+    box.append(el('div', exact ? 'Confirmado hoy (CoDi)' : 'Vendido hoy (CoDi)', 'mut'), el('div', pesos(sure), 'total'), el('div', confirmed, 'mut'), el('div', `Efectivo y transferencia, sin verificar: ${pesos(sum - sure)}`, 'mut'));
     for (const [t, v, nv, n] of rows) {
       const bar = el('div', null, nv ? 'bar nv' : 'bar'), fill = el('i'); fill.style.width = (sum ? Math.round(v / sum * 100) : 0) + '%'; bar.append(fill);
       const m = el('div', null, 'met'); m.append(el('span', `${t} · ${n}`), el('b', pesos(v)));
@@ -1217,24 +1215,20 @@ async function loadCatalog() {
   if (catalogVersion !== null && c.version !== catalogVersion && Object.values(qty).some((n) => n > 0)) { blocked = true; doubts = ['Cambiaron los productos o precios: revisa el total.']; }
   catalog = c.items; catalogVersion = c.version; chargeMode = c.chargeMode; agentInfo = c.agent ?? { ai: false };
   $('businessName').textContent = typeof c.holder === 'string' ? c.holder : ''; $('businessName').hidden = !$('businessName').textContent; // A07: whose box this is, as the payer sees it
-  $('aiNotice').hidden = $('fotoBtn').hidden = $('fotoAviso').hidden = !agentInfo.ai; $('manualNota').textContent = chargeMode === 'live' ? '' : '· prueba: CoDi cobra $0.01';
+  $('aiNotice').hidden = $('fotoBtn').hidden = $('fotoAviso').hidden = !agentInfo.ai;
   paintAgent();
 }
 const ticketLines = () => catalog.filter((i) => qty[i.id] > 0).map((i) => ({ id: i.id, qty: qty[i.id] }));
 const listCents = () => catalog.reduce((a, i) => a + (qty[i.id] || 0) * i.priceCents, 0); // solo para mostrar; el servidor recalcula
 let qty = {};
-// Where the ticket came from, said honestly: the label follows what the server reported (`notice`), not what the page assumes.
-let agentInfo = { ai: false }, notice = '', edited = false, ver = 0; // ver: a response for an older ticket is discarded
+let agentInfo = { ai: false }, edited = false, ver = 0; // ver: a response for an older ticket is discarded
 let proposed = false; // the ticket came from a proposal: editing it invalidates the confirmation (Codex in PR #19)
 const touch = () => { ver++; };
 const edit = () => {
   ver++; edited = true;
   if (proposed && !blocked) { blocked = true; doubts = ['Cambiaste la propuesta: revisa la cuenta y confírmala antes de cobrar.']; }
 };
-function paintLabel() {
-  const base = notice || (agentInfo.ai ? 'Con IA (respaldo por reglas)' : 'Por reglas, sin IA');
-  $('agrot').textContent = base + (edited ? ' · editado por el cajero' : '');
-}
+const paintLabel = () => { $('agrot').hidden = !edited; };
 // `blocked`: the account itself needs a look (edited, or prices changed) until «Confirmar ticket». `pending`: a doubtful
 // proposal, which changed nothing, until the next one, a tap on a product, «Descartar» or «Vaciar». Both block the charge.
 let doubts = [], blocked = false, pending = null, failed = false; // failed: no answer from the server
@@ -1291,11 +1285,10 @@ function paintAgent() {
     li.append(t, decreaseButton); ul.append(li);
   }
   const d = document.createElement('div'); d.className = 'total'; d.textContent = pesos(total); // the real amount of the account: cash and transfer record all of it
-  const testNote = el('div', chargeMode === 'live' || total === 1 ? '' : `Efectivo y transferencia registran ${pesos(total)}. En prueba, el QR de CoDi cobra solo $0.01.`, 'mut');
   const lim = document.createElement('button'); lim.type = 'button'; lim.textContent = 'Vaciar'; lim.onclick = () => { if (creating) return; clearTicket(); catClose(); };
-  r.append(ul, d, testNote, lim);
+  r.append(ul, d, lim);
 }
-const clearTicket = () => { touch(); sale = null; qty = {}; pending = null; blocked = false; doubts = []; notice = ''; edited = false; proposed = false; $('agentStatus').textContent = ''; paintAgent(); };
+const clearTicket = () => { touch(); sale = null; qty = {}; pending = null; blocked = false; doubts = []; edited = false; proposed = false; $('agentStatus').textContent = ''; paintAgent(); };
 // H6: catalog changes dictated while selling wait here (in memory) and are saved only by the button, once the sale is closed.
 let catDraft = null, catUndo = [], catBase = null;
 const catItems = () => catDraft ?? catalog.map(({ id, name, priceCents }) => ({ id, name, priceCents }));
@@ -1644,7 +1637,7 @@ async function proposeText(text) {
       m = mergeLines(m.next, p, say.kind === 'remove' ? -1 : 1, nameOf);
       if (m.pending) { if (parts.length > 1) m.pending.title = 'No cambié nada'; break; }
     }
-    notice = p.notice; pending = m.pending ?? null; if (m.next) { qty = m.next; proposed = true; $('agtxt').value = ''; } // added once: the phrase must not be added again
+    pending = m.pending ?? null; if (m.next) { qty = m.next; proposed = true; $('agtxt').value = ''; } // added once: the phrase must not be added again
     $('agentStatus').textContent = ''; paintAgent(); return p;
   } catch (e) { $('agentStatus').textContent = ''; $('err').textContent = e.message; return null; } finally { b.disabled = false; }
 }
@@ -1757,7 +1750,7 @@ async function voiceFlow() {
   if (!m || m.kind !== 'method') return end('Cancelado.');
   if (listCents() === 0) return end('La cuenta está vacía. No se cobró nada.');
   const cm = m.method;
-  const ask2 = cm === 'codi' ? (chargeMode === 'live' ? '' : 'En modo de prueba se cobra un centavo. ') + 'Para cobrar con CoDi' : `Para el registro en ${cm === 'cash' ? 'efectivo' : 'transferencia'}`;
+  const ask2 = cm === 'codi' ? 'Para cobrar con CoDi' : `Para el registro en ${cm === 'cash' ? 'efectivo' : 'transferencia'}`;
   await sayOrStop(`${added ? spokenTotal(listCents()) + '. ' : ''}${ask2}, di: confirmo o cobra.`); // a yes-or-no question invited «sí», which never confirms
   if (cancelled) return;
   const asked = Date.now(), c = parseIntent(await listen(15000), 'confirm');

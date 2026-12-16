@@ -136,7 +136,7 @@ def _public(v, holder):
     """What the payer sees: no transactions or internal ids. Collected at the counter: no QR left to pay."""
     if v.get("manual_method"):
         v = {**v, "qr_image": None, "qr_string": None}
-    return {"paidAtCounter": bool(v.get("manual_method")), "holder": holder, "concept": v["concept"], "amountCents": v["amount_cents"], "expiresAt": v["expires_at"],
+    return {"paidAtCounter": bool(v.get("manual_method")), "holder": holder, "concept": v["concept"], "amountCents": v["amount_cents"], "listCents": v.get("list_cents"), "expiresAt": v["expires_at"],
             "status": v["status"], "expired": v["expired"], "late": v["late"], "qrImage": v.get("qr_image"),
             "qrString": v.get("qr_string"),
             "invalid": bool(v.get("invalid")), "duplicate": bool(v.get("duplicate")), "extra": bool(v.get("extra"))}  # flags only: never the transactions

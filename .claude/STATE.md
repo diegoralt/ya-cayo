@@ -3,11 +3,15 @@
 > Punto de retomada corto; se sobrescribe, no se acumula. El historial vive en `docs/changes/` y en git.
 
 ## Siguiente acción
-**Siguiente: que Diego vea las capturas de los estilos del checkout** (rama `feat/checkout-look-and-feel`, solo plugin, sin deploy) y decida si se abre el PR con revisión de Codex. Ningún deploy después de las 18:00 del 15-dic. Para el video: la tienda no cobra más de $50 (`CAP_CENTS`) y el checkout debe ser el clásico.
+**Entrega: 15-dic-2026 23:59** (pey.build). Rama `feat/end-user-copy`: ejecutar `docs/changes/2026-12-15-end-user-copy/plan.md` (cambio y deploy de hoy aprobados; merge y deploy se vuelven a pedir). Tope: desplegado 21:00; si no, grabar con textos actuales y rótulos.
 
-**Decisión abierta:** mensaje claro en la tienda cuando el pedido pasa de $50 (hoy sale un error genérico; es cambio de `backend/` con deploy).
+Después: grabar la caja por voz **en el celular de Diego** y abrir el enlace de pago en la Mac para leer el QR con ese mismo celular. Clips de tienda ya grabados en `~/Desktop/video-ya-cayo/` (no regrabar WooCommerce). El emulador se descartó: no abre el micrófono de la Mac (CoreAudio). Armar video ≤ 3 min (playbook `playbooks/produccion-contenido-video-ia.md` en origin/master de `~/Desktop/dr_kings_ia`); tomas de voz detenidas (41) en `/private/tmp/claude-501/-Users-diego-r-kings-Desktop-projects-ai-ya-cayo/52467a54-68b9-4948-b09d-261338576dc0/scratchpad/video`, relanzar con `HF_HUB_OFFLINE=1 ~/.orca/bots/kings/tts/.venv/bin/python scripts/video/pick_takes.py voice.json takes` y agregar las frases de la caja («Le digo qué vendí, y arma la cuenta.», «El cliente escanea y paga desde su banco.», «¡Ya cayó! Lo confirma el servidor, no una captura.»).
 
-**Entrega: 15-dic-2026 23:59** (portal pey.build). Pendiente de Diego, a mano: voz real con micrófono, VoiceOver/TalkBack, pago real de $0.01 desde el celular del pagador, crear el usuario del jurado (`scripts/merchant.py`; correo y contraseña, no PIN, en `docs/entrega/*.local.md`), revisar `descripcion.md` e `instrucciones.md` y pasarlos a los `*.local.md`, video (13–14 dic, rotular lo simulado) y entrega.
+Pendiente de Diego: borrar productos en inglés del catálogo (Hot Coffee, Espresso, Cappuccino), crear el usuario del jurado (`scripts/merchant.py add -`), aprobar el video, subirlo y enviar el formulario. `descripcion*.md` e `instrucciones*.md` aún dicen que el plugin no se probó con pago real: corregir.
+
+El WordPress local quedó apuntando a producción (sin los ajustes de prueba).
+
+**Decisión abierta:** mensaje claro en la tienda cuando el pedido pasa de $50 (hoy sale un error genérico; se puede resolver solo en el plugin).
 
 ## Reglas vivas de la caja
 - Antes de cada push se requiere la revisión previa de Codex (`sh ~/.claude/skills/medium-change/pre-push-review.sh --change <carpeta> --effort high`; cuota alta: una pasada acotada). Cierre con `~/.claude/bin/pr-close <N>`; el merge pide aprobación de Diego (el repo no declara `deploy: tag`).
