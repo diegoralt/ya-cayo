@@ -9,7 +9,7 @@ Un celular con la app de un banco con CoDi activo, para pagar $0.01 MXN real. Si
 
 ## Paso a paso
 1. Abre la URL en un celular, pulsa **Entrar con correo y contraseña** y entra con esa cuenta. Verás tres pestañas: **Cobrar**, **Reportes** y **Productos**.
-2. En **Cobrar** escribe «dos cafés y un pan» y pulsa la tecla **Enviar** del teclado, o pulsa **🎙 Hablar** y dícelo. Para restar: «quita un café». Si hay dudas, no se suma nada. La caja muestra el total real de los productos; en esta instancia de prueba el QR cobra $0.01.
+2. En **Cobrar** escribe «dos cafés y un pan» y pulsa la tecla de enviar (Enter) del teclado, o pulsa **🎙 Hablar** y dícelo. Para restar: «quita un café». Si hay dudas, no se suma nada. La caja muestra el total real de los productos; en esta instancia de prueba el QR cobra $0.01.
 3. Pulsa **Cobrar con CoDi**. Aparece el QR con cuenta regresiva de 6 minutos.
 4. Con **Compartir enlace de pago** (u otro dispositivo) verás quién cobra, concepto y monto, y la guía «¿Aún no tienes CoDi?».
 5. En tu app de banco elige pagar con CoDi y escanea el QR. Se cobran $0.01.
@@ -26,7 +26,7 @@ Un celular con la app de un banco con CoDi activo, para pagar $0.01 MXN real. Si
 - **Límites:** «Otro monto» mayor a $50 o un 4.º cobro vivo se rechazan con mensaje.
 
 ## Lo que no hace
-No reembolsa (pey no lo permite por API: una devolución es un registro manual). Un pago hecho después del vencimiento queda como «tardío» y un segundo pago del mismo ticket como «duplicado», y uno que llegue después de cobrar en caja como «extra»; ninguno suma otra venta. Con pago real se verificaron la confirmación por consulta a pey y el webhook firmado (en AWS y en la instancia anterior en Vercel); el reenvío, el pago tardío, el duplicado y la consulta fallida están cubiertos solo por pruebas automáticas con un pey simulado. Si no tienes CoDi, esta es la forma de revisar ese comportamiento (`sh scripts/py-test.sh`).
+No reembolsa (pey no lo permite por API: una devolución es un registro manual). Un pago hecho después del vencimiento queda como «tardío» y un segundo pago del mismo ticket como «duplicado», y uno que llegue después de cobrar en caja como «extra»; ninguno suma otra venta. Con pago real se verificaron la confirmación por consulta a pey, el webhook firmado (en AWS y en la instancia anterior en Vercel) y un pedido del plugin de WooCommerce ($0.01); el reenvío, el pago tardío, el duplicado y la consulta fallida están cubiertos solo por pruebas automáticas con un pey simulado. Si no tienes CoDi, esta es la forma de revisar ese comportamiento (`sh scripts/py-test.sh`).
 
 ## Pruebas automáticas
 `node --test` (páginas, voz, scripts) y `sh scripts/py-test.sh` (venta única, firma del webhook, polling, límites, agente, infraestructura y plugin; requiere Python 3.14 y Docker). Instalación propia en AWS: `infra/README.md`.
