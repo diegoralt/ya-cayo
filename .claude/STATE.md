@@ -3,7 +3,7 @@
 > Punto de retomada corto; se sobrescribe, no se acumula. El historial vive en `docs/changes/` y en git.
 
 ## Siguiente acción
-Esperar resultados del 19-dic. Hasta entonces no desplegar ni cambiar la caja que revisa el jurado; después, rotar la contraseña del jurado y el PIN. Después del 19-dic: revisar en el navegador, publicar y desplegar la rama `fix/trim-ui-texts` (textos de la interfaz). Celular y escritorio revisados con la fixture local; abierto: texto duplicado bajo el QR en /pay y el «ⓘ» sin rótulo (Productos y /pay).
+Esperar resultados del 19-dic. Hasta entonces no desplegar ni cambiar la caja que revisa el jurado; después, rotar la contraseña del jurado y el PIN. Después del 19-dic: revisar en el navegador, publicar y desplegar la rama `fix/trim-ui-texts` (textos de la interfaz). Celular y escritorio revisados con la fixture local.
 
 
 Pendiente de Diego: copiar la corrección a los `.local.md`.
