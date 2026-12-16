@@ -3,9 +3,7 @@
 > Punto de retomada corto; se sobrescribe, no se acumula. El historial vive en `docs/changes/` y en git.
 
 ## Siguiente acción
-**Entrega: 15-dic-2026 23:59** (pey.build). Video armado en `~/Desktop/video-ya-cayo/ya-cayo-video-v1.mp4` (2:36): Diego lo revisa, pide cambios, lo sube y envía el formulario. No incluye «sí» sin confirmar, orden trampa ni QR vencido (sin grabación). Diego pide v2: textos para comerciantes sin perfil técnico, armonía visual con la mascota de dr-kings-ia y voz natural (Qwen3-TTS clonada del playbook `playbooks/produccion-contenido-video-ia.md` en `~/Desktop/dr_kings_ia`, no `say`); horizontal (vertical después), voz aprobada: falta armar y validar `ya-cayo-video-v2.mp4`. v1 queda de respaldo.
-
-PR de documentos pendiente (`docs/entrega/descripcion.md`, `instrucciones.md`, este archivo), con merge aprobado por Diego antes de las 23:59.
+**Entrega: 15-dic-2026 23:59** (pey.build). Diego revisa `~/Desktop/video-ya-cayo/ya-cayo-video-v2.mp4` (mascota, voz y subtítulos; v1 queda de respaldo), lo sube y envía el formulario. No incluye «sí» sin confirmar, orden trampa ni QR vencido (sin grabación). Versión vertical: después; fuentes en `~/Desktop/video-ya-cayo/fuentes-v2/`.
 
 Pendiente de Diego: copiar la corrección a los `.local.md`, usuario del jurado (`scripts/merchant.py add -`).
 
