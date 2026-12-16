@@ -9,7 +9,7 @@ Un celular con la app de un banco con CoDi activo, para pagar $0.01 MXN real. Si
 
 ## Paso a paso
 1. Abre la URL en un celular, pulsa **Entrar con correo y contraseña** y entra con esa cuenta. Verás tres pestañas: **Cobrar**, **Reportes** y **Productos**.
-2. En **Cobrar** escribe «dos cafés y un pan» y pulsa **Agregar**, o pulsa **🎙 Hablar** y dícelo. Para restar: «quita un café». Si hay dudas, no se suma nada. Se muestra el total de la lista; en modo de prueba CoDi cobra $0.01.
+2. En **Cobrar** escribe «dos cafés y un pan» y pulsa la tecla **Enviar** del teclado, o pulsa **🎙 Hablar** y dícelo. Para restar: «quita un café». Si hay dudas, no se suma nada. La caja muestra el total real de los productos; en esta instancia de prueba el QR cobra $0.01.
 3. Pulsa **Cobrar con CoDi**. Aparece el QR con cuenta regresiva de 6 minutos.
 4. Con **Compartir enlace de pago** (u otro dispositivo) verás quién cobra, concepto y monto, y la guía «¿Aún no tienes CoDi?».
 5. En tu app de banco elige pagar con CoDi y escanea el QR. Se cobran $0.01.

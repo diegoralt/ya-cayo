@@ -29,8 +29,9 @@ class PublicFlags(Base):
         self.assertEqual(status_code, 200)
 
         # Assert exact allowed keys
-        allowed_keys = {"paidAtCounter", "holder", "concept", "amountCents", "expiresAt", "status", "expired", "late", "qrImage", "qrString", "invalid", "duplicate", "extra"}
+        allowed_keys = {"paidAtCounter", "holder", "concept", "amountCents", "listCents", "expiresAt", "status", "expired", "late", "qrImage", "qrString", "invalid", "duplicate", "extra"}
         self.assertEqual(set(data.keys()), allowed_keys)
+        self.assertEqual((data["amountCents"], data["listCents"]), (1, 100))  # test mode: one cent charged, list total shown
 
         # Assert false flags and strict bool types
         self.assertFalse(data["invalid"])
@@ -152,7 +153,7 @@ class PublicFlags(Base):
         self.assertFalse(response[1]['invalid'])
         self.assertFalse(response[1]['late'])
         self.assertFalse(response[1]['duplicate'])
-        self.assertEqual(set(response[1].keys()), {'paidAtCounter', 'holder', 'concept', 'amountCents', 'expiresAt', 'status', 'expired', 'late', 'qrImage', 'qrString', 'invalid', 'duplicate', 'extra'})
+        self.assertEqual(set(response[1].keys()), {'paidAtCounter', 'holder', 'concept', 'amountCents', 'listCents', 'expiresAt', 'status', 'expired', 'late', 'qrImage', 'qrString', 'invalid', 'duplicate', 'extra'})
         self.assertIs(type(response[1]["invalid"]), bool)
         self.assertIs(type(response[1]["duplicate"]), bool)
         self.assertIs(type(response[1]["extra"]), bool)
@@ -173,7 +174,7 @@ class PublicFlags(Base):
         self.assertFalse(response[1]['invalid'])
         self.assertFalse(response[1]['late'])
         self.assertFalse(response[1]['extra'])
-        self.assertEqual(set(response[1].keys()), {'paidAtCounter', 'holder', 'concept', 'amountCents', 'expiresAt', 'status', 'expired', 'late', 'qrImage', 'qrString', 'invalid', 'duplicate', 'extra'})
+        self.assertEqual(set(response[1].keys()), {'paidAtCounter', 'holder', 'concept', 'amountCents', 'listCents', 'expiresAt', 'status', 'expired', 'late', 'qrImage', 'qrString', 'invalid', 'duplicate', 'extra'})
         self.assertIs(type(response[1]["invalid"]), bool)
         self.assertIs(type(response[1]["duplicate"]), bool)
         self.assertIs(type(response[1]["extra"]), bool)
@@ -190,7 +191,7 @@ class PublicFlags(Base):
         assert data['late']
         assert data['duplicate']
         assert not data['extra']
-        assert set(data.keys()) == {'paidAtCounter', 'holder', 'concept', 'amountCents', 'expiresAt', 'status', 'expired', 'late', 'qrImage', 'qrString', 'invalid', 'duplicate', 'extra'}
+        assert set(data.keys()) == {'paidAtCounter', 'holder', 'concept', 'amountCents', 'listCents', 'expiresAt', 'status', 'expired', 'late', 'qrImage', 'qrString', 'invalid', 'duplicate', 'extra'}
         assert type(data['invalid']) is bool
         assert type(data['late']) is bool
         assert type(data['duplicate']) is bool

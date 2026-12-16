@@ -26,10 +26,9 @@ test('cashier.html: no menu, prices or amount math in the browser; it sends line
   assert.match(html, /lines: ticketLines\(\)/);
 });
 
-test('cashier.html: label from the server notice, OpenRouter warning, version token, text-only rendering', () => {
+test('cashier.html: external AI notice, version token, text-only rendering', () => {
   const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
-  assert.match(html, /notice = p\.notice/);
-  assert.match(html, /Una IA \(OpenRouter\) recibe lo que escribes/);
+  assert.match(html, /servicio externo de inteligencia artificial recibe lo que escribes/);
   assert.match(html, /mine !== ver/);
   assert.match(html, /edit\(\); qty\[i\.id\]/); // editing a line invalidates the pending proposal
   assert.doesNotMatch(html, /innerHTML\s*=\s*[^'\s]|insertAdjacentHTML|outerHTML/); // only `innerHTML = ''` (clearing) is allowed
@@ -166,7 +165,7 @@ test('cashier.html: a phrase that takes out and adds applies every part or none 
   };
   const ctx = vm.createContext({ AbortController, setTimeout, clearTimeout, creating: false, $, api, parseIntent, splitEdits, catalogLoaded: true, catalog: [{ id: 'cafe', name: 'Café' }, { id: 'pan', name: 'Pan' }], paintAgent() {} });
   const run = (src) => vm.runInContext(src, ctx);
-  run('let qty, ver = 0, proposed = false, notice;' + cut('let doubts = [], blocked', 'function paintAgent') + cut('async function proposeText', "$('agbtn').onclick"));
+  run('let qty, ver = 0, proposed = false, notice;' + cut('let doubts = [], blocked', 'function paintAgent') + cut('async function proposeText', 'const submitText'));
   const say = async (answer) => { second = answer; await run('qty = { cafe: 2, pan: 1 }; pending = null; proposeText("quita un café y agrega un pan")'); run('gate()'); return run('JSON.stringify(qty)'); };
   assert.equal(await say('ok'), '{"cafe":1,"pan":2}');
   assert.equal($('cobrar').disabled, false);

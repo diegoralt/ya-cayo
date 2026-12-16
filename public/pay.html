@@ -133,7 +133,7 @@ function paint() {
   if (notFound) { $('tarjeta').hidden = true; $('paymentHelp').hidden = true; return setStatus('notFound'); }
   if (!v) { $('paymentHelp').hidden = true; return failed ? setStatus(failKind === 'service' ? 'service' : failKind === 'slow' ? 'timeout' : 'offline') : slow ? setStatus('slow') : undefined; }
   $('tarjeta').hidden = false;
-  $('titular').textContent = v.holder; $('concepto').textContent = v.concept; $('monto').textContent = pesos(v.amountCents);
+  $('titular').textContent = v.holder; $('concepto').textContent = v.concept; $('monto').textContent = pesos(v.listCents ?? v.amountCents);
   const resto = Math.max(0, v.expiresAt - Math.floor(Date.now() / 1000));
   const incident = v.invalid || v.late || v.duplicate || v.extra;
   // 1. Define confirmed and issues

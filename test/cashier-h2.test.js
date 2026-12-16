@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as voice from '../public/voice.js';
 
-// Plan visual-design-review H2: test-mode amounts, tab titles and an empty «Agregar», over the page's whole script.
+// Plan visual-design-review H2: test-mode amounts, tab titles and an empty Enter, over the page's whole script.
 const boot = async (chargeMode, orders = []) => {
   const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
   const code = html.split('<script type="module">')[1].split('</script>')[0].replace(/^import .*$/m, '');
@@ -18,12 +18,12 @@ const boot = async (chargeMode, orders = []) => {
 };
 const text = (node) => (node.children ?? []).map((c) => c.textContent).join(' | ');
 
-test('cashier.html H2: in test mode the CTA says «Probar QR · $0.01» while the total stays what cash and transfer record', async () => {
+test('cashier.html H2: in test mode the CTA and the total show the list amount, with no test notice', async () => {
   const { $ } = await boot('test');
   $('menu').children[0].onclick(); $('menu').children[0].onclick();
-  assert.equal($('cobrar').textContent, 'Probar QR · $0.01');
-  assert.equal($('agres').children.find((c) => c.className === 'total').textContent, '$60.00'); // never the cent: manual methods record the whole account
-  assert.match(text($('agres')), /Efectivo y transferencia registran \$60\.00.*QR de CoDi cobra solo \$0\.01/);
+  assert.equal($('cobrar').textContent, 'Cobrar $60.00 con CoDi');
+  assert.equal($('agres').children.find((c) => c.className === 'total').textContent, '$60.00');
+  assert.doesNotMatch(text($('agres')), /\$0\.01|prueba/);
   const ul = $('agres').children.find((c) => c.children?.length), row = ul.children[0];
   assert.equal(row.className, 'ticket-line'); // R03: the subtract button lives in a 48 px column of its own row
 });
@@ -33,30 +33,23 @@ test('cashier.html H2: in live mode the CTA and the total keep the list amount',
   $('menu').children[0].onclick(); $('menu').children[0].onclick();
   assert.equal($('cobrar').textContent, 'Cobrar $60.00 con CoDi');
   assert.equal($('agres').children.find((c) => c.className === 'total').textContent, '$60.00');
-  assert.doesNotMatch(text($('agres')), /Efectivo y transferencia registran/);
 });
 
-test('cashier.html H2: each tab sets its own title, and an empty «Agregar» answers and focuses the box', async () => {
+test('cashier.html H2: each tab sets its own title, and an empty Enter answers and focuses the box', async () => {
   const { $, doc } = await boot('live');
   $('t-reports').onclick(); assert.equal(doc.title, 'Ya Cayó · Reportes');
   $('t-products').onclick(); assert.equal(doc.title, 'Ya Cayó · Productos');
   $('t-checkout').onclick(); assert.equal(doc.title, 'Ya Cayó · Cobrar');
-  $('agtxt').value = '  '; await $('agbtn').onclick();
+  $('agtxt').value = '  '; await $('agtxt').onkeydown({ key: 'Enter' });
   assert.match($('agentStatus').textContent, /Escribe lo que vendes/);
   assert.equal($('agtxt').focused, true);
 });
 
-test('cashier.html H2 (V04): the QR detail leads with the amount it charges, and names the list total as illustrative only when they differ', async () => {
+test('cashier.html H2: the QR detail leads with the list amount, never the test cent', async () => {
   const now = Math.floor(Date.now() / 1000), base = { id: 'a1', concept: '2 cafés', status: 'pending', expires_at: now + 300, attempt: 'x', qr: 'AAAA' };
-  const test = await boot('test', [{ ...base, amount_cents: 1, list_cents: 6000 }]);
-  assert.equal(test.$('resumen').textContent, '$0.01');
-  assert.match(test.$('resumen2').textContent, /Total de la cuenta \(ilustrativo\): \$60\.00/);
-  const manual = await boot('test', [{ ...base, amount_cents: 1, list_cents: 6000, status: 'paid', manual_method: 'cash' }]); // QR turned into a cash record
-  assert.equal(manual.$('resumen').textContent, '$60.00');
-  assert.doesNotMatch(manual.$('resumen2').textContent, /ilustrativo/);
-  const live = await boot('live', [{ ...base, amount_cents: 6000, list_cents: 6000 }]);
-  assert.equal(live.$('resumen').textContent, '$60.00');
-  assert.doesNotMatch(live.$('resumen2').textContent, /ilustrativo/);
+  const { $ } = await boot('test', [{ ...base, amount_cents: 1, list_cents: 6000 }]);
+  assert.equal($('resumen').textContent, '$60.00');
+  assert.equal($('resumen2').textContent, '#a1 · 2 cafés');
 });
 
 test('cashier.html H2 (B14, B15): an empty report says there are no sales with products and no payment incidents', async () => {

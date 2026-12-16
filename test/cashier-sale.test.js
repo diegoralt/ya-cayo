@@ -38,7 +38,7 @@ test('cashier.html: one sale id per cart, and a changed catalog is reviewed befo
   $('menu').children[0].onclick(); // the cart already holds one café: now two
   $('agtxt').value = 'quita un café';
   next = [200, { lines: [{ id: 'cafe', qty: 1 }], incomplete: false, doubts: [], notice: 'por reglas, sin IA' }];
-  await $('agbtn').onclick();
+  await $('agtxt').onkeydown({ key: 'Enter' });
   assert.deepEqual([sent.at(-1), $('agtxt').value], [{ text: 'un cafe' }, '']);
   next = [502, { error: 'caído' }];
   await $('cobrar').onclick();
@@ -120,7 +120,7 @@ test('cashier.html: the voice flow charges once, with the lines and method said,
   assert.equal(clash.puts.at(-1).version, 1);
   assert.equal(clash.$('catPanel').hidden, false); assert.equal(clash.$('catSave').textContent, 'Reintentar carga'); assert.match(clash.$('catalogNotice').textContent, /Productos guardados.*Falta cargar/);
   clash.$('menu').children[0].onclick(); assert.equal(clash.$('cobrar').hidden, true); // the old list does not sell
-  clash.$('agtxt').value = 'un café'; await clash.$('agbtn').onclick(); assert.equal(clash.$('cobrar').hidden, true); // nor does a typed order (Codex, PR #49)
+  clash.$('agtxt').value = 'un café'; await clash.$('agtxt').onkeydown({ key: 'Enter' }); assert.equal(clash.$('cobrar').hidden, true); // nor does a typed order (Codex, PR #49)
   getFails = false; await clash.$('catSave').onclick();
   assert.equal(clash.$('catPanel').hidden, true); serverVersion = 0;
   // Codex, PR #49: closing with CoDi (the charge is created before the panel is painted again) leaves «Guardar productos» enabled.
@@ -129,7 +129,7 @@ test('cashier.html: the voice flow charges once, with the lines and method said,
   // Codex, PR #49 (round 3): a typed order already on its way when «Guardar productos» is tapped does not land in the sale.
   const flight = await run(['en productos sube el café a 35']);
   let free; agentHold = new Promise((r) => { free = r; });
-  flight.$('agtxt').value = 'un café'; const proposal = flight.$('agbtn').onclick();
+  flight.$('agtxt').value = 'un café'; const proposal = flight.$('agtxt').onkeydown({ key: 'Enter' });
   putReply = async () => ({ ok: true, status: 200, json: async () => ({ version: 1 }) }); getFails = true;
   await flight.$('catSave').onclick(); free(); await proposal; getFails = false; agentHold = null;
   assert.equal(flight.$('cobrar').hidden, true); assert.equal(flight.$('catSave').textContent, 'Reintentar carga');
@@ -262,7 +262,7 @@ test('cashier.html: two live charges swap without writes and a third does not to
   // An AI proposal still on its way when a QR is opened no longer applies: it does not change the sale nor take the screen back.
   let release; const held = new Promise((r) => { release = r; });
   const t2 = await boot([mk('b1', 3000)], { agent: held });
-  t2.$('agtxt').value = 'un café'; const proposing = t2.$('agbtn').onclick();
+  t2.$('agtxt').value = 'un café'; const proposing = t2.$('agtxt').onkeydown({ key: 'Enter' });
   t2.$('waiting-charges').children[0].onclick();
   release(); await proposing;
   assert.equal(t2.$('app').dataset.viewing, '1');
@@ -465,12 +465,13 @@ test('cashier.html H5: «Confirmado hoy» is CoDi confirmed, and unverified mone
   assert.equal(total.textContent, '$30.00'); // not $55.00
   assert.match(confirmed.textContent, /Confirmado por el servidor \$30\.00/);
   assert.equal(unverified.textContent, 'Efectivo y transferencia, sin verificar: $25.00');
-  // Test mode: a $30.00 list sale collected one cent. The big number is the cent; the list total is said apart, never as confirmed money.
+  // Test mode: a $30.00 list sale collected one cent. The list total is shown, never claimed as confirmed by the server.
   Object.assign(day.codi, { cents: 1, listCents: 3000 });
   await vm.runInContext("tab = 'reports'; paintDay()", ctx);
-  const [, big, line] = $('corteDatos').children;
-  assert.equal(big.textContent, '$0.01');
-  assert.match(line.textContent, /cobraron \$0\.01.*total de lista \$30\.00/);
+  const [head, big, line] = $('corteDatos').children;
+  assert.equal(head.textContent, 'Vendido hoy (CoDi)');
+  assert.equal(big.textContent, '$30.00');
+  assert.equal(line.textContent, '1 cobro CoDi');
   // A failed refresh replaces the data, so the hour of the data it replaced goes too (AU-07).
   assert.match($('reportUpdatedAt').textContent, /^Actualizado a las /);
   failDay = true;
