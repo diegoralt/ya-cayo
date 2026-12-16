@@ -131,7 +131,8 @@ test('cashier.html: saving by voice reads every change and needs the exact phras
 
 test('cashier.html: a long read-back is not given up while it is still being spoken', () => {
   const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
-  const code = html.slice(html.indexOf('const say = (txt)'), html.indexOf('// The prompts of the flow'));
+  const code = html.slice(html.indexOf('// Best installed Spanish voice'), html.indexOf('function speak(txt)'))
+    + html.slice(html.indexOf('const say = (txt)'), html.indexOf('// The prompts of the flow'));
   let waited;
   const ctx = vm.createContext({ AbortController, setTimeout, clearTimeout, ring() {}, SpeechSynthesisUtterance: class {}, speechSynthesis: { cancel() {}, speak() {} }, setTimeout: (_, ms) => { waited = ms; } });
   const text = 'Café de 30 pesos a 35 pesos. '.repeat(10); // about 20 s of speech

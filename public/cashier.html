@@ -800,7 +800,23 @@ async function runOrderAction(id, pendingText, work, describe) {
 Object.assign(ESTADO, {"Consultando": ["e-warn", "Consultando el pago", "No pudimos consultar el pago. Si ya pagaron, no pidas otro pago; revisa este mismo cobro."], "Plazo terminado": ["e-info", "El tiempo del QR terminó", "Estamos consultando el estado. Si ya pagaron, no pidas otro pago."], "Pago duplicado": ["e-warn", "Pago por revisar", "Detectamos un posible pago duplicado. No pidas otro pago; revisa este mismo cobro."], "Vencido": ["e-bad", "QR vencido", "Este QR ya no sirve. Si ya pagaron, no pidas otro pago; revisa este mismo cobro."]});
 
 const held = []; // payment notices that arrive while the voice flow reads or listens wait for it to end; they never cut a reading
-function speak(txt) { if (voiceOn && typeof flowOn !== 'undefined' && flowOn) { held.push(txt); return; } if (voiceOn && 'speechSynthesis' in window) { try { speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(txt), { lang: 'es-MX' })); } catch {} } }
+// Best installed Spanish voice (es-MX first, natural-sounding names first). A voice that fails is dropped for the session.
+let plainVoice = false, voicesUsed = new WeakSet();
+const pickVoice = () => {
+  const list = plainVoice ? [] : [...(speechSynthesis.getVoices?.() || [])];
+  const lang = (v) => v.lang.replace('_', '-').toLowerCase();
+  const area = (v) => { const i = ['es-mx', 'es-us', 'es-419'].indexOf(lang(v)); return i < 0 ? 3 : i; };
+  const natural = (v) => /natural|neural|online|goog|premium|enhanced|mejorada/i.test(v.name) ? 0 : 1;
+  return list.filter((v) => /^es(-|$)/.test(lang(v))).sort((a, b) => area(a) - area(b) || natural(a) - natural(b) || !a.localService - !b.localService)[0];
+};
+function utter(txt) {
+  const u = Object.assign(new SpeechSynthesisUtterance(txt), { lang: 'es-MX' }), v = pickVoice();
+  if (v) { Object.assign(u, { voice: v, lang: v.lang }); voicesUsed.add(u); }
+  return u;
+}
+try { speechSynthesis.getVoices?.(); } catch {}
+const dropVoice = (u, e) => { if (voicesUsed.has(u) && !['canceled', 'interrupted'].includes(e?.error)) plainVoice = true; };
+function speak(txt) { if (voiceOn && typeof flowOn !== 'undefined' && flowOn) { held.push(txt); return; } if (voiceOn && 'speechSynthesis' in window) { try { const u = utter(txt); u.onerror = (e) => dropVoice(u, e); speechSynthesis.speak(u); } catch {} } }
 
 let listSig = '';
 function paintList() {
@@ -1655,7 +1671,7 @@ const ring = (s) => { if (s) $('mic').dataset.state = s; else delete $('mic').da
 const say = (txt) => new Promise((resolve) => {
   let timer, over = false;
   const res = (v) => { if (over) return; over = true; clearTimeout(timer); ring(''); resolve(v); }; // the ring is off whenever a reading ends, whichever flow asked for it
-  try { const u = Object.assign(new SpeechSynthesisUtterance(txt), { lang: 'es-MX' }); u.onend = () => res(true); u.onerror = () => res(false); speechSynthesis.speak(u); ring('speaking'); timer = setTimeout(() => res(false), 15000 + txt.length * 100); } catch { res(false); }
+  try { const u = utter(txt); u.onend = () => res(true); u.onerror = (e) => { dropVoice(u, e); res(false); }; speechSynthesis.speak(u); ring('speaking'); timer = setTimeout(() => { dropVoice(u); res(false); }, 15000 + txt.length * 100); } catch { plainVoice = true; res(false); }
 });
 // The prompts of the flow (above all the total and «¿Confirmo…?») must be heard: if one was not spoken, the flow stops
 // before listening, so nothing is confirmed by voice (Codex, pre-push review of PR #19).

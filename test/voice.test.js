@@ -107,27 +107,45 @@ test('catalog by voice: all or nothing, never a plausible wrong price', () => {
     'sube el café a 28 quita la torta']) assert.match(run(s).error, /^No cambié nada/, s);
 });
 
+const voiceHelpers = (html) => html.slice(html.indexOf('// Best installed Spanish voice'), html.indexOf('function speak(txt)'));
+
+test('voice choice: es-MX first, then natural names; an empty or non-Spanish list keeps the default', async () => {
+  const { readFileSync } = await import('node:fs');
+  const vm = (await import('node:vm')).default;
+  let voices = [];
+  const ctx = vm.createContext({ speechSynthesis: { getVoices: () => voices }, SpeechSynthesisUtterance: class { constructor(t) { this.text = t; } } });
+  vm.runInContext(voiceHelpers(readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8')), ctx);
+  const chosen = () => vm.runInContext('pickVoice()?.name', ctx);
+  assert.equal(chosen(), undefined);
+  voices = [{ name: 'Samantha', lang: 'en-US' }];
+  assert.equal(chosen(), undefined);
+  voices = [{ name: 'Google español', lang: 'es-ES' }, { name: 'Basic', lang: 'es_MX', localService: true }];
+  assert.equal(chosen(), 'Basic');
+  voices.push({ name: 'Paulina (Enhanced)', lang: 'es-MX', localService: true });
+  assert.equal(chosen(), 'Paulina (Enhanced)');
+});
+
 // The page's own voice flow in a sandbox: a synthesis that never speaks must not reach a charge (Codex, PR #19).
 test('voice flow: if the total or the question cannot be spoken, nothing is charged', async () => {
   const { readFileSync } = await import('node:fs');
   const vm = (await import('node:vm')).default;
   const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
-  const code = html.slice(html.indexOf('let recog = null'), html.indexOf('if (SR && '));
-  const run = async (speaks, heard = ['un café', 'CoDi', 'sí cobra'], perItem = 0) => {
-    const said = [], charges = [], proposed = [], totals = [];
+  const code = voiceHelpers(html) + html.slice(html.indexOf('let recog = null'), html.indexOf('if (SR && '));
+  const run = async (speaks, heard = ['un café', 'CoDi', 'sí cobra'], perItem = 0, voices = []) => {
+    const used = [], said = [], charges = [], proposed = [], totals = [];
     const els = {}, $ = (id) => (els[id] ??= { textContent: '', hidden: false, dataset: {} });
     const ctx = vm.createContext({
       $, creationAnnouncement: () => 'Resultado comprobado por la prueba.', parseIntent, spokenTotal, setTimeout, clearTimeout, Date, CAT_PREFIX, catSay: () => '', catClose: async () => {}, catSaving: false,
       SR: class { start() { const t = heard.shift() ?? ''; setTimeout(() => { this.onresult?.({ results: [Object.assign([{ transcript: t }], { isFinal: true })] }); this.onend(); }); } abort() {} },
       SpeechSynthesisUtterance: class { constructor(t) { this.text = t; } },
-      speechSynthesis: { cancel() {}, speak(u) { said.push(u.text); setTimeout(() => (speaks ? u.onend() : u.onerror({ error: 'synthesis-failed' }))); } },
+      speechSynthesis: { cancel() {}, getVoices: () => voices, speak(u) { said.push(u.text); used.push(u.voice?.name); const fine = typeof speaks === 'function' ? speaks(u) : speaks; setTimeout(() => (fine ? u.onend() : u.onerror({ error: 'synthesis-failed' }))); } },
       proposeText: async (t) => { proposed.push(t); ctx.cart += /^dos /.test(t) ? 2 : 1; ctx.pending = /pastel/.test(t) ? { title: 'No agregué nada', doubts: ['no reconocí: un pastel'] } : null; ctx.ver++; return { lines: [{ id: 'cafe', qty: 1 }], incomplete: false, doubts: [] }; },
       listCents: () => (perItem ? perItem * ctx.cart : 3000), create: async (m) => { charges.push(m); totals.push(ctx.cart); },
     });
     vm.runInContext('var cart = 0, ver = 0, blocked = false, pending = null, chargeMode = "test";' + code + ';globalThis.flow = voiceFlow;', ctx);
     let error = null;
     try { await ctx.flow(); } catch (e) { error = e.message; }
-    return { said, charges, error, proposed, totals };
+    return { said, used, charges, error, proposed, totals, next: () => vm.runInContext('utter("x").voice', ctx) };
   };
   const ok = await run(true);
   assert.deepEqual(ok.charges, ['codi']); // the control: with speech, the same script charges
@@ -135,6 +153,9 @@ test('voice flow: if the total or the question cannot be spoken, nothing is char
   assert.deepEqual(mute.charges, []);
   assert.match(mute.error, /No se cobró nada/);
   assert.equal(mute.said.length, 1); // it stopped at the first prompt it could not speak
+  // The chosen voice fails after good readings, at the confirmation question: no charge, and the default voice comes back.
+  const bad = await run((u) => !/confirmo/.test(u.text), ['un café', 'CoDi', 'sí cobra'], 0, [{ name: 'Google español', lang: 'es-MX' }]);
+  assert.deepEqual([bad.charges, bad.used[0], bad.next()], [[], 'Google español', undefined]);
   // Dictation over 300 characters: asked again shorter, never cut and sent (Codex, PR #19).
   const long = 'un café ' + 'por favor '.repeat(29) + 'y una pizza';
   const tooLong = await run(true, [long, long]);
