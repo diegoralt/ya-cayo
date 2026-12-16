@@ -211,7 +211,7 @@ test('cashier.html: the bottom bar shows the total to charge, and leaves while a
   }));
   await new Promise((r) => setTimeout(r, 30));
   assert.equal($('cobrar').hidden, true); // nothing to charge yet
-  assert.match($('agres').children[0].textContent, /toca un producto/i); // the empty state says what to do
+  assert.equal($('agres').children.length, 0); // an empty sale adds no text of its own
   $('menu').children[0].onclick(); $('menu').children[0].onclick();
   assert.equal($('cobrar').hidden, false);
   assert.equal($('cobrar').textContent, 'Cobrar $60.00 con CoDi');
@@ -568,4 +568,20 @@ test("cashier.html: manual charge locks inputs and retries the same attempt", as
   assert.strictEqual(sent[1].amount, "30.00");
   assert.strictEqual(sent[1].method, "codi");
   assert.strictEqual(sent[1].attempt, sent[0].attempt);
+});
+
+test('cashier.html: the privacy notice names the AI only when the server uses it, and the voice service only with voice', async () => {
+  const html = readFileSync(new URL('../public/cashier.html', import.meta.url), 'utf8');
+  const code = html.split('<script type="module">')[1].split('</script>')[0].replace(/^import .*$/m, '');
+  const el = () => ({ hidden: true, children: [], dataset: {}, style: {}, textContent: '', set innerHTML(_) { this.children = []; }, append(...c) { this.children.push(...c); }, setAttribute() {}, scrollIntoView() {}, focus() {} });
+  for (const ai of [false, true]) for (const talks of [false, true]) {
+    const fetch = async (url) => ({ ok: true, status: 200, json: async () => (url === '/api/catalog' ? { version: 0, chargeMode: 'live', agent: { ai }, items: [] } : url === '/api/orders' ? [] : {}) });
+    const els = {}, $ = (id) => (els[id] ??= el());
+    const window = talks ? { webkitSpeechRecognition: class {}, speechSynthesis: { cancel() {}, getVoices: () => [] } } : {};
+    vm.runInContext(code, vm.createContext({ AbortController, clearTimeout, ...voice, fetch, crypto, location: { search: '' }, URLSearchParams, navigator: {}, window, speechSynthesis: window.speechSynthesis, setTimeout, setInterval() {}, document: { getElementById: $, createElement: el, addEventListener() {} },
+      sessionStorage: { getItem: (k) => (k === 'token' ? '1' : null), setItem() {}, removeItem() {} },
+    }));
+    await new Promise((r) => setTimeout(r, 30));
+    assert.deepEqual([$('aiNotice').hidden, $('aiText').hidden, $('voiceText').hidden], [!(ai || talks), !ai, !talks], `ai=${ai} voice=${talks}`);
+  }
 });

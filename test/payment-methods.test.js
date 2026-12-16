@@ -11,5 +11,5 @@ test('the three payment methods share one group and one style', () => {
   assert.equal(buttons.length, 3);
   for (const id of ['cobrar', 'efectivo', 'transferencia']) assert.ok(buttons.some((b) => b.includes(`id="${id}"`)), id);
   for (const b of buttons) assert.doesNotMatch(b, /class=/, 'no accent or size class on any of the three');
-  assert.match(group, /quedan registrados como no verificados/); // the label that keeps the manual methods honest
+  assert.match(html, /Registrado en \$\{method === 'cash' \? 'efectivo' : 'transferencia'\}, sin verificar/); // recording a manual method says it is unverified
 });

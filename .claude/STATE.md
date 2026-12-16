@@ -3,11 +3,10 @@
 > Punto de retomada corto; se sobrescribe, no se acumula. El historial vive en `docs/changes/` y en git.
 
 ## Siguiente acción
-**Entrega: 15-dic-2026 23:59** (pey.build). Diego revisa `~/Desktop/video-ya-cayo/ya-cayo-video-v2.mp4` (mascota, voz y subtítulos; v1 queda de respaldo), lo sube y envía el formulario. No incluye «sí» sin confirmar, orden trampa ni QR vencido (sin grabación). Versión vertical: después; fuentes en `~/Desktop/video-ya-cayo/fuentes-v2/`.
+Esperar resultados del 19-dic. Hasta entonces no desplegar ni cambiar la caja que revisa el jurado; el recorte de textos de la interfaz (`fix/trim-ui-texts`) va a PR y el merge lo aprueba Diego. Después del 19-dic: revisar en el navegador, desplegar ese recorte y rotar la contraseña del jurado y el PIN. Celular y escritorio revisados con la fixture local.
 
-Voz más natural en la caja (`docs/changes/2026-12-15-better-browser-voice/`): merge y despliegue piden aprobación de Diego; falta la escucha manual en su celular.
 
-Pendiente de Diego: copiar la corrección a los `.local.md`, usuario del jurado (`scripts/merchant.py add -`).
+Pendiente de Diego: copiar la corrección a los `.local.md`.
 
 El WordPress local quedó apuntando a producción (sin los ajustes de prueba).
 

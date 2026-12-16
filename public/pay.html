@@ -46,7 +46,7 @@
   #concepto, #titular { overflow-wrap:anywhere; }
   .ico { vertical-align:middle; margin-right:6px; }
   ol { padding-left:20px; margin:6px 0 0; } li { margin-bottom:6px; }
-  details.info { margin:0 0 6px; text-align:center; } details.info > summary { width:44px; justify-content:center; border-radius:50%; color:var(--acd); font-weight:700; font-size:1.25rem; } details.info > summary::before, details[open].info > summary::before { content:none; } details.info > p { margin:0 0 6px; }
+  details.info { margin:0 0 6px; text-align:center; } details.info > summary { width:44px; justify-content:center; border-radius:50%; color:var(--acd); font-weight:700; font-size:1.25rem; } details.info > summary::before, details[open].info > summary::before { content:none; } details.info > summary.tag { width:auto; display:inline-flex; border-radius:99px; padding:0 12px; font-size:.85rem; background:var(--acbg); } details.info > p { margin:0 0 6px; }
   summary { cursor:pointer; min-height:44px; display:flex; align-items:center; list-style:none; } summary::-webkit-details-marker { display:none; } summary::before { content:"▸"; margin-right:8px; } details[open] > summary::before { content:"▾"; } details .mut, details ol { text-align:left; }
 
   /* T7 · direction B (fintech) */
@@ -79,7 +79,7 @@
     <div class="cuenta" id="cuenta" role="timer" aria-label="Tiempo restante del QR"></div>
     <div class="barra" id="pista" aria-hidden="true"><i id="barra"></i></div>
     <p class="mut" id="ayuda">Escanea este QR con CoDi desde la app de tu banco en otro celular. La confirmación llega aquí sola.</p>
-    <details class="info" id="ayudaMas"><summary aria-label="Si solo tienes este celular">ⓘ</summary><p class="mut">Si este es el único celular que tienes, pide al negocio otra forma de pago.</p></details>
+    <details class="info" id="ayudaMas"><summary class="tag" aria-label="Si solo tienes este celular">ⓘ Solo tengo este celular</summary><p class="mut">Si este es el único celular que tienes, pide al negocio otra forma de pago.</p></details>
     <button id="reloadQr" type="button" hidden>Volver a cargar el QR</button>
   </div>
   <details class="card" id="paymentHelp" style="margin-top:12px">
@@ -99,8 +99,8 @@ const $ = (id) => document.getElementById(id);
 const money = (c) => { const n = Math.round(Number(c)) || 0, a = Math.abs(n); return (n < 0 ? '-$' : '$') + String(Math.floor(a / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '.' + String(a % 100).padStart(2, '0'); }; // thousands separator (VIS V05); fn drafted by Qwen, sign and rounding added in review
 const pesos = (c) => money(c) + ' MXN';
 const STATES = {
-  waiting: ['e-info', 'Esperando tu pago', 'Escanea el QR con tu banco desde otro celular. Una captura de pantalla no cuenta como pago.'],
-  paid: ['e-ok', 'Ya cayó tu pago', 'Confirmado por el servidor. El negocio verifica el pago en su propia pantalla.'],
+  waiting: ['e-info', 'Esperando tu pago', 'Una captura de pantalla no cuenta como pago.'],
+  paid: ['e-ok', 'Ya cayó tu pago', 'Gracias.'],
   delivered: ['e-ok', '✔ Pago confirmado', 'Gracias. Ya puedes cerrar esta pantalla.'],
   expired: ['e-bad', '⌛ QR vencido', 'Este enlace ya no sirve para pagar. Si ya pagaste, no vuelvas a pagar: contacta al negocio para revisarlo.'],
   invalid: ['e-bad', 'Recibimos un pago por otro monto', 'No vuelvas a pagar; contacta al negocio para revisarlo.'],
