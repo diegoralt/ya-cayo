@@ -48,3 +48,5 @@ Extender a `/api/payment/:token` el tratamiento de reconciliación fallida/pendi
 ## Precisión de H1b · certeza durante consulta fallida
 
 La caja comparte la misma incertidumbre bancaria que el pagador: campo privado `checking`, sin ampliar la respuesta pública de H1a. Se oculta el QR hasta recuperar una consulta y se conservan hechos confirmados/incidencias. Para mantener los techos de capacidad existentes, caja consulta cada 3 s y la prueba calcula el presupuesto con el intervalo real. Se exige una secuencia del handler real hacia el módulo de caja, además de sus regresiones de DOM y catálogo. Los timeouts de H3 siguen separados.
+
+- 2026-12-16: la revisión previa de Codex deja de ser obligatoria antes de cada push; rige `CLAUDE.md` (solo alto riesgo, `medium`), para reducir el consumo de cuota.

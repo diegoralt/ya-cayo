@@ -25,6 +25,7 @@ Para que Claude y Codex (como implementador o revisor) trabajen con el mismo con
 3. **Antes de empujar:** `node --test && sh scripts/py-test.sh` en verde y `sh scripts/secrets-sweep.sh` sin hallazgos.
 4. **Revisión:** Codex revisa cada PR; se integra con squash solo con `has_unresolved_findings:false` en el último commit y conversaciones resueltas. Un hallazgo se atiende con commit en la misma rama, verificando cada uno contra el código (aceptar o refutar con evidencia, responder y resolver el hilo); el procedimiento está en `.claude/skills/address-review/SKILL.md` y se puede seguir a mano sin la skill. Quien escribe el cambio no une el PR sin la orden de Diego.
 5. **Tras integrar:** borrar solo la rama local ya integrada; sin PR ni commit de estado.
+6. **Cuota de Codex al implementar:** una sesión nueva por tarea o hito, sin reutilizar la terminal; se retoma desde `plan.md` y `.claude/STATE.md`. Si una sesión llega a 150–200 k tokens de contexto, se compacta antes de seguir.
 
 ## Comandos exactos
 - Verificación: `node --test && sh scripts/py-test.sh` (requiere Docker).
