@@ -15,5 +15,5 @@ test('payer shows holder, amount and the three states', () => {
 });
 // The $0.01 test charge is labelled in the video and the instructions, not in the UI (15-dic).
 test('no test or provider wording reaches the user', () => {
-  for (const html of [cashier, pay]) assert.doesNotMatch(html, /Probar QR|modo de prueba|OpenRouter|QR de CoDi cobra/i);
+  for (const html of [cashier, pay]) assert.doesNotMatch(html, /Probar QR|modo de prueba|OpenRouter|Google|Voz en Chrome|QR de CoDi cobra/i);
 });
