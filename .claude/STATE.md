@@ -3,7 +3,7 @@
 > Punto de retomada corto; se sobrescribe, no se acumula. El historial vive en `docs/changes/` y en git.
 
 ## Siguiente acción
-Esperar resultados del 19-dic. Hasta entonces no desplegar ni cambiar la caja que revisa el jurado; después, rotar la contraseña del jurado y el PIN. Después del 19-dic: revisar en el navegador, publicar y desplegar la rama `fix/trim-ui-texts` (textos de la interfaz). Celular y escritorio revisados con la fixture local.
+Esperar resultados del 19-dic. Hasta entonces no desplegar ni cambiar la caja que revisa el jurado; el recorte de textos de la interfaz (`fix/trim-ui-texts`) va a PR y el merge lo aprueba Diego. Después del 19-dic: revisar en el navegador, desplegar ese recorte y rotar la contraseña del jurado y el PIN. Celular y escritorio revisados con la fixture local.
 
 
 Pendiente de Diego: copiar la corrección a los `.local.md`.
