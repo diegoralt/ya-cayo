@@ -330,6 +330,13 @@ test('pay.html: the query waits 25 s; an expired deadline says it is slow, never
   assert.doesNotMatch($('estado').dataset.k, /No pudimos conectar/);
 });
 
+test('pay.html: the amount shown is the list total, or the charged one when the charge has none', async () => {
+  const listed = await page({ ...waiting, amountCents: 1, listCents: 3000 });
+  assert.equal(listed.$('monto').textContent, '$30.00 MXN');
+  const bare = await page({ ...waiting, amountCents: 2500, listCents: null }); // store orders
+  assert.equal(bare.$('monto').textContent, '$25.00 MXN');
+});
+
 test('pay.html: after a 429 with Retry-After the polling stays quiet until the pause ends', async () => {
   let now = Date.now();
   const { requests, poll } = await page({ ...waiting }, { status: 429, headers: { 'retry-after': '60' }, now: () => now });

@@ -31,6 +31,7 @@ class PublicFlags(Base):
         # Assert exact allowed keys
         allowed_keys = {"paidAtCounter", "holder", "concept", "amountCents", "listCents", "expiresAt", "status", "expired", "late", "qrImage", "qrString", "invalid", "duplicate", "extra"}
         self.assertEqual(set(data.keys()), allowed_keys)
+        self.assertEqual((data["amountCents"], data["listCents"]), (1, 100))  # test mode: one cent charged, list total shown
 
         # Assert false flags and strict bool types
         self.assertFalse(data["invalid"])
